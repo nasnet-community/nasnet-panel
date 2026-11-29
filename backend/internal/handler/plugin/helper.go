@@ -578,16 +578,6 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 			}
 		}
 
-		// The version is recorded while the container is still stopped: RouterOS
-		// restarts a running container when one of its properties is set, which
-		// stopped the plugin just after this started it and left it killed
-		// before it had finished starting.
-		var recordErr error
-		if imageChanged {
-			task.set(pluginUpdatePhaseUpdatingComment, "recording updated version")
-			recordErr = client.EditContainer(pluginID, map[string]string{"comment": manifest.Version})
-		}
-
 		// The new manifest takes over before the plugin runs again: an update used
 		// to leave a plugin on the addresses and router script of its install.
 		task.set(pluginUpdatePhaseRepulling, "bringing the router up to date for "+pluginID)
@@ -595,6 +585,17 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 			task.set(pluginUpdatePhaseError, "failed to bring the router up to date: "+err.Error())
 			log.Printf("[plugin-update %s] failed to apply the new manifest: %v", pluginID, err)
 			return
+		}
+
+		// The version is recorded once the router is up to date, so an update
+		// that failed above can be run again, and while the container is still
+		// stopped: RouterOS restarts a running container when one of its
+		// properties is set, which stopped the plugin just after this started it
+		// and left it killed before it had finished starting.
+		var recordErr error
+		if imageChanged {
+			task.set(pluginUpdatePhaseUpdatingComment, "recording updated version")
+			recordErr = client.EditContainer(pluginID, map[string]string{"comment": manifest.Version})
 		}
 
 		task.set(pluginUpdatePhaseStartingContainer, "starting container "+pluginID)
