@@ -1177,7 +1177,7 @@ func newVPNClient(index int, name string, l2tp *L2tpClientConfig, wg *WireGuardC
 func fetchVPNClients(ctx context.Context, userID string) []VPNClient {
 	account, err := vpn.FetchAccount(ctx, userID)
 	if err == nil {
-		servers := []string{account.Primary, account.Fallback1, account.Fallback2}
+		servers := account.Servers()
 		clients := accountVPNClients(account.Username, account.Password, servers, accountWireGuard(account, servers))
 		if strings.TrimSpace(account.Username) != "" && len(clients) > 0 {
 			return clients
@@ -1190,19 +1190,10 @@ func fetchVPNClients(ctx context.Context, userID string) []VPNClient {
 }
 
 func accountWireGuard(account *nasnetapi.VPNAccount, servers []string) *nasnetapi.WireGuardSetup {
-	if account.WireGuard == nil {
+	if account.WireGuard == nil || len(servers) <= failoverWireGuardSlot {
 		return nil
 	}
-	endpoints := make([]string, 0, len(servers))
-	for _, server := range servers {
-		if server = strings.TrimSpace(server); server != "" {
-			endpoints = append(endpoints, server)
-		}
-	}
-	if len(endpoints) <= failoverWireGuardSlot {
-		return nil
-	}
-	setup, err := account.WireGuardSetup(endpoints[failoverWireGuardSlot])
+	setup, err := account.WireGuardSetup(servers[failoverWireGuardSlot])
 	if err != nil {
 		log.Printf("NasNet WireGuard tunnel unusable, using L2TP for %s: %v", failoverRoles[failoverWireGuardSlot], err)
 		return nil

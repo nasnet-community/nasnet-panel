@@ -393,10 +393,10 @@ func ValidWifiMode(mode string) bool {
 // WireGuardInterfaceType returns the database type of a WireGuard interface from its name, empty if it is neither.
 func WireGuardInterfaceType(name string) string {
 	switch {
-	case strings.HasSuffix(name, wireGuardClientSuffix), strings.HasPrefix(name, wireGuardFailoverName):
-		return db.WireGuardTypeClient
 	case strings.HasSuffix(name, wireGuardServerSuffix):
 		return db.WireGuardTypeServer
+	case strings.HasSuffix(name, wireGuardClientSuffix), strings.HasPrefix(name, wireGuardFailoverName):
+		return db.WireGuardTypeClient
 	}
 	return ""
 }

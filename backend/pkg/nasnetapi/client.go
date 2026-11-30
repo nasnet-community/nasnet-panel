@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -149,6 +150,20 @@ type VPNAccount struct {
 	Fallback2 string `json:"fallback2"`
 
 	WireGuard *VPNWireGuard `json:"wireguard"`
+}
+
+// Servers returns the account's servers in failover order (primary, fallback1, fallback2) without blank
+// or repeated entries. The WireGuard endpoint is always the second one.
+func (a *VPNAccount) Servers() []string {
+	servers := make([]string, 0, 3)
+	for _, server := range []string{a.Primary, a.Fallback1, a.Fallback2} {
+		server = strings.TrimSpace(server)
+		if server == "" || slices.ContainsFunc(servers, func(s string) bool { return strings.EqualFold(s, server) }) {
+			continue
+		}
+		servers = append(servers, server)
+	}
+	return servers
 }
 
 // VPNWireGuard is the WireGuard tunnel of a VPNAccount. Config is the wg-quick

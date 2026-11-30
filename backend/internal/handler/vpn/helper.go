@@ -22,6 +22,7 @@ import (
 	"nasnet-panel/pkg/nasnetapi"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/utils"
+	"nasnet-panel/pkg/wgcfg"
 
 	"github.com/labstack/echo/v4"
 )
@@ -1391,15 +1392,7 @@ type claimTarget struct {
 }
 
 func claimServers(account *nasnetapi.VPNAccount) []string {
-	servers := make([]string, 0, 3)
-	for _, server := range []string{account.Primary, account.Fallback1, account.Fallback2} {
-		server = strings.TrimSpace(server)
-		if server == "" || slices.ContainsFunc(servers, func(s string) bool { return strings.EqualFold(s, server) }) {
-			continue
-		}
-		servers = append(servers, server)
-	}
-	return servers
+	return account.Servers()
 }
 
 func claimClientName(number int, taken map[string]bool) string {
@@ -1481,7 +1474,7 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 	}
 
 	var changes []ClaimVPNChange
-	for _, name := range slices.Concat(fallbacks, replaced) {
+	for _, name := range fallbacks {
 		if err := removeL2TPInterface(c, client, name); err != nil {
 			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Message: "Failed to delete the fallback client: " + err.Error()})
 			continue
@@ -1533,13 +1526,17 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 		changes = append(changes, change)
 	}
 
-	if wgSetup != nil && wgPeer != nil && !sameAllowedAddresses(wgPeer.AllowedAddresses, wgSetup.AllowedAddress) {
-		allowed := wgSetup.AllowedAddress
-		if err := client.UpdateWireGuardPeer(wgPeer.ID, routeros.UpdateWireGuardPeerConfig{AllowedAddresses: &allowed}); err != nil {
-			changes = append(changes, ClaimVPNChange{Name: wgName, Action: claimActionSkipped, Message: "Failed to update the allowed addresses: " + err.Error()})
-		} else {
-			persistWireGuardInterface(c, client, wgName)
-			changes = append(changes, ClaimVPNChange{Name: wgName, Action: claimActionUpdated})
+	wgReady := false
+	if wgSetup != nil && wgPeer != nil {
+		wgReady = true
+		if update, needed := wireGuardPeerUpdate(wgPeer, wgSetup); needed {
+			if err := client.UpdateWireGuardPeer(wgPeer.ID, update); err != nil {
+				wgReady = false
+				changes = append(changes, ClaimVPNChange{Name: wgName, Action: claimActionSkipped, Message: "Failed to update the peer: " + err.Error()})
+			} else {
+				persistWireGuardInterface(c, client, wgName)
+				changes = append(changes, ClaimVPNChange{Name: wgName, Action: claimActionUpdated})
+			}
 		}
 	}
 
@@ -1549,8 +1546,24 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Message: "Failed to add the WireGuard client: " + err.Error()})
 		} else {
 			wgName = name
-			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionAdded, Message: enrollFailover(c, client, name)})
+			message := enrollFailover(c, client, name)
+			wgReady = message == ""
+			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionAdded, Message: message})
 			persistWireGuardInterface(c, client, name)
+		}
+	}
+
+	for _, name := range replaced {
+		if wgReady {
+			if err := removeL2TPInterface(c, client, name); err != nil {
+				changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Message: "Failed to delete the replaced client: " + err.Error()})
+				continue
+			}
+			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionDeleted})
+			continue
+		}
+		if slot := failover.RoleIndex(roles[name]); slot >= 0 {
+			ownRoles[slot] = name
 		}
 	}
 
@@ -1559,7 +1572,7 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 	for slot, name := range ownRoles {
 		desired[slot] = name
 	}
-	if wgName != "" {
+	if wgReady {
 		desired[claimWireGuardSlot] = wgName
 	}
 	next := 0
@@ -1579,7 +1592,7 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Role: roleNames[slot], Message: "Failed to set the failover role: " + err.Error()})
 			continue
 		}
-		if ownRoles[slot] != name {
+		if ownRoles[slot] != name && roles[name] != roleNames[slot] {
 			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionRole, Role: roleNames[slot]})
 		}
 	}
@@ -1604,7 +1617,7 @@ func claimWireGuardSetup(account *nasnetapi.VPNAccount, servers []string) *nasne
 
 func claimedWireGuardPeer(client *routeros.Client, name string, setup *nasnetapi.WireGuardSetup) *routeros.WireGuardPeerInfo {
 	wireguard, err := client.GetWireGuard(name)
-	if err != nil || wireguard.PrivateKey != setup.PrivateKey {
+	if err != nil || wireguard.PublicKey != wireGuardPublicKey(setup.PrivateKey) {
 		return nil
 	}
 	peers, err := client.GetWireGuardPeers(name)
@@ -1618,6 +1631,31 @@ func claimedWireGuardPeer(client *routeros.Client, name string, setup *nasnetapi
 		return nil
 	}
 	return &peers[i]
+}
+
+func wireGuardPeerUpdate(peer *routeros.WireGuardPeerInfo, setup *nasnetapi.WireGuardSetup) (routeros.UpdateWireGuardPeerConfig, bool) {
+	var update routeros.UpdateWireGuardPeerConfig
+	needed := false
+	if !sameAllowedAddresses(peer.AllowedAddresses, setup.AllowedAddress) {
+		allowed := setup.AllowedAddress
+		update.AllowedAddresses = &allowed
+		needed = true
+	}
+	if peer.EndpointPort != setup.EndpointPort {
+		port := setup.EndpointPort
+		update.EndpointPort = &port
+		needed = true
+	}
+	switch {
+	case setup.PresharedKey != "" && peer.PreSharedKey != setup.PresharedKey:
+		psk := setup.PresharedKey
+		update.PreSharedKey = &psk
+		needed = true
+	case setup.PresharedKey == "" && peer.PreSharedKey != "":
+		update.ClearPreSharedKey = true
+		needed = true
+	}
+	return update, needed
 }
 
 func sameAllowedAddresses(current, wanted string) bool {
@@ -1752,4 +1790,14 @@ func vpnClientRank(name string) int {
 		return i
 	}
 	return len(vpnClientOrder)
+}
+
+// wireGuardPublicKey derives the public key of a private key. RouterOS clamps the private keys it stores,
+// so a router's private key can differ from the one it was given while its public key stays the same.
+func wireGuardPublicKey(privateKey string) string {
+	key, err := wgcfg.ParsePrivateKey(privateKey)
+	if err != nil || key.IsZero() {
+		return ""
+	}
+	return key.Public().Base64()
 }
