@@ -1533,7 +1533,7 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 		changes = append(changes, change)
 	}
 
-	if wgPeer != nil && !sameAllowedAddresses(wgPeer.AllowedAddresses, wgSetup.AllowedAddress) {
+	if wgSetup != nil && wgPeer != nil && !sameAllowedAddresses(wgPeer.AllowedAddresses, wgSetup.AllowedAddress) {
 		allowed := wgSetup.AllowedAddress
 		if err := client.UpdateWireGuardPeer(wgPeer.ID, routeros.UpdateWireGuardPeerConfig{AllowedAddresses: &allowed}); err != nil {
 			changes = append(changes, ClaimVPNChange{Name: wgName, Action: claimActionSkipped, Message: "Failed to update the allowed addresses: " + err.Error()})
