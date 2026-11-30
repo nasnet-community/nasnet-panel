@@ -2449,6 +2449,10 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 			ListenPort: listenPort,
 			VRF:        &vrf,
 		}
+		if cfg.MTU != 0 {
+			mtu := int(cfg.MTU)
+			interfaceConfig2.MTU = &mtu
+		}
 		if privateKey != "" {
 			interfaceConfig2.PrivateKey = &privateKey
 		}
@@ -2468,6 +2472,13 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 			if _, err := client.AddIPAddress(ipConfig); err != nil {
 				return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to add IP address to interface", err)
 			}
+		}
+	}
+
+	if reusedExistingInterface && cfg.MTU != 0 && int(cfg.MTU) != wg.MTU {
+		mtu := int(cfg.MTU)
+		if err := client.UpdateWireGuardInterface(wg.Name, routeros.WireGuardClientConfig{MTU: &mtu}); err != nil {
+			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to update WireGuard interface MTU", err)
 		}
 	}
 

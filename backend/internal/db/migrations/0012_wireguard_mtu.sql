@@ -1,0 +1,1 @@
+ALTER TABLE wireguard_interfaces ADD COLUMN mtu INTEGER NOT NULL DEFAULT 0;

@@ -1102,6 +1102,7 @@ func buildWireGuardClientTemplateData(rawConfig string) (*WireGuardClientTemplat
 
 	data := &WireGuardClientTemplateData{
 		InterfacePrivateKey: cfg.PrivateKey.String(),
+		MTU:                 int(cfg.MTU),
 	}
 	if len(cfg.Addresses) > 0 {
 		data.InterfaceAddress = cfg.Addresses[0].String()
@@ -1223,7 +1224,7 @@ func reconfigVPNClients(stored *db.StoredConfig) []VPNClient {
 		if !ok {
 			continue
 		}
-		data := &WireGuardClientTemplateData{InterfacePrivateKey: wg.PrivateKey, InterfaceAddress: wg.Address}
+		data := &WireGuardClientTemplateData{InterfacePrivateKey: wg.PrivateKey, InterfaceAddress: wg.Address, MTU: wg.MTU}
 		for j := range wg.Peers {
 			peer := &wg.Peers[j]
 			p := WireGuardPeerTemplateData{
@@ -1278,6 +1279,7 @@ func escapeVPNClient(client VPNClient) VPNClient {
 		client.WireGuard = &WireGuardClientTemplateData{
 			InterfacePrivateKey: utils.EscapeRouterOSString(client.WireGuard.InterfacePrivateKey),
 			InterfaceAddress:    utils.EscapeRouterOSString(client.WireGuard.InterfaceAddress),
+			MTU:                 client.WireGuard.MTU,
 			Peers:               peers,
 		}
 	}
@@ -1478,6 +1480,9 @@ func restoreWireGuardInterfaces(client *routeros.Client, interfaces []db.WireGua
 		}
 		if port > 0 {
 			config.ListenPort = &port
+		}
+		if wg.MTU > 0 {
+			config.MTU = &wg.MTU
 		}
 		if wg.Comment != "" {
 			config.Comment = &wg.Comment

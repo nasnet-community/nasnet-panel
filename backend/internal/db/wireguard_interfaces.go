@@ -16,6 +16,7 @@ type WireGuardInterface struct {
 	PrivateKey string          `db:"private_key"`
 	Address    string          `db:"address"`
 	ListenPort int             `db:"listen_port"`
+	MTU        int             `db:"mtu"`
 	Enabled    bool            `db:"enabled"`
 	Peers      []WireGuardPeer `db:"-"`
 }
@@ -29,18 +30,19 @@ const (
 func saveWireGuardInterface(ctx context.Context, tx *sqlx.Tx, wg *WireGuardInterface) error {
 	var interfaceID int64
 	err := sqlx.GetContext(ctx, tx, &interfaceID,
-		`INSERT INTO wireguard_interfaces (name, comment, type, private_key, address, listen_port, enabled)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO wireguard_interfaces (name, comment, type, private_key, address, listen_port, mtu, enabled)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(name) DO UPDATE SET
 			comment = excluded.comment,
 			type = excluded.type,
 			private_key = excluded.private_key,
 			address = excluded.address,
 			listen_port = excluded.listen_port,
+			mtu = excluded.mtu,
 			enabled = excluded.enabled,
 			updated_at = CURRENT_TIMESTAMP
 		RETURNING id`,
-		wg.Name, wg.Comment, wg.Type, wg.PrivateKey, wg.Address, wg.ListenPort, boolInt(wg.Enabled))
+		wg.Name, wg.Comment, wg.Type, wg.PrivateKey, wg.Address, wg.ListenPort, wg.MTU, boolInt(wg.Enabled))
 	if err != nil {
 		return fmt.Errorf("failed to save WireGuard interface %s: %w", wg.Name, err)
 	}

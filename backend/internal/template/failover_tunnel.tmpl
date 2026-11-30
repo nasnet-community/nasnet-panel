@@ -6,7 +6,7 @@ random-source-port=yes user="{{ .L2tp.User }}" password="{{ .L2tp.Password }}" \
 l2tp-proto-version=l2tpv2 dial-on-demand=no disabled=no
 {{ else }}
 /interface wireguard
-add name="{{ .Name }}" private-key="{{ .WireGuard.InterfacePrivateKey }}" comment="{{ .Name }}" vrf="VRF-TunnelEnds"
+add name="{{ .Name }}" private-key="{{ .WireGuard.InterfacePrivateKey }}" comment="{{ .Name }}" vrf="VRF-TunnelEnds"{{ if .WireGuard.MTU }} mtu={{ .WireGuard.MTU }}{{ end }}
 /interface wireguard peers
 {{ $name := .Name }}{{ range .WireGuard.Peers }}
 add name="{{ $name }}-peer" interface="{{ $name }}" public-key="{{ .PublicKey }}" \

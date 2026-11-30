@@ -56,7 +56,7 @@ func LoadStoredConfig(ctx context.Context, conn *sqlx.DB) (*StoredConfig, error)
 			`SELECT name, address, type, ttl, enabled FROM dns_static_entries ORDER BY id`},
 		{"domestic addresses", &cfg.DomesticAddresses, `SELECT address, timeout_seconds, created_at FROM domestic_addresses ORDER BY id`},
 		{"WireGuard interfaces", &cfg.WireGuards,
-			`SELECT name, comment, type, private_key, address, listen_port, enabled FROM wireguard_interfaces ORDER BY id`},
+			`SELECT name, comment, type, private_key, address, listen_port, mtu, enabled FROM wireguard_interfaces ORDER BY id`},
 	}
 	for _, q := range queries {
 		if err := conn.SelectContext(ctx, q.dest, q.query); err != nil {
