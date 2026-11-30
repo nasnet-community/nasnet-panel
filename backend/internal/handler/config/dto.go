@@ -80,6 +80,7 @@ type WizardSaveData struct {
 type WireGuardClientTemplateData struct {
 	InterfacePrivateKey string
 	InterfaceAddress    string
+	MTU                 int
 	Peers               []WireGuardPeerTemplateData
 }
 

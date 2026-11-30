@@ -129,6 +129,7 @@ func wizardWireGuardClient(client *VPNClient) db.WireGuardInterface {
 		Type:       db.WireGuardTypeClient,
 		PrivateKey: client.WireGuard.InterfacePrivateKey,
 		Address:    client.WireGuard.InterfaceAddress,
+		MTU:        client.WireGuard.MTU,
 		Enabled:    true,
 	}
 	for i := range client.WireGuard.Peers {

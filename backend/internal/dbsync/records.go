@@ -156,6 +156,7 @@ func WireGuardInterfaceRecord(client *routeros.Client, nameOrID string) (*db.Wir
 		PrivateKey: wg.PrivateKey,
 		Address:    address,
 		ListenPort: wg.ListenPort,
+		MTU:        wg.MTU,
 		Enabled:    !wg.Disabled,
 	}
 	for i := range peers {
