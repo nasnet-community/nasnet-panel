@@ -673,6 +673,23 @@ type ClaimVPNResponse struct {
 	Server    string `json:"server" example:"dij5t.vpn.s4i.co"`
 	Fallback1 string `json:"fallback1" example:"ai4mo.vpn.s4i.co"`
 	Fallback2 string `json:"fallback2" example:"vav9r.vpn.s4i.co"`
+
+	WireGuard *ClaimWireGuardResponse `json:"wireguard,omitempty"`
+}
+
+// ClaimWireGuardResponse is the account's WireGuard tunnel as the router uses it: the peer's endpoint
+// is the second server, which holds the backup1 role, and Config is the wg-quick file with that endpoint.
+type ClaimWireGuardResponse struct {
+	PrivateKey     string `json:"privateKey" example:"rywPuiesQLS2q4MRduj0XtdlBFMUuI7wQ2JHUKWfWx4="`
+	PresharedKey   string `json:"presharedKey,omitempty"`
+	PublicKey      string `json:"publicKey" example:"K7GoBDOGvyCJ+1Ods7Edu3/h6c50wh5GfdLcNL4x2Q0="`
+	Address        string `json:"address" example:"10.9.0.253/32"`
+	Endpoint       string `json:"endpoint" example:"skqup.vpn.s4i.co"`
+	Port           int    `json:"port" example:"51820"`
+	MTU            int    `json:"mtu" example:"1380"`
+	Keepalive      int    `json:"keepalive" example:"25"`
+	AllowedAddress string `json:"allowedAddress" example:"0.0.0.0/0,::/0"`
+	Config         string `json:"config"`
 }
 
 // ClaimVPNChange is one change POST /api/vpn/claim made, or why it skipped one.

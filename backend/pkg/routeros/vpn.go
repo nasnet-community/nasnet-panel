@@ -1929,10 +1929,7 @@ func (c *Client) AddWireGuardPeer(config WireGuardPeerConfig) (string, error) {
 	}
 
 	if len(config.AllowedAddresses) > 0 {
-		args = append(args, "=allowed-address="+config.AllowedAddresses[0])
-		for _, addr := range config.AllowedAddresses[1:] {
-			args = append(args, "=allowed-address="+addr)
-		}
+		args = append(args, "=allowed-address="+strings.Join(config.AllowedAddresses, ","))
 	}
 
 	if config.PresharedKey != nil && *config.PresharedKey != "" {
