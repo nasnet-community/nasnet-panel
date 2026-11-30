@@ -2480,6 +2480,7 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 		if err := client.UpdateWireGuardInterface(wg.Name, routeros.WireGuardClientConfig{MTU: &mtu}); err != nil {
 			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to update WireGuard interface MTU", err)
 		}
+		persistWireGuardInterface(c, client, wg.Name)
 	}
 
 	existingPeers, err := client.GetWireGuardPeers(wg.Name)
