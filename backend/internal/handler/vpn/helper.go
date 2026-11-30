@@ -16,11 +16,13 @@ import (
 	"time"
 
 	"nasnet-panel/internal/db"
+	"nasnet-panel/internal/dbsync"
 	"nasnet-panel/internal/failover"
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/pkg/nasnetapi"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/utils"
+	"nasnet-panel/pkg/wgcfg"
 
 	"github.com/labstack/echo/v4"
 )
@@ -1390,19 +1392,11 @@ type claimTarget struct {
 }
 
 func claimServers(account *nasnetapi.VPNAccount) []string {
-	servers := make([]string, 0, 3)
-	for _, server := range []string{account.Primary, account.Fallback1, account.Fallback2} {
-		server = strings.TrimSpace(server)
-		if server == "" || slices.ContainsFunc(servers, func(s string) bool { return strings.EqualFold(s, server) }) {
-			continue
-		}
-		servers = append(servers, server)
-	}
-	return servers
+	return account.Servers()
 }
 
-func claimClientName(server int, taken map[string]bool) string {
-	if name := claimClientPrefix + strconv.Itoa(server+1); !taken[name] {
+func claimClientName(number int, taken map[string]bool) string {
+	if name := claimClientPrefix + strconv.Itoa(number); !taken[name] {
 		return name
 	}
 	for {
@@ -1431,9 +1425,24 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 		return nil, err
 	}
 
+	wgSetup := claimWireGuardSetup(account, servers)
+	wgIndex := -1
+	if wgSetup != nil {
+		wgIndex = claimWireGuardSlot
+	}
+
 	claimed := make(map[int]*routeros.L2TPClientInfo, len(servers))
 	var fallbacks []string
+	var replaced []string
+	wgName := ""
+	var wgPeer *routeros.WireGuardPeerInfo
 	for i := range vpnClients {
+		if vpnClients[i].Type == routeros.VPNTypeWireGuard && wgSetup != nil && wgName == "" {
+			if peer := claimedWireGuardPeer(client, vpnClients[i].Name, wgSetup); peer != nil {
+				wgName, wgPeer = vpnClients[i].Name, peer
+				continue
+			}
+		}
 		if vpnClients[i].Type != routeros.VPNTypeL2TPOut {
 			continue
 		}
@@ -1444,6 +1453,8 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 		host := strings.TrimSuffix(info.ConnectTo, vrfTunnelEnds)
 		index := slices.IndexFunc(servers, func(s string) bool { return strings.EqualFold(s, host) })
 		switch {
+		case info.User == account.Username && wgIndex >= 0 && index == wgIndex:
+			replaced = append(replaced, info.Name)
 		case info.User == account.Username && index >= 0 && claimed[index] == nil:
 			claimed[index] = info
 		case failover.UsesFallback(info.User, info.Password):
@@ -1457,7 +1468,7 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 	}
 	ownRoles := make(map[int]string, len(failover.RoleNames()))
 	for name, role := range roles {
-		if slot := failover.RoleIndex(role); slot >= 0 && !isClaimed[name] && !slices.Contains(fallbacks, name) {
+		if slot := failover.RoleIndex(role); slot >= 0 && !isClaimed[name] && name != wgName && !slices.Contains(fallbacks, name) && !slices.Contains(replaced, name) {
 			ownRoles[slot] = name
 		}
 	}
@@ -1480,6 +1491,9 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 
 	var targets []claimTarget
 	for i, server := range servers {
+		if i == wgIndex {
+			continue
+		}
 		if info := claimed[i]; info != nil {
 			targets = append(targets, claimTarget{server: server, name: info.Name})
 			if info.Password != account.Password {
@@ -1494,7 +1508,7 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 			continue
 		}
 
-		name := claimClientName(i, taken)
+		name := claimClientName(l2tpNumber(i, wgIndex), taken)
 		if err := addL2TPInterface(c, client, routeros.AddL2TPClientConfig{
 			Name:        name,
 			ConnectTo:   server,
@@ -1512,14 +1526,58 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 		changes = append(changes, change)
 	}
 
+	wgReady := false
+	if wgSetup != nil && wgPeer != nil {
+		wgReady = true
+		if update, needed := wireGuardPeerUpdate(wgPeer, wgSetup); needed {
+			if err := client.UpdateWireGuardPeer(wgPeer.ID, update); err != nil {
+				wgReady = false
+				changes = append(changes, ClaimVPNChange{Name: wgName, Action: claimActionSkipped, Message: "Failed to update the peer: " + err.Error()})
+			} else {
+				persistWireGuardInterface(c, client, wgName)
+				changes = append(changes, ClaimVPNChange{Name: wgName, Action: claimActionUpdated})
+			}
+		}
+	}
+
+	if wgSetup != nil && wgName == "" {
+		name := claimWireGuardName(taken)
+		if err := addWireGuardClient(c, client, name, wgSetup); err != nil {
+			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Message: "Failed to add the WireGuard client: " + err.Error()})
+		} else {
+			wgName = name
+			message := enrollFailover(c, client, name)
+			wgReady = message == ""
+			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionAdded, Message: message})
+			persistWireGuardInterface(c, client, name)
+		}
+	}
+
+	for _, name := range replaced {
+		if wgReady {
+			if err := removeL2TPInterface(c, client, name); err != nil {
+				changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Message: "Failed to delete the replaced client: " + err.Error()})
+				continue
+			}
+			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionDeleted})
+			continue
+		}
+		if slot := failover.RoleIndex(roles[name]); slot >= 0 {
+			ownRoles[slot] = name
+		}
+	}
+
 	roleNames := failover.RoleNames()
 	desired := make(map[int]string, len(roleNames))
 	for slot, name := range ownRoles {
 		desired[slot] = name
 	}
+	if wgReady {
+		desired[claimWireGuardSlot] = wgName
+	}
 	next := 0
 	for slot := range roleNames {
-		if _, own := ownRoles[slot]; own || next >= len(targets) {
+		if _, taken := desired[slot]; taken || next >= len(targets) {
 			continue
 		}
 		desired[slot] = targets[next].name
@@ -1534,7 +1592,7 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Role: roleNames[slot], Message: "Failed to set the failover role: " + err.Error()})
 			continue
 		}
-		if _, own := ownRoles[slot]; !own {
+		if ownRoles[slot] != name && roles[name] != roleNames[slot] {
 			changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionRole, Role: roleNames[slot]})
 		}
 	}
@@ -1544,3 +1602,202 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 }
 
 var errIncompleteClaim = errors.New("NasNet returned an incomplete VPN account")
+
+func claimWireGuardSetup(account *nasnetapi.VPNAccount, servers []string) *nasnetapi.WireGuardSetup {
+	if account.WireGuard == nil || len(servers) <= claimWireGuardSlot {
+		return nil
+	}
+	setup, err := account.WireGuardSetup(servers[claimWireGuardSlot])
+	if err != nil {
+		log.Printf("[claim] the account's WireGuard tunnel is unusable: %v", err)
+		return nil
+	}
+	return setup
+}
+
+func claimedWireGuardPeer(client *routeros.Client, name string, setup *nasnetapi.WireGuardSetup) *routeros.WireGuardPeerInfo {
+	wireguard, err := client.GetWireGuard(name)
+	if err != nil || wireguard.PublicKey != wireGuardPublicKey(setup.PrivateKey) {
+		return nil
+	}
+	peers, err := client.GetWireGuardPeers(name)
+	if err != nil {
+		return nil
+	}
+	i := slices.IndexFunc(peers, func(peer routeros.WireGuardPeerInfo) bool {
+		return peer.PublicKey == setup.PeerPublicKey && strings.EqualFold(peer.EndpointAddress, setup.Endpoint)
+	})
+	if i < 0 {
+		return nil
+	}
+	return &peers[i]
+}
+
+func wireGuardPeerUpdate(peer *routeros.WireGuardPeerInfo, setup *nasnetapi.WireGuardSetup) (routeros.UpdateWireGuardPeerConfig, bool) {
+	var update routeros.UpdateWireGuardPeerConfig
+	needed := false
+	if !sameAllowedAddresses(peer.AllowedAddresses, setup.AllowedAddress) {
+		allowed := setup.AllowedAddress
+		update.AllowedAddresses = &allowed
+		needed = true
+	}
+	if peer.EndpointPort != setup.EndpointPort {
+		port := setup.EndpointPort
+		update.EndpointPort = &port
+		needed = true
+	}
+	switch {
+	case setup.PresharedKey != "" && peer.PreSharedKey != setup.PresharedKey:
+		psk := setup.PresharedKey
+		update.PreSharedKey = &psk
+		needed = true
+	case setup.PresharedKey == "" && peer.PreSharedKey != "":
+		update.ClearPreSharedKey = true
+		needed = true
+	}
+	return update, needed
+}
+
+func sameAllowedAddresses(current, wanted string) bool {
+	split := func(list string) []string {
+		parts := strings.Split(list, ",")
+		for i := range parts {
+			parts[i] = strings.TrimSpace(parts[i])
+		}
+		slices.Sort(parts)
+		return parts
+	}
+	return slices.Equal(split(current), split(wanted))
+}
+
+func l2tpNumber(server, wgIndex int) int {
+	if wgIndex >= 0 && server > wgIndex {
+		return server
+	}
+	return server + 1
+}
+
+func claimWireGuardName(taken map[string]bool) string {
+	if name := claimWireGuardPrefix + "1"; !taken[name] {
+		return name
+	}
+	for {
+		name := utils.GenerateName(2, "-", utils.LowerCase) + "-wg-client"
+		if !taken[name] {
+			return name
+		}
+	}
+}
+
+func addWireGuardClient(c echo.Context, client *routeros.Client, name string, setup *nasnetapi.WireGuardSetup) error {
+	vrf := vrfTunnelEndsName
+	config := routeros.WireGuardClientConfig{Name: name, PrivateKey: &setup.PrivateKey, Comment: &name, VRF: &vrf}
+	if setup.MTU > 0 {
+		config.MTU = &setup.MTU
+	}
+	wireguard, err := client.CreateWireGuardInterface(config)
+	if err != nil {
+		return err
+	}
+
+	rollback := func(cause error) error {
+		if err := client.DeleteWireGuardInterface(wireguard.Name); err != nil {
+			c.Logger().Errorf("Failed to remove the incomplete WireGuard interface %s: %v", wireguard.Name, err)
+		}
+		return cause
+	}
+
+	peerName := name + claimWireGuardPeerSuf
+	peer := routeros.WireGuardPeerConfig{
+		InterfaceName:    wireguard.Name,
+		PeerName:         peerName,
+		PublicKey:        &setup.PeerPublicKey,
+		EndpointAddress:  setup.Endpoint,
+		EndpointPort:     setup.EndpointPort,
+		AllowedAddresses: strings.Split(setup.AllowedAddress, ","),
+		Comment:          &peerName,
+	}
+	if setup.PresharedKey != "" {
+		peer.PresharedKey = &setup.PresharedKey
+	}
+	if setup.Keepalive > 0 {
+		peer.PersistentKeepalive = &setup.Keepalive
+	}
+	if _, err := client.AddWireGuardPeer(peer); err != nil {
+		return rollback(fmt.Errorf("failed to add the peer: %w", err))
+	}
+
+	if _, err := client.AddIPAddress(routeros.IPAddressConfig{Interface: wireguard.Name, Address: setup.Address, Comment: name}); err != nil {
+		return rollback(fmt.Errorf("failed to add the address: %w", err))
+	}
+
+	for _, list := range []string{"WAN", "VPN-WAN"} {
+		onList, err := client.InterfaceListMemberExists(list, wireguard.Name)
+		if err != nil {
+			c.Logger().Errorf("Failed to check %s interface list membership: %v", list, err)
+			continue
+		}
+		if onList {
+			continue
+		}
+		if _, err := client.AddInterfaceListMember(list, wireguard.Name); err != nil {
+			c.Logger().Errorf("Failed to add %s to %s interface list: %v", wireguard.Name, list, err)
+		}
+	}
+	return nil
+}
+
+func claimWireGuardResponse(account *nasnetapi.VPNAccount) *ClaimWireGuardResponse {
+	setup := claimWireGuardSetup(account, claimServers(account))
+	if setup == nil {
+		return nil
+	}
+
+	var config strings.Builder
+	fmt.Fprintf(&config, "[Interface]\nPrivateKey = %s\nAddress = %s\n", setup.PrivateKey, setup.Address)
+	if setup.MTU > 0 {
+		fmt.Fprintf(&config, "MTU = %d\n", setup.MTU)
+	}
+	fmt.Fprintf(&config, "\n[Peer]\nPublicKey = %s\n", setup.PeerPublicKey)
+	if setup.PresharedKey != "" {
+		fmt.Fprintf(&config, "PresharedKey = %s\n", setup.PresharedKey)
+	}
+	fmt.Fprintf(&config, "AllowedIPs = %s\nEndpoint = %s\n", strings.ReplaceAll(setup.AllowedAddress, ",", ", "), net.JoinHostPort(setup.Endpoint, strconv.Itoa(setup.EndpointPort)))
+	if setup.Keepalive > 0 {
+		fmt.Fprintf(&config, "PersistentKeepalive = %d\n", setup.Keepalive)
+	}
+
+	return &ClaimWireGuardResponse{
+		PrivateKey:     setup.PrivateKey,
+		PresharedKey:   setup.PresharedKey,
+		PublicKey:      setup.PeerPublicKey,
+		Address:        setup.Address,
+		Endpoint:       setup.Endpoint,
+		Port:           setup.EndpointPort,
+		MTU:            setup.MTU,
+		Keepalive:      setup.Keepalive,
+		AllowedAddress: setup.AllowedAddress,
+		Config:         config.String(),
+	}
+}
+
+func isWireGuardClientName(name string) bool {
+	return dbsync.WireGuardInterfaceType(name) == db.WireGuardTypeClient
+}
+
+func vpnClientRank(name string) int {
+	if i := slices.Index(vpnClientOrder[:], name); i >= 0 {
+		return i
+	}
+	return len(vpnClientOrder)
+}
+
+// wireGuardPublicKey derives the public key of a private key. RouterOS clamps the private keys it stores,
+// so a router's private key can differ from the one it was given while its public key stays the same.
+func wireGuardPublicKey(privateKey string) string {
+	key, err := wgcfg.ParsePrivateKey(privateKey)
+	if err != nil || key.IsZero() {
+		return ""
+	}
+	return key.Public().Base64()
+}

@@ -54,6 +54,7 @@ var (
 
 const (
 	failoverMaxClients      = 3
+	failoverWireGuardSlot   = 1
 	failoverL2TPPrefix      = "L2TP-VPN-"
 	failoverWireGuardPrefix = "WG-VPN-"
 	failoverBridgePrefix    = "LANBridge-"

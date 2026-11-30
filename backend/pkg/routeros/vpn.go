@@ -1,6 +1,7 @@
 package routeros
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"regexp"
@@ -391,6 +392,7 @@ type UpdateWireGuardPeerConfig struct {
 	EndpointPort         *int
 	AllowedAddresses     *string
 	PreSharedKey         *string
+	ClearPreSharedKey    bool
 	PersistentKeepalive  *int
 	Disabled             *bool
 	ClientEndpoint       *string
@@ -1899,7 +1901,7 @@ func (c *Client) CreateWireGuardInterface(config WireGuardClientConfig) (*WireGu
 	}
 
 	// Create WireGuard interface
-	_, err := c.Add("/interface/wireguard", args...)
+	id, err := c.Add("/interface/wireguard", args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create WireGuard interface: %w", err)
 	}
@@ -1907,6 +1909,9 @@ func (c *Client) CreateWireGuardInterface(config WireGuardClientConfig) (*WireGu
 	// Retrieve created interface details
 	wireguard, err := c.GetWireGuard(interfaceName)
 	if err != nil {
+		if _, removeErr := c.Remove("/interface/wireguard", "=.id="+id); removeErr != nil {
+			return nil, errors.Join(fmt.Errorf("failed to retrieve WireGuard interface: %w", err), fmt.Errorf("failed to remove it: %w", removeErr))
+		}
 		return nil, fmt.Errorf("failed to retrieve WireGuard interface: %w", err)
 	}
 
@@ -1929,10 +1934,7 @@ func (c *Client) AddWireGuardPeer(config WireGuardPeerConfig) (string, error) {
 	}
 
 	if len(config.AllowedAddresses) > 0 {
-		args = append(args, "=allowed-address="+config.AllowedAddresses[0])
-		for _, addr := range config.AllowedAddresses[1:] {
-			args = append(args, "=allowed-address="+addr)
-		}
+		args = append(args, "=allowed-address="+strings.Join(config.AllowedAddresses, ","))
 	}
 
 	if config.PresharedKey != nil && *config.PresharedKey != "" {
@@ -2230,6 +2232,9 @@ func (c *Client) UpdateWireGuardPeer(peerID string, config UpdateWireGuardPeerCo
 		if *config.PreSharedKey != "" {
 			args = append(args, "=preshared-key="+*config.PreSharedKey)
 		}
+	}
+	if config.ClearPreSharedKey {
+		args = append(args, "=preshared-key=")
 	}
 	if config.PersistentKeepalive != nil && *config.PersistentKeepalive > 0 {
 		args = append(args, "=persistent-keepalive="+strconv.Itoa(*config.PersistentKeepalive))

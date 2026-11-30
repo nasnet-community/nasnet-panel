@@ -15,9 +15,13 @@ import (
 const vpnStatusCheckIP = "1.0.0.1"
 
 const (
-	claimClientPrefix = "L2TP-VPN-"
-	claimProfileName  = "default"
-	vrfTunnelEnds     = "@VRF-TunnelEnds"
+	claimClientPrefix     = "L2TP-VPN-"
+	claimWireGuardPrefix  = "WG-VPN-"
+	claimWireGuardSlot    = 1
+	claimWireGuardPeerSuf = "-peer"
+	claimProfileName      = "default"
+	vrfTunnelEndsName     = "VRF-TunnelEnds"
+	vrfTunnelEnds         = "@" + vrfTunnelEndsName
 
 	claimActionAdded   = "added"
 	claimActionUpdated = "updated"
@@ -92,3 +96,6 @@ var wireGuardPeerCreationLocks sync.Map
 // peer's last handshake may be for ToActiveVPNConnectionsResponse to still
 // consider it actively connected.
 const activeWireGuardPeerHandshakeMaxAgeSeconds = 5 * 60
+
+// vpnClientOrder lists the VPN clients that come first in the client list, in order; every other client follows them.
+var vpnClientOrder = [...]string{"L2TP-VPN-1", "WG-VPN-1", "L2TP-VPN-2"}

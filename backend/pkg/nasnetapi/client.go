@@ -10,12 +10,17 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"nasnet-panel/pkg/wgcfg"
 )
 
 var errEmptyResponse = errors.New("nasnet api: empty response")
+
+const defaultWireGuardPort = 51820
 
 const (
 	// DefaultBaseURL is the production API address.
@@ -143,6 +148,124 @@ type VPNAccount struct {
 	Primary   string `json:"primary"`
 	Fallback1 string `json:"fallback1"`
 	Fallback2 string `json:"fallback2"`
+
+	WireGuard *VPNWireGuard `json:"wireguard"`
+}
+
+// Servers returns the account's servers in failover order (primary, fallback1, fallback2) without blank
+// or repeated entries. The WireGuard endpoint is always the second one.
+func (a *VPNAccount) Servers() []string {
+	servers := make([]string, 0, 3)
+	for _, server := range []string{a.Primary, a.Fallback1, a.Fallback2} {
+		server = strings.TrimSpace(server)
+		if server == "" || slices.ContainsFunc(servers, func(s string) bool { return strings.EqualFold(s, server) }) {
+			continue
+		}
+		servers = append(servers, server)
+	}
+	return servers
+}
+
+// VPNWireGuard is the WireGuard tunnel of a VPNAccount. Config is the wg-quick
+// file of the tunnel, whose endpoint is the primary server.
+type VPNWireGuard struct {
+	PrivateKey   string `json:"private_key"`
+	PresharedKey string `json:"preshared_key"`
+	PublicKey    string `json:"public_key"`
+	Port         int    `json:"port"`
+	MTU          int    `json:"mtu"`
+	Keepalive    int    `json:"keepalive"`
+	Config       string `json:"config"`
+}
+
+// WireGuardSetup is everything needed to create the WireGuard client of a VPNAccount.
+type WireGuardSetup struct {
+	PrivateKey     string
+	Address        string
+	MTU            int
+	PeerPublicKey  string
+	PresharedKey   string
+	Endpoint       string
+	EndpointPort   int
+	AllowedAddress string
+	Keepalive      int
+}
+
+// WireGuardSetup returns the account's WireGuard tunnel with endpoint as the peer's
+// endpoint host, or an error if the account has no usable tunnel.
+func (a *VPNAccount) WireGuardSetup(endpoint string) (*WireGuardSetup, error) {
+	if a == nil || a.WireGuard == nil || strings.TrimSpace(a.WireGuard.Config) == "" {
+		return nil, errors.New("nasnet api: the account has no WireGuard tunnel")
+	}
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return nil, errors.New("nasnet api: the WireGuard endpoint is empty")
+	}
+
+	w := a.WireGuard
+	cfg, err := wgcfg.FromWgQuick(w.Config, "account")
+	if err != nil {
+		return nil, fmt.Errorf("nasnet api: failed to parse the WireGuard config: %w", err)
+	}
+	address := ""
+	for i := range cfg.Addresses {
+		if cidr := cfg.Addresses[i].String(); !strings.Contains(cidr, ":") {
+			address = cidr
+			break
+		}
+	}
+	if address == "" || len(cfg.Peers) == 0 {
+		return nil, errors.New("nasnet api: the WireGuard config has no IPv4 address or peer")
+	}
+	peer := cfg.Peers[0]
+
+	setup := &WireGuardSetup{
+		PrivateKey:    firstNonEmpty(w.PrivateKey, cfg.PrivateKey.String()),
+		Address:       address,
+		MTU:           firstPositive(w.MTU, int(cfg.MTU)),
+		PeerPublicKey: peer.PublicKey.Base64(),
+		PresharedKey:  w.PresharedKey,
+		Endpoint:      endpoint,
+		Keepalive:     firstPositive(w.Keepalive, int(peer.PersistentKeepalive)),
+	}
+	if setup.PresharedKey == "" && !peer.PresharedKey.IsZero() {
+		setup.PresharedKey = peer.PresharedKey.Base64()
+	}
+	endpointPort := 0
+	if len(peer.Endpoints) > 0 {
+		endpointPort = int(peer.Endpoints[0].Port)
+	}
+	setup.EndpointPort = firstPositive(w.Port, endpointPort, defaultWireGuardPort)
+
+	allowed := make([]string, 0, len(peer.AllowedIPs))
+	for i := range peer.AllowedIPs {
+		if cidr := peer.AllowedIPs[i].String(); !strings.Contains(cidr, ":") {
+			allowed = append(allowed, cidr)
+		}
+	}
+	setup.AllowedAddress = strings.Join(allowed, ",")
+	if setup.PrivateKey == "" || setup.AllowedAddress == "" {
+		return nil, errors.New("nasnet api: the WireGuard config has no private key or allowed addresses")
+	}
+	return setup, nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func firstPositive(values ...int) int {
+	for _, v := range values {
+		if v > 0 {
+			return v
+		}
+	}
+	return 0
 }
 
 // CountryHealth is the last update time of each source of one country.

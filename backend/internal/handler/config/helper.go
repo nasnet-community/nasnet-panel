@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"net/netip"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"nasnet-panel/internal/handler/iface"
 	"nasnet-panel/internal/handler/plugin"
 	"nasnet-panel/internal/handler/vpn"
+	"nasnet-panel/pkg/nasnetapi"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/sftp"
 	"nasnet-panel/pkg/utils"
@@ -1174,7 +1177,8 @@ func newVPNClient(index int, name string, l2tp *L2tpClientConfig, wg *WireGuardC
 func fetchVPNClients(ctx context.Context, userID string) []VPNClient {
 	account, err := vpn.FetchAccount(ctx, userID)
 	if err == nil {
-		clients := accountVPNClients(account.Username, account.Password, []string{account.Primary, account.Fallback1, account.Fallback2})
+		servers := account.Servers()
+		clients := accountVPNClients(account.Username, account.Password, servers, accountWireGuard(account, servers))
 		if strings.TrimSpace(account.Username) != "" && len(clients) > 0 {
 			return clients
 		}
@@ -1182,71 +1186,133 @@ func fetchVPNClients(ctx context.Context, userID string) []VPNClient {
 	}
 
 	log.Printf("NasNet VPN account unavailable, using the fallback account: %v", err)
-	return accountVPNClients(failover.FallbackUser, failover.FallbackPassword, failover.FallbackServers[:])
+	return accountVPNClients(failover.FallbackUser, failover.FallbackPassword, failover.FallbackServers[:], nil)
 }
 
-func accountVPNClients(username, password string, servers []string) []VPNClient {
+func accountWireGuard(account *nasnetapi.VPNAccount, servers []string) *nasnetapi.WireGuardSetup {
+	if account.WireGuard == nil || len(servers) <= failoverWireGuardSlot {
+		return nil
+	}
+	setup, err := account.WireGuardSetup(servers[failoverWireGuardSlot])
+	if err != nil {
+		log.Printf("NasNet WireGuard tunnel unusable, using L2TP for %s: %v", failoverRoles[failoverWireGuardSlot], err)
+		return nil
+	}
+	return setup
+}
+
+func accountVPNClients(username, password string, servers []string, wireGuard *nasnetapi.WireGuardSetup) []VPNClient {
 	clients := make([]VPNClient, 0, len(servers))
+	l2tpCount, wireGuardCount := 0, 0
 	for _, server := range servers {
 		server = strings.TrimSpace(server)
 		if server == "" {
 			continue
 		}
 		index := len(clients) + 1
-		clients = append(clients, newVPNClient(index, failoverClientName(failoverL2TPPrefix, index), &L2tpClientConfig{
+		if wireGuard != nil && index-1 == failoverWireGuardSlot {
+			wireGuardCount++
+			clients = append(clients, newVPNClient(index, failoverClientName(failoverWireGuardPrefix, wireGuardCount), nil, wireGuardTemplateData(wireGuard)))
+			continue
+		}
+		l2tpCount++
+		clients = append(clients, newVPNClient(index, failoverClientName(failoverL2TPPrefix, l2tpCount), &L2tpClientConfig{
 			ConnectTo: server, User: username, Password: password,
 		}, nil))
 	}
 	return clients
 }
 
+func wireGuardTemplateData(setup *nasnetapi.WireGuardSetup) *WireGuardClientTemplateData {
+	peer := WireGuardPeerTemplateData{
+		PublicKey:       setup.PeerPublicKey,
+		EndpointAddress: setup.Endpoint,
+		EndpointPort:    strconv.Itoa(setup.EndpointPort),
+		PreSharedKey:    setup.PresharedKey,
+		AllowedAddress:  setup.AllowedAddress,
+	}
+	if setup.Keepalive > 0 {
+		peer.PersistentKeepalive = strconv.Itoa(setup.Keepalive)
+	}
+	return &WireGuardClientTemplateData{
+		InterfacePrivateKey: setup.PrivateKey,
+		InterfaceAddress:    setup.Address,
+		MTU:                 setup.MTU,
+		Peers:               []WireGuardPeerTemplateData{peer},
+	}
+}
+
 func reconfigVPNClients(stored *db.StoredConfig) []VPNClient {
-	byIndex := make(map[int]VPNClient, failoverMaxClients)
+	type member struct {
+		name  string
+		build func(index int) VPNClient
+	}
+
+	var members []member
 
 	for i := range stored.L2TPClients {
 		l2tp := &stored.L2TPClients[i]
-		if !strings.HasPrefix(l2tp.Name, failoverL2TPPrefix) {
+		if !strings.HasPrefix(l2tp.Name, failoverL2TPPrefix) || !isFailoverClientName(l2tp.Name) {
 			continue
 		}
-		if index, ok := failoverClientIndex(l2tp.Name); ok {
-			byIndex[index] = newVPNClient(index, l2tp.Name, &L2tpClientConfig{
+		members = append(members, member{name: l2tp.Name, build: func(index int) VPNClient {
+			return newVPNClient(index, l2tp.Name, &L2tpClientConfig{
 				ConnectTo: l2tp.ConnectTo, User: l2tp.User, Password: l2tp.Password, IPsecSecret: l2tp.IPsecSecret,
 			}, nil)
-		}
+		}})
 	}
 
 	for i := range stored.WireGuards {
 		wg := &stored.WireGuards[i]
-		if !strings.HasPrefix(wg.Name, failoverWireGuardPrefix) {
+		if !strings.HasPrefix(wg.Name, failoverWireGuardPrefix) || !isFailoverClientName(wg.Name) {
 			continue
 		}
-		index, ok := failoverClientIndex(wg.Name)
-		if !ok {
-			continue
-		}
-		data := &WireGuardClientTemplateData{InterfacePrivateKey: wg.PrivateKey, InterfaceAddress: wg.Address, MTU: wg.MTU}
-		for j := range wg.Peers {
-			peer := &wg.Peers[j]
-			p := WireGuardPeerTemplateData{
-				PublicKey: peer.PublicKey, EndpointAddress: peer.EndpointAddress, PreSharedKey: peer.PresharedKey,
-				AllowedAddress: peer.AllowedAddress,
+		members = append(members, member{name: wg.Name, build: func(index int) VPNClient {
+			data := &WireGuardClientTemplateData{InterfacePrivateKey: wg.PrivateKey, InterfaceAddress: wg.Address, MTU: wg.MTU}
+			for j := range wg.Peers {
+				peer := &wg.Peers[j]
+				p := WireGuardPeerTemplateData{
+					PublicKey: peer.PublicKey, EndpointAddress: peer.EndpointAddress, PreSharedKey: peer.PresharedKey,
+					AllowedAddress: peer.AllowedAddress,
+				}
+				if peer.EndpointPort > 0 {
+					p.EndpointPort = strconv.Itoa(peer.EndpointPort)
+				}
+				if peer.PersistentKeepalive > 0 {
+					p.PersistentKeepalive = strconv.Itoa(peer.PersistentKeepalive)
+				}
+				data.Peers = append(data.Peers, p)
 			}
-			if peer.EndpointPort > 0 {
-				p.EndpointPort = strconv.Itoa(peer.EndpointPort)
-			}
-			if peer.PersistentKeepalive > 0 {
-				p.PersistentKeepalive = strconv.Itoa(peer.PersistentKeepalive)
-			}
-			data.Peers = append(data.Peers, p)
-		}
-		byIndex[index] = newVPNClient(index, wg.Name, nil, data)
+			return newVPNClient(index, wg.Name, nil, data)
+		}})
 	}
 
-	clients := make([]VPNClient, 0, len(byIndex))
-	for index := 1; index <= failoverMaxClients; index++ {
-		if client, ok := byIndex[index]; ok {
-			clients = append(clients, client)
+	distances := make(map[string]int, len(stored.FailoverInterfaces))
+	for i := range stored.FailoverInterfaces {
+		distances[stored.FailoverInterfaces[i].Interface] = stored.FailoverInterfaces[i].Distance
+	}
+	distanceOf := func(name string) int {
+		if distance, ok := distances[name]; ok {
+			return distance
 		}
+		return math.MaxInt
+	}
+	sort.SliceStable(members, func(i, j int) bool {
+		di, dj := distanceOf(members[i].name), distanceOf(members[j].name)
+		if di != dj {
+			return di < dj
+		}
+		ni, _ := failoverClientIndex(members[i].name)
+		nj, _ := failoverClientIndex(members[j].name)
+		return ni < nj
+	})
+
+	if len(members) > failoverMaxClients {
+		members = members[:failoverMaxClients]
+	}
+	clients := make([]VPNClient, len(members))
+	for i := range members {
+		clients[i] = members[i].build(i + 1)
 	}
 	return clients
 }

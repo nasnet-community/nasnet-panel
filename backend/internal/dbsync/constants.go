@@ -20,5 +20,6 @@ const (
 
 	wanMacvlanPrefix      = "MacVLAN-"
 	wireGuardClientSuffix = "-wg-client"
+	wireGuardFailoverName = "WG-VPN-"
 	wireGuardServerSuffix = "-server"
 )
