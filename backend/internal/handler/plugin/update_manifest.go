@@ -3,17 +3,22 @@ package plugin
 import (
 	"context"
 	"fmt"
+	"log"
+	"strings"
 
 	"nasnet-panel/pkg/routeros"
 )
 
 // applyManifestOnUpdate brings what install made from the manifest in line
-// with the new one, while the container is stopped: the veth's addresses and
-// gateway, the exit classes when one of them is in 192.168.150.0/24, and the
-// post-wizard script. That script is kept for the wizard and also run once
+// with the new one, while the container is stopped: the container's memory
+// limits and restart, the veth's addresses and gateway, the exit classes when
+// one of them is in 192.168.150.0/24, and the post-wizard script. That script is kept for the wizard and also run once
 // now, since it puts back what the plugin sets up on the router, and the new
 // version may set up something else.
 func applyManifestOnUpdate(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest) error {
+	if err := syncContainerLimits(client, pluginID, manifest.Container); err != nil {
+		return err
+	}
 	if iface := manifest.Container.Interface; iface.Name != "" {
 		if err := syncPluginVeth(client, iface); err != nil {
 			return err
@@ -54,6 +59,32 @@ func applyManifestOnUpdate(ctx context.Context, client *routeros.Client, pluginI
 		if err := client.ExecuteScriptString(script); err != nil {
 			return fmt.Errorf("the post-wizard script failed: %w", err)
 		}
+	}
+	return nil
+}
+
+// syncContainerLimits gives the container the manifest's memory limits and
+// restart. An update used to keep the ones of the install, or none at all for
+// a plugin installed before the manifest had them.
+func syncContainerLimits(client *routeros.Client, pluginID string, c ManifestContainer) error {
+	opts, err := parseContainerOptions(c)
+	if err != nil {
+		return fmt.Errorf("plugin manifest has an invalid container setting: %w", err)
+	}
+	updates := opts.limitUpdates()
+	if len(updates) == 0 {
+		return nil
+	}
+	resources, err := client.GetResourceInfo()
+	if err != nil {
+		return fmt.Errorf("failed to read the router's RouterOS version: %w", err)
+	}
+	opts, dropped := opts.forRouterOS(resources.Version)
+	if len(dropped) > 0 {
+		log.Printf("[plugin-update %s] RouterOS %s has no %s: left out", pluginID, resources.Version, strings.Join(dropped, ", "))
+	}
+	if err := client.EditContainer(pluginID, opts.limitUpdates()); err != nil {
+		return fmt.Errorf("failed to set the container's memory limits and restart: %w", err)
 	}
 	return nil
 }

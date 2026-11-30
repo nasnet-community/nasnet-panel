@@ -239,6 +239,10 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 		log.Printf("[plugin-install %s] invalid container settings: %v", pluginID, err)
 		return
 	}
+	containerOpts, dropped := containerOpts.forRouterOS(resources.Version)
+	if len(dropped) > 0 {
+		log.Printf("[plugin-install %s] RouterOS %s has no %s: left out", pluginID, resources.Version, strings.Join(dropped, ", "))
+	}
 
 	iface := manifest.Container.Interface
 	if iface.Name == "" {
@@ -574,16 +578,6 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 			}
 		}
 
-		// The version is recorded while the container is still stopped: RouterOS
-		// restarts a running container when one of its properties is set, which
-		// stopped the plugin just after this started it and left it killed
-		// before it had finished starting.
-		var recordErr error
-		if imageChanged {
-			task.set(pluginUpdatePhaseUpdatingComment, "recording updated version")
-			recordErr = client.EditContainer(pluginID, map[string]string{"comment": manifest.Version})
-		}
-
 		// The new manifest takes over before the plugin runs again: an update used
 		// to leave a plugin on the addresses and router script of its install.
 		task.set(pluginUpdatePhaseRepulling, "bringing the router up to date for "+pluginID)
@@ -591,6 +585,17 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 			task.set(pluginUpdatePhaseError, "failed to bring the router up to date: "+err.Error())
 			log.Printf("[plugin-update %s] failed to apply the new manifest: %v", pluginID, err)
 			return
+		}
+
+		// The version is recorded once the router is up to date, so an update
+		// that failed above can be run again, and while the container is still
+		// stopped: RouterOS restarts a running container when one of its
+		// properties is set, which stopped the plugin just after this started it
+		// and left it killed before it had finished starting.
+		var recordErr error
+		if imageChanged {
+			task.set(pluginUpdatePhaseUpdatingComment, "recording updated version")
+			recordErr = client.EditContainer(pluginID, map[string]string{"comment": manifest.Version})
 		}
 
 		task.set(pluginUpdatePhaseStartingContainer, "starting container "+pluginID)
@@ -1259,6 +1264,62 @@ func parseRestartInterval(value string) (string, error) {
 		return "", fmt.Errorf("%q must be more than zero, leave the field out for no restart", value)
 	}
 	return value, nil
+}
+
+var (
+	routerOS720 = mustParseVersion("7.20")
+	routerOS723 = mustParseVersion("7.23")
+)
+
+func mustParseVersion(s string) routeros.Version {
+	v, err := routeros.ParseVersion(s)
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// forRouterOS leaves out what the router's RouterOS doesn't have, since it
+// refuses a whole container over one property it doesn't know: memory-high
+// per container came in 7.20, memory-max and the restart policy in 7.23. The
+// names of what was left out are returned for the log. A version that can't
+// be read leaves everything in, for RouterOS to answer.
+func (o containerOptions) forRouterOS(version string) (kept containerOptions, dropped []string) {
+	have, err := routeros.ParseVersion(version)
+	if err != nil {
+		return o, nil
+	}
+	if o.MemoryHigh > 0 && have.Compare(routerOS720) < 0 {
+		o.MemoryHigh = 0
+		dropped = append(dropped, "memoryHigh")
+	}
+	if o.MemoryMax > 0 && have.Compare(routerOS723) < 0 {
+		o.MemoryMax = 0
+		dropped = append(dropped, "memoryMax")
+	}
+	if o.AutoRestartInterval != "" && have.Compare(routerOS723) < 0 {
+		o.AutoRestartInterval = ""
+		dropped = append(dropped, "autoRestartInterval")
+	}
+	return o, dropped
+}
+
+// limitUpdates is what an update sets on the container: the memory limits and
+// restart, as install sets them. What the manifest leaves out stays as it is.
+func (o containerOptions) limitUpdates() map[string]string {
+	updates := map[string]string{}
+	if o.MemoryHigh > 0 {
+		updates["memory-high"] = strconv.FormatInt(o.MemoryHigh, 10)
+	}
+	if o.MemoryMax > 0 {
+		updates["memory-max"] = strconv.FormatInt(o.MemoryMax, 10)
+	}
+	if o.AutoRestartInterval != "" {
+		// the same pair AddContainer sends
+		updates["restart-policy"] = "always"
+		updates["restart-interval"] = o.AutoRestartInterval
+	}
+	return updates
 }
 
 // UnmarshalJSON accepts a string or a list of strings.
