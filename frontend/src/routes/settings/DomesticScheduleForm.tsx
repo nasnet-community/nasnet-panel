@@ -89,7 +89,13 @@ export function DomesticScheduleForm({
   const countryOptions = countryCodes.map((code) => ({
     value: code,
     label: `${countryName(code, intlLocale)} (${code})`,
-    icon: <img src={countryFlag(code)} alt="" className={styles.flag} />,
+    icon: (
+      <img
+        src={countryFlag(code)}
+        alt=""
+        className={code === 'IR' ? `${styles.flag} ${styles.flagCentered}` : styles.flag}
+      />
+    ),
   }));
   const locked = disabled || busy;
 

@@ -199,3 +199,9 @@
   border-radius: 2px;
   box-shadow: 0 0 0 1px var(--color-border);
 }
+
+// Flags with a centered emblem (Iran's lion and sun) anchor center so the emblem
+// stays centered instead of being pushed right by the hoist-side crop.
+.flagCentered {
+  object-position: center;
+}
