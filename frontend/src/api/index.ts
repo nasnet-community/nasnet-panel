@@ -226,6 +226,12 @@ export {
   type BackupFileResponse,
 } from './backups';
 export {
+  fetchIPServices,
+  updateIPService,
+  type IPService,
+  type UpdateIPServiceRequest,
+} from './services';
+export {
   fetchNotifications,
   markNotificationRead,
   markAllNotificationsRead,

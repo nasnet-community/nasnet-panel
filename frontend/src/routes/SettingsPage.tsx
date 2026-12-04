@@ -2,6 +2,7 @@ import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { DomesticListUpdateCard } from './settings/DomesticListUpdateCard';
+import { ServicesCard } from './settings/ServicesCard';
 import styles from './settings/SettingsPage.module.scss';
 import { useSession } from '../state/SessionContext';
 import { useRouter } from '../state/RouterStoreContext';
@@ -9,7 +10,7 @@ import type { SystemCredentials } from '../api';
 
 const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
 
-type SectionId = 'domestic';
+type SectionId = 'domestic' | 'services';
 
 interface Section {
   id: SectionId;
@@ -32,7 +33,10 @@ export function SettingsPage() {
     return { host, username: c.username, password: c.password };
   }, [id, router?.host, getCredentials]);
 
-  const sections: Section[] = [{ id: 'domestic', label: t('settings.tabs.domestic') }];
+  const sections: Section[] = [
+    { id: 'domestic', label: t('settings.tabs.domestic') },
+    { id: 'services', label: t('settings.tabs.services') },
+  ];
   const active = sections.find((s) => s.id === params.get('tab')) ?? sections[0];
 
   const select = (section: Section) =>
@@ -93,6 +97,7 @@ export function SettingsPage() {
         aria-labelledby={`settings-tab-${active.id}`}
       >
         {active.id === 'domestic' ? <DomesticListUpdateCard key={id} creds={creds} /> : null}
+        {active.id === 'services' ? <ServicesCard key={id} creds={creds} /> : null}
       </div>
     </div>
   );

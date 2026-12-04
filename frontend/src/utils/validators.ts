@@ -10,6 +10,16 @@ export const isIPv4 = (value: string): boolean => {
   });
 };
 
+export const isIPv6 = (value: string): boolean => {
+  const v = value.trim();
+  if (!v.includes(':') || !/^[0-9A-Fa-f:.]+$/.test(v)) return false;
+  try {
+    return new URL(`http://[${v}]/`).hostname.length > 0;
+  } catch {
+    return false;
+  }
+};
+
 export const isCIDR = (value: string): boolean => {
   const [ip, prefix, ...rest] = value.trim().split('/');
   if (!ip || !prefix || rest.length > 0) return false;

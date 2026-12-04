@@ -357,7 +357,8 @@
   "settings": {
     "tabs": {
       "label": "Settings sections",
-      "domestic": "Domestic IP list"
+      "domestic": "Domestic IP list",
+      "services": "Services"
     },
     "domestic": {
       "title": "Domestic IP list updates",
@@ -410,6 +411,55 @@
         "scheduleFailed": "Could not save the update schedule",
         "countrySaved": "Country set to {{country}}. Updating the list now.",
         "countryFailed": "Could not change the country"
+      }
+    },
+    "services": {
+      "title": "Router services",
+      "description": "Turn the router's management services on or off, change their ports and choose which addresses can connect to them.",
+      "columns": {
+        "name": "Service",
+        "port": "Port",
+        "address": "Allowed from",
+        "enabled": "Enabled"
+      },
+      "anywhere": "Any address",
+      "sessions_one": "{{count}} active connection",
+      "sessions_other": "{{count}} active connections",
+      "locked": "Used by the panel",
+      "lockedHint": "The panel manages the router through this service, so it cannot be changed here.",
+      "invalid": "Invalid",
+      "invalidHint": "The router cannot run this service as it is set up, for example because its certificate is missing.",
+      "enabledFor": "Enable {{name}}",
+      "edit": "Edit",
+      "editFor": "Edit {{name}}",
+      "empty": "The router reported no services.",
+      "loadFailed": "Could not load the router's services.",
+      "form": {
+        "title": "Edit {{name}}",
+        "port": "Port",
+        "portInvalid": "Enter a port from 1 to 65535.",
+        "portInUse": "Port {{port}} is already used by {{name}}.",
+        "address": "Allowed from",
+        "addressHint": "IP addresses or prefixes, separated by commas. Leave empty to allow any address.",
+        "addressInvalid": "Enter IP addresses or prefixes such as 192.168.88.0/24, separated by commas.",
+        "sshWarning": "The panel sends setup scripts and backups to the router over SSH on port {{port}}. On another port, or when the panel's address is not allowed, the setup wizard, configuration updates and backups stop working.",
+        "save": "Save",
+        "saving": "Saving…"
+      },
+      "confirmDisable": {
+        "title": "Turn off {{name}}?",
+        "description": "Anything that reaches the router through {{name}} on port {{port}} loses access until you turn it back on.",
+        "ssh": "The panel sends setup scripts and backups to the router over SSH. With SSH off, the setup wizard, configuration updates and backup download and restore stop working.",
+        "web": "WebFig and the router's REST API run on {{name}}, so they stop working while it's off. The panel doesn't use {{name}} and keeps working.",
+        "sessions_one": "{{count}} connection uses it right now.",
+        "sessions_other": "{{count}} connections use it right now.",
+        "confirm": "Turn off"
+      },
+      "toasts": {
+        "enabled": "{{name}} turned on",
+        "disabled": "{{name}} turned off",
+        "saved": "{{name}} saved",
+        "updateFailed": "Could not update {{name}}"
       }
     }
   },
