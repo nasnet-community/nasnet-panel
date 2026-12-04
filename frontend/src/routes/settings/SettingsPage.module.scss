@@ -199,3 +199,36 @@
   border-radius: 2px;
   box-shadow: 0 0 0 1px var(--color-border);
 }
+
+.serviceName {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.skeletonRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-alt);
+  font-size: var(--font-sm);
+
+  p {
+    margin: 0;
+  }
+}
+
+.warningIcon {
+  color: var(--color-warning);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
