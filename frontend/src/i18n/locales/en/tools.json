@@ -450,6 +450,7 @@
         "title": "Turn off {{name}}?",
         "description": "Anything that reaches the router through {{name}} on port {{port}} loses access until you turn it back on.",
         "ssh": "The panel sends setup scripts and backups to the router over SSH. With SSH off, the setup wizard, configuration updates and backup download and restore stop working.",
+        "web": "WebFig and the router's REST API run on {{name}}, so they stop working while it's off. The panel doesn't use {{name}} and keeps working.",
         "sessions_one": "{{count}} connection uses it right now.",
         "sessions_other": "{{count}} connections use it right now.",
         "confirm": "Turn off"

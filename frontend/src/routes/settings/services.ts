@@ -3,6 +3,7 @@ import { isIPv4, isIPv6 } from '../../utils/validators';
 
 export const PANEL_SSH_SERVICE = 'ssh';
 export const PANEL_SSH_PORT = 22;
+export const WEB_SERVICES = ['www', 'www-ssl'];
 
 export interface ServiceRow extends IPService {
   sessions: number;

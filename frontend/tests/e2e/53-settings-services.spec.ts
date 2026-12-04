@@ -61,7 +61,7 @@ const SERVICES: Service[] = [
 ];
 
 interface MockOptions {
-  listFails?: boolean;
+  listError?: string;
   updateError?: { status: number; message: string; error: string };
 }
 
@@ -77,8 +77,8 @@ async function mockServices(page: Page, options: MockOptions = {}) {
     });
 
   await page.route('**/api/system/services', async (route) => {
-    if (options.listFails) {
-      await fail(route, 500, 'Failed to list IP services', 'connection refused');
+    if (options.listError) {
+      await fail(route, 500, 'Failed to list IP services', options.listError);
       return;
     }
     await route.fulfill({ contentType: 'application/json', body: envelope(services) });
@@ -205,7 +205,9 @@ test.describe('Settings page router services', () => {
     await toggle(card, 'www').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'Turn off www?' })).toBeVisible();
-    await expect(dialog).toContainText('through www on port 80');
+    await expect(dialog).toContainText(
+      "WebFig and the router's REST API run on www, so they stop working while it's off.",
+    );
     await expect(toggle(card, 'www')).toBeChecked();
     expect(calls).toEqual([]);
 
@@ -224,6 +226,7 @@ test.describe('Settings page router services', () => {
 
     await toggle(card, 'winbox').click();
     const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('through winbox on port 8291');
     await expect(dialog).toContainText('1 connection uses it right now.');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
@@ -250,8 +253,8 @@ test.describe('Settings page router services', () => {
     const card = await openServices(page);
 
     await editButton(card, 'winbox').click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('heading', { name: 'Edit winbox' })).toBeVisible();
+    const dialog = page.getByRole('dialog', { name: 'Edit winbox' });
+    await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel('Port')).toHaveValue('8291');
     await expect(dialog.getByLabel('Allowed from')).toHaveValue('');
     await expect(dialog.getByTestId('ssh-service-warning')).toHaveCount(0);
@@ -362,12 +365,56 @@ test.describe('Settings page router services', () => {
   });
 
   test('shows an error when the services cannot be loaded', async ({ page }) => {
-    await mockServices(page, { listFails: true });
+    await mockServices(page, { listError: 'connection refused' });
     await page.goto(`/router/${ROUTER_ID}/settings?tab=services`);
 
     const card = page.getByTestId('ip-services');
     await expect(card).toContainText("Could not load the router's services.");
     await expect(card).toContainText('connection refused');
     await expect(card.getByRole('table')).toHaveCount(0);
+  });
+
+  test('a router error that mentions an abort does not leave the list loading', async ({
+    page,
+  }) => {
+    await mockServices(page, { listError: 'upstream connection aborted' });
+    await page.goto(`/router/${ROUTER_ID}/settings?tab=services`);
+
+    const card = page.getByTestId('ip-services');
+    await expect(card).toContainText('upstream connection aborted');
+    await expect(card.getByTestId('ip-services-skeleton')).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+  });
+
+  test('a refresh that answers after an update does not undo it', async ({ page }) => {
+    const calls = await mockServices(page);
+    let listRequests = 0;
+    const refresh = { release: (): void => undefined };
+    const refreshHeld = new Promise<void>((resolve) => {
+      refresh.release = () => resolve();
+    });
+    await page.route('**/api/system/services', async (route) => {
+      listRequests += 1;
+      if (listRequests === 1) {
+        await route.fallback();
+        return;
+      }
+      await refreshHeld;
+      await route.fulfill({ contentType: 'application/json', body: envelope(SERVICES) });
+    });
+    const card = await openServices(page);
+
+    await card.getByRole('button', { name: 'Refresh' }).click();
+    await expect(card.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    await toggle(card, 'telnet').click();
+    await expect(page.getByText('telnet turned on')).toBeVisible();
+    refresh.release();
+
+    await expect(card.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    await expect(toggle(card, 'telnet')).toBeChecked();
+    expect(listRequests).toBe(2);
+    expect(calls).toEqual([
+      { method: 'PUT', path: '/api/system/service/*1', body: { disabled: false } },
+    ]);
   });
 });

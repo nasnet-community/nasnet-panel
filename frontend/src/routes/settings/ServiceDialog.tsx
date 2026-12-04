@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TriangleAlert } from 'lucide-react';
 import { Button, Dialog, FormError, Input, Label, Stack } from '@nasnet/ui';
@@ -22,6 +22,7 @@ interface Props {
 
 export function ServiceDialog({ service, services, onCancel, onSubmit }: Props) {
   const { t } = useTranslation('tools');
+  const titleId = useId();
   const savedAddresses = splitAddresses(service.address ?? '');
   const [port, setPort] = useState(String(service.port));
   const [address, setAddress] = useState(savedAddresses.join(', '));
@@ -62,6 +63,7 @@ export function ServiceDialog({ service, services, onCancel, onSubmit }: Props) 
       open
       onClose={() => (busy ? undefined : onCancel())}
       title={t('settings.services.form.title', { name: service.name })}
+      labelledBy={titleId}
       size="sm"
       footer={
         <>

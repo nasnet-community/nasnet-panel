@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Lock, Pencil, Plug, RefreshCw } from 'lucide-react';
 import {
@@ -19,14 +19,19 @@ import {
 import styles from './SettingsPage.module.scss';
 import {
   fetchIPServices,
-  isAbortError,
   updateIPService,
   type IPService,
   type SystemCredentials,
   type UpdateIPServiceRequest,
 } from '../../api';
 import { ServiceDialog } from './ServiceDialog';
-import { PANEL_SSH_SERVICE, serviceRows, splitAddresses, type ServiceRow } from './services';
+import {
+  PANEL_SSH_SERVICE,
+  WEB_SERVICES,
+  serviceRows,
+  splitAddresses,
+  type ServiceRow,
+} from './services';
 
 interface Props {
   creds: SystemCredentials | null;
@@ -41,6 +46,7 @@ export function ServicesCard({ creds }: Props) {
   const [editing, setEditing] = useState<ServiceRow | null>(null);
   const [pendingDisable, setPendingDisable] = useState<ServiceRow | null>(null);
   const [toggling, setToggling] = useState<Set<string>>(() => new Set());
+  const updateCount = useRef(0);
 
   const reload = useCallback(
     async (signal?: AbortSignal) => {
@@ -48,12 +54,14 @@ export function ServicesCard({ creds }: Props) {
         setLoading(false);
         return;
       }
+      const updatesBefore = updateCount.current;
       setLoading(true);
       try {
-        setRows(serviceRows(await fetchIPServices(creds, signal)));
+        const services = await fetchIPServices(creds, signal);
+        if (updateCount.current === updatesBefore) setRows(serviceRows(services));
         setError(null);
       } catch (err) {
-        if (isAbortError(err)) return;
+        if (signal?.aborted) return;
         setError(err instanceof Error ? err.message : '');
       }
       setLoading(false);
@@ -67,10 +75,12 @@ export function ServicesCard({ creds }: Props) {
     return () => controller.abort();
   }, [reload]);
 
-  const replaceRow = (updated: IPService) =>
+  const replaceRow = (updated: IPService) => {
+    updateCount.current += 1;
     setRows((list) =>
       list.map((row) => (row.id === updated.id ? { ...updated, sessions: row.sessions } : row)),
     );
+  };
 
   const notifyFailed = (row: ServiceRow, err: unknown) =>
     toast.notify({
@@ -119,6 +129,14 @@ export function ServicesCard({ creds }: Props) {
       title: t('settings.services.toasts.saved', { name: target.name }),
       tone: 'success',
     });
+  };
+
+  const disableWarning = (row: ServiceRow) => {
+    if (row.name === PANEL_SSH_SERVICE) return t('settings.services.confirmDisable.ssh');
+    if (WEB_SERVICES.includes(row.name)) {
+      return t('settings.services.confirmDisable.web', { name: row.name });
+    }
+    return t('settings.services.confirmDisable.description', { name: row.name, port: row.port });
   };
 
   const confirmDisable = () => {
@@ -280,14 +298,7 @@ export function ServicesCard({ creds }: Props) {
             ? t('settings.services.confirmDisable.title', { name: pendingDisable.name })
             : ''
         }
-        description={
-          pendingDisable?.name === PANEL_SSH_SERVICE
-            ? t('settings.services.confirmDisable.ssh')
-            : t('settings.services.confirmDisable.description', {
-                name: pendingDisable?.name,
-                port: pendingDisable?.port,
-              })
-        }
+        description={pendingDisable ? disableWarning(pendingDisable) : undefined}
         confirmLabel={t('settings.services.confirmDisable.confirm')}
         destructive
         onConfirm={confirmDisable}
