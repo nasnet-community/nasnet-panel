@@ -261,7 +261,9 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
                   src={countryFlag(country)}
                   alt={countryName(country, language.code)}
                   title={countryName(country, language.code)}
-                  className={styles.flag}
+                  className={
+                    country === 'IR' ? `${styles.flag} ${styles.flagCentered}` : styles.flag
+                  }
                   data-testid="domestic-country-flag"
                 />
               ) : null}
