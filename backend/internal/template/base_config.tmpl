@@ -518,6 +518,7 @@ add address="192.168.10.0/24" list="Split-LAN" comment="Split"
 {{ if .DomesticEnabled}}
 add address="192.168.20.0/24" list="Domestic-LAN" comment="Domestic"
 add address="192.168.21.0/24" list="Domestic-Domestic Link-LAN" comment="Domestic-Domestic Link"
+add list="Router To Domestic" address="2.185.239.133" comment="Domestic-Alt DNS"
 {{ end }}
 add address="192.168.30.0/24" list="Foreign-LAN" comment="Foreign"
 add address="192.168.40.0/24" list="VPN-LAN" comment="VPN"
@@ -538,7 +539,9 @@ add list="Router To Foreign" address="release-assets.githubusercontent.com" comm
 add list="Router To Foreign" address="pkg-containers.githubusercontent.com" comment="GitHub Container Layers"
 add list="Router To Foreign" address="upgrade.mikrotik.com" comment="MikroTik RouterOS Updates"
 add list="Router To Foreign" address="download.mikrotik.com" comment="MikroTik RouterOS Downloads"
+{{ if .VPNClients }}
 add list="SplitVPNAddList" address="0.0.0.0/0" comment="Split VPN"
+{{ end }}
 add list="Safe" address="192.168.10.0/24" comment="Safe"
 add list="Safe" address="192.168.30.0/24" comment="Safe"
 
@@ -565,6 +568,9 @@ add action=mark-connection chain=output comment="Router to Foreign Connection" c
 add action=mark-routing chain=output comment="Router to Foreign Route" connection-mark="conn-router-foreign" new-routing-mark="to-Foreign" passthrough=no
 add action=mark-routing chain=output comment="S4I Route" src-address=192.168.39.12 new-routing-mark="to-Foreign" passthrough=no
 {{ if .DomesticEnabled}}
+add action=mark-routing chain=output dst-address-list="Router To Domestic" \
+new-routing-mark="to-Domestic" passthrough=no \
+comment="Router to Domestic"
 add action=mark-routing chain=output dst-address-list="MikroTik-Cloud-Services" \
 new-routing-mark="to-Domestic" passthrough=no \
 comment="Force IP/Cloud DDNS traffic via Domestic WAN"
@@ -581,11 +587,13 @@ add action=mark-routing chain=prerouting comment="Domestic Routing" new-routing-
 add action=mark-routing chain=prerouting comment="Domestic-Domestic Link Routing" new-routing-mark="to-Domestic-Domestic Link" passthrough=no src-address-list="Domestic-Domestic Link-LAN"
 add action=mark-routing chain=output comment="Route VPN Server Replies via Domestic WAN" connection-mark=conn-vpn-server new-routing-mark=to-Domestic passthrough=no
 {{ end }}
+{{ if .VPNClients }}
 add action=mark-connection chain=output comment="Router to VPN Connection" connection-state=new protocol=tcp dst-port=!53 dst-address-list=!"Router To Foreign" new-connection-mark="conn-router-vpn" passthrough=yes
 add action=mark-routing chain=output comment="Router to VPN Route" connection-mark="conn-router-vpn" new-routing-mark="to-VPN" passthrough=no
+{{ end }}
 add action=mark-routing chain=prerouting comment="Split-FRN" dst-address-list="SplitFRNAddList" \
 new-routing-mark="to-Foreign" passthrough=no src-address-list="Split-LAN"
-add action=mark-routing chain=prerouting comment="Split-VPN" dst-address-list="SplitVPNAddList" \
+add action=mark-routing chain=prerouting comment="Split-VPN" dst-address-list="SplitVPNAddList" dst-address-type=!local \
 new-routing-mark="to-VPN" passthrough=no src-address-list="Split-LAN"
 add action=mark-routing chain=prerouting comment="Nasnet-Panel outbound via foreign" dst-address-list=!LOCAL-IP new-routing-mark=to-Foreign passthrough=no src-address=192.168.50.2
 add action=mark-routing chain=prerouting comment="VPN Routing" new-routing-mark="to-VPN" passthrough=no src-address-list="VPN-LAN"
