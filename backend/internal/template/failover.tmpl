@@ -29,8 +29,8 @@ add comment="Failover DNS probe VPN-Primary" type=dns host=example.com dns-serve
 add comment="Failover DNS probe VPN-Backup1" type=dns host=example.com dns-server=9.9.9.9 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
 add comment="Failover DNS probe VPN-Backup2" type=dns host=example.com dns-server=8.8.8.8 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
 {{ if .DomesticEnabled }}
-add comment="Failover DNS probe Domestic-Alt" type=dns host=nic.ir dns-server=2.185.239.133 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
-add comment="Failover DNS probe Domestic" type=dns host=nic.ir dns-server=217.218.127.127 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
+add comment="Failover DNS probe Domestic-Alt" type=dns host=ns1.nic.ir dns-server=2.185.239.133 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
+add comment="Failover DNS probe Domestic" type=dns host=ns1.nic.ir dns-server=217.218.127.127 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
 {{ end }}
 add comment="Failover DNS probe Foreign" type=dns host=example.com dns-server=1.1.1.1 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
 

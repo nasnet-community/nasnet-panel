@@ -290,7 +290,7 @@ test.describe('VPN servers tab', () => {
       });
     });
 
-    let lastPostBody: { clientCertificatePassword?: string; users?: unknown[] } | null = null;
+    let lastPostBody: { clientCertificatePassword?: string } | null = null;
     await context.route('**/api/vpn/ovpn/server', async (route) => {
       if (route.request().method() === 'POST') {
         lastPostBody = route.request().postDataJSON() as typeof lastPostBody;
@@ -348,9 +348,7 @@ test.describe('VPN servers tab', () => {
     await passphrase.fill('certpass123');
     await dialog.getByRole('button', { name: 'Create OpenVPN server' }).click();
 
-    await expect
-      .poll(() => lastPostBody)
-      .toEqual({ clientCertificatePassword: 'certpass123', users: [] });
+    await expect.poll(() => lastPostBody).toEqual({ clientCertificatePassword: 'certpass123' });
     await expect(dialog).toBeHidden();
   });
 

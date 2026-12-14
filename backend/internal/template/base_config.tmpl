@@ -472,6 +472,7 @@ add name=General dns-servers=1.0.0.1,9.9.9.9,8.8.8.8,{{ if .DomesticEnabled}}217
 {{ if .DomesticEnabled}}
 add type=FWD regexp=".*\\.(ir|iran|xn--mgba3a4f16a)\$" forward-to=Domestic comment="Forward .ir TLD queries via domestic DNS"
 {{ end }}
+add name=ns1.nic.ir type=NXDOMAIN comment="Failover DNS probe name"
 add address="8.8.8.8" name="dns.google" comment="DOH-Domain-Static-Entry"
 add address="8.8.4.4" name="dns.google" comment="DOH-Domain-Static-Entry"
 add address="2001:4860:4860::8888" name="dns.google" comment="DOH-Domain-Static-Entry"
@@ -537,6 +538,7 @@ add list="Router To Foreign" address="release-assets.githubusercontent.com" comm
 add list="Router To Foreign" address="pkg-containers.githubusercontent.com" comment="GitHub Container Layers"
 add list="Router To Foreign" address="upgrade.mikrotik.com" comment="MikroTik RouterOS Updates"
 add list="Router To Foreign" address="download.mikrotik.com" comment="MikroTik RouterOS Downloads"
+add list="SplitVPNAddList" address="0.0.0.0/0" comment="Split VPN"
 add list="Safe" address="192.168.10.0/24" comment="Safe"
 add list="Safe" address="192.168.30.0/24" comment="Safe"
 
@@ -579,10 +581,12 @@ add action=mark-routing chain=prerouting comment="Domestic Routing" new-routing-
 add action=mark-routing chain=prerouting comment="Domestic-Domestic Link Routing" new-routing-mark="to-Domestic-Domestic Link" passthrough=no src-address-list="Domestic-Domestic Link-LAN"
 add action=mark-routing chain=output comment="Route VPN Server Replies via Domestic WAN" connection-mark=conn-vpn-server new-routing-mark=to-Domestic passthrough=no
 {{ end }}
-add action=mark-routing chain=prerouting comment="Split-VPN" dst-address-list="SplitVPNAddList" \
-new-routing-mark="to-VPN" passthrough=no src-address-list="Split-LAN"
+add action=mark-connection chain=output comment="Router to VPN Connection" connection-state=new protocol=tcp dst-port=!53 dst-address-list=!"Router To Foreign" new-connection-mark="conn-router-vpn" passthrough=yes
+add action=mark-routing chain=output comment="Router to VPN Route" connection-mark="conn-router-vpn" new-routing-mark="to-VPN" passthrough=no
 add action=mark-routing chain=prerouting comment="Split-FRN" dst-address-list="SplitFRNAddList" \
 new-routing-mark="to-Foreign" passthrough=no src-address-list="Split-LAN"
+add action=mark-routing chain=prerouting comment="Split-VPN" dst-address-list="SplitVPNAddList" \
+new-routing-mark="to-VPN" passthrough=no src-address-list="Split-LAN"
 add action=mark-routing chain=prerouting comment="Nasnet-Panel outbound via foreign" dst-address-list=!LOCAL-IP new-routing-mark=to-Foreign passthrough=no src-address=192.168.50.2
 add action=mark-routing chain=prerouting comment="VPN Routing" new-routing-mark="to-VPN" passthrough=no src-address-list="VPN-LAN"
 add action=mark-routing chain=prerouting comment="Foreign-Foreign Link Routing" new-routing-mark="to-Foreign-Foreign Link" passthrough=no src-address-list="Foreign-Foreign Link-LAN"
@@ -746,9 +750,6 @@ add host="1.1.1.1" interval=5s timeout=2s \
 ignore-initial-down=no ignore-initial-up=yes start-delay=0ms startup-delay=0s \
 up-script="/ip route enable [find comment=\"CheckIP-Route-to-Foreign-Foreign Link\"]; " down-script="/ip route disable [find comment=\"CheckIP-Route-to-Foreign-Foreign Link\"]; " comment="Failover Netwatch - Foreign Link"
 
-:global BaseConfigProgress "75"
-:set BaseConfigMessage "Setting up the OpenVPN server"
-{{if and .OvpnServer .DomesticEnabled}}{{ template "ovpn_server.tmpl" . }}{{end}}
 :global BaseConfigProgress "85"
 :set BaseConfigMessage "Updating router credentials"
 
