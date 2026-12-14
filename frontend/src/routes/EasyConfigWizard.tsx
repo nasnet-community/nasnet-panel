@@ -8,7 +8,6 @@ import { useEasyConfig } from './easy-config/useEasyConfig';
 import { ModeStep } from './easy-config/steps/ModeStep';
 import { WanStep } from './easy-config/steps/WanStep';
 import { WifiStep } from './easy-config/steps/WifiStep';
-import { VpnServerStep } from './easy-config/steps/VpnServerStep';
 import { ApplyDialog } from './easy-config/steps/show/ApplyDialog';
 import { useApplyDialog } from './easy-config/steps/show/useApplyDialog';
 
@@ -113,8 +112,6 @@ export function EasyConfigWizard() {
             footer={footer}
           />
         );
-      case 'vpnsrv':
-        return <VpnServerStep state={state} dispatch={dispatch} footer={footer} />;
       default:
         return null;
     }

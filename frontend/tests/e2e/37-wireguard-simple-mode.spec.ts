@@ -43,7 +43,7 @@ async function stubVpnPage(
 }
 
 test.describe('WireGuard simple mode', () => {
-  test('creates a WireGuard server from the name alone', async ({
+  test('creates a WireGuard server with no fields in basic mode', async ({
     page,
     context,
     resetMocks,
@@ -88,17 +88,16 @@ test.describe('WireGuard simple mode', () => {
       .getByRole('radio', { name: 'WireGuard' })
       .click();
 
-    await expect(dialog.getByLabel('Name', { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel('Name', { exact: true })).toHaveCount(0);
     await expect(dialog.getByLabel('Listen port')).toHaveCount(0);
     await expect(dialog.getByLabel('Local address')).toHaveCount(0);
     await expect(dialog.getByLabel('MTU')).toHaveCount(0);
     await expect(dialog.getByLabel('Private key')).toHaveCount(0);
     await expect(dialog.getByLabel('Comment')).toHaveCount(0);
 
-    await dialog.getByLabel('Name', { exact: true }).fill('office');
     await dialog.getByRole('button', { name: 'Create WireGuard server' }).click();
 
-    await expect.poll(() => lastPostBody).toEqual({ name: '', comment: 'office' });
+    await expect.poll(() => lastPostBody).toEqual({ name: '' });
     await expect(dialog).toBeHidden();
   });
 
@@ -155,6 +154,7 @@ test.describe('WireGuard simple mode', () => {
 
     const advanced = dialog.getByRole('group', { name: 'Advanced WireGuard server settings' });
     await expect(advanced).toBeVisible();
+    await expect(advanced.getByLabel('Name', { exact: true })).toBeVisible();
     await expect(advanced.getByLabel('Listen port')).toBeVisible();
     await expect(advanced.getByLabel('Local address')).toBeVisible();
     await expect(advanced.getByLabel('MTU')).toBeVisible();

@@ -1388,19 +1388,6 @@ func escapeWizardTemplateData(data map[string]any) map[string]any {
 			escaped[key] = utils.EscapeRouterOSString(v)
 		}
 	}
-	if v, ok := data["OvpnServer"].(*OvpnServerConfig); ok && v != nil {
-		users := make([]OvpnUser, len(v.Users))
-		for i, user := range v.Users {
-			users[i] = OvpnUser{
-				Username: utils.EscapeRouterOSString(user.Username),
-				Password: utils.EscapeRouterOSString(user.Password),
-			}
-		}
-		escaped["OvpnServer"] = &OvpnServerConfig{
-			ClientCertificatePassword: utils.EscapeRouterOSString(v.ClientCertificatePassword),
-			Users:                     users,
-		}
-	}
 	if v, ok := data["VPNClients"].([]VPNClient); ok {
 		clients := make([]VPNClient, len(v))
 		for i := range v {

@@ -1,10 +1,4 @@
-import {
-  OVPN_PASSWORD_MIN_LENGTH,
-  isIPv4,
-  isRequired,
-  isSsid,
-  isWifiPassword,
-} from '../../utils/validators';
+import { isIPv4, isRequired, isSsid, isWifiPassword } from '../../utils/validators';
 import type { Message, MessageKey, State } from './state';
 import { wanAddressingProblem } from './steps/wan/addressing';
 import { WAN_FIELDS, type WanFieldSet } from './steps/wan/fields';
@@ -20,18 +14,6 @@ function ssidContainsForbiddenWord(ssid: string): Message | null {
   const lower = ssid.toLowerCase();
   const hit = FORBIDDEN_SSID_WORDS.find((w) => lower.includes(w));
   return hit ? problem('validation.ssidForbiddenWord', { word: hit }) : null;
-}
-
-// Mirrors validateOvpnSecret from utils/validators, but returns a translatable message.
-export function ovpnSecretProblem(
-  value: string,
-  subject: 'certPassphrase' | 'password' = 'password',
-): Message | null {
-  if (!isRequired(value)) return problem(`validation.${subject}Required`);
-  if (value.length < OVPN_PASSWORD_MIN_LENGTH) {
-    return problem(`validation.${subject}Short`, { min: OVPN_PASSWORD_MIN_LENGTH });
-  }
-  return null;
 }
 
 function addressingProblem(state: State, fields: WanFieldSet): Message | null {
@@ -90,13 +72,6 @@ export function canAdvance(state: State): Message | null {
         return problem('validation.wifiPasswordLength');
       }
       return null;
-    }
-    case 'vpnsrv': {
-      if (!state.vpnServerEnabled) return null;
-      const passphraseProblem = ovpnSecretProblem(state.vpnServerCertPassphrase, 'certPassphrase');
-      if (passphraseProblem) return passphraseProblem;
-      if (!isRequired(state.firstUserName)) return problem('validation.usernameRequired');
-      return ovpnSecretProblem(state.firstUserKey);
     }
     default:
       return null;

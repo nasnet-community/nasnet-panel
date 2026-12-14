@@ -2605,17 +2605,16 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 	return common.SuccessResponse(c, http.StatusOK, "WireGuard configuration imported successfully", response)
 }
 
-// HandleCreateOvpnServer creates an OpenVPN server asynchronously with multiple users.
+// HandleCreateOvpnServer creates an OpenVPN server asynchronously.
 // @Summary Create OpenVPN Server
-// @Description Start an asynchronous OpenVPN server creation task with an array of users
+// @Description Start an asynchronous OpenVPN server creation task. It creates the certificates and the TCP and UDP servers with their firewall and mangle rules; it does not add users, use the VPN user endpoints for that.
 // @Tags VPN
 // @Security BearerAuth
-// @Param request body CreateOvpnServerRequest true "OpenVPN server creation request with users array"
+// @Param request body CreateOvpnServerRequest true "OpenVPN server creation request"
 // @Accept json
 // @Produce json
 // @Success 200 {object} common.Response
 // @Failure 400 {object} common.Response
-// @Failure 409 {object} common.Response
 // @Failure 500 {object} common.Response
 // @Router /api/vpn/ovpn/server [post].
 func HandleCreateOvpnServer(c echo.Context) error {
@@ -2631,23 +2630,6 @@ func HandleCreateOvpnServer(c echo.Context) error {
 
 	if req.ClientCertificatePassword == "" {
 		return common.ErrorResponse(c, http.StatusBadRequest, "Client certificate password is required", nil)
-	}
-	if len(req.Users) > 0 {
-		for _, user := range req.Users {
-			if user.Username == "" {
-				return common.ErrorResponse(c, http.StatusBadRequest, "Username is required for all users", nil)
-			}
-			if user.Password == "" {
-				return common.ErrorResponse(c, http.StatusBadRequest, "Password is required for all users", nil)
-			}
-			userExists, err := client.GetPppSecretByNameAndService(user.Username, "ovpn")
-			if err != nil {
-				return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to check if user exists", err)
-			}
-			if userExists {
-				return common.ErrorResponse(c, http.StatusConflict, "User with username '"+user.Username+"' already exists for OpenVPN service", nil)
-			}
-		}
 	}
 	taskID := LaunchOpenVpnServerCreation(client, req)
 

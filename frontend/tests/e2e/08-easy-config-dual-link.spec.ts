@@ -18,12 +18,10 @@ test.describe('Easy-Mode wizard — Dual-link', () => {
     await page.getByRole('option', { name: 'ether2' }).click();
     await page.getByRole('button', { name: /^next$/i }).click();
 
-    // Step 3 — WiFi
+    // Step 3 — WiFi (last step) — Apply
     await page.getByLabel('Network name (SSID)', { exact: true }).fill('Dual-SSID');
     await page.getByLabel('Wi-Fi password', { exact: true }).fill('longpassword');
-    await page.getByRole('button', { name: /^next$/i }).click();
 
-    // Step 4 — VPN Server (disabled by default) — Apply
     await page.getByRole('button', { name: /^apply$/i }).click();
     await expect(page.getByText(/configuration applied/i).first()).toBeVisible();
   });
@@ -69,7 +67,6 @@ test.describe('Easy-Mode wizard — Dual-link', () => {
 
     await page.getByLabel('Network name (SSID)', { exact: true }).fill('Dual-SSID');
     await page.getByLabel('Wi-Fi password', { exact: true }).fill('longpassword');
-    await page.getByRole('button', { name: /^next$/i }).click();
 
     await page.getByRole('button', { name: /^apply$/i }).click();
     await expect.poll(() => finalizeBody).not.toBeNull();
