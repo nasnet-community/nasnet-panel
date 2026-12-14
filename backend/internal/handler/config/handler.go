@@ -304,10 +304,6 @@ func HandleFinalizeWizard(c echo.Context) error {
 	vpnClients := fetchVPNClients(c.Request().Context(), randomUserID)
 	templateData["VPNClients"] = vpnClients
 
-	if req.OvpnServer != nil {
-		templateData["OvpnServer"] = req.OvpnServer
-	}
-
 	rendered, err := utils.RenderTemplate("base_config.tmpl", escapeWizardTemplateData(templateData))
 	if err != nil {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to render template", err)
@@ -320,14 +316,12 @@ func HandleFinalizeWizard(c echo.Context) error {
 	}
 
 	go saveWizardConfigWhenDone(client, release, &WizardSaveData{
-		Request:              &req,
-		DomesticEnabled:      domesticEnabled,
-		Foreign:              &foreignInterface,
-		Domestic:             &domesticInterface,
-		VPNClients:           vpnClients,
-		CertificateTimestamp: currentTimestamp,
-		WifiAPs:              wifiAPs,
-		BridgePorts:          bridgePorts,
+		DomesticEnabled: domesticEnabled,
+		Foreign:         &foreignInterface,
+		Domestic:        &domesticInterface,
+		VPNClients:      vpnClients,
+		WifiAPs:         wifiAPs,
+		BridgePorts:     bridgePorts,
 	})
 
 	if managementWifi.SSID == "" || managementWifi.Password == "" {

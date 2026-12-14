@@ -60,26 +60,12 @@ export interface OpenVpnClientInput {
 
 export type IpMaskInput = WireGuardClientInput | L2tpClientInput | OpenVpnClientInput;
 
-export interface VpnServerFirstUserInput {
-  name: string;
-  key: string;
-}
-
-export interface VpnServerInput {
-  protocol: 'wireguard' | 'openvpn' | 'l2tp';
-  listenPort: number;
-  ipPool: string;
-  dns?: string;
-  firstUser?: VpnServerFirstUserInput;
-}
-
 export interface EasyConfigInput {
   mode: 'dual-link' | 'starlink-only';
   starlink: StarlinkInput;
   domestic?: DomesticInput;
   wireless: WirelessInput;
   ipMask?: IpMaskInput;
-  vpnServer?: VpnServerInput;
 }
 
 export function buildEasyConfigScript(input: EasyConfigInput): string {
@@ -173,54 +159,6 @@ export function buildEasyConfigScript(input: EasyConfigInput): string {
     out.push('');
   }
 
-  if (input.vpnServer) {
-    if (input.vpnServer.protocol === 'wireguard') {
-      out.push('/interface/wireguard');
-      out.push(`add name=wg-server listen-port=${input.vpnServer.listenPort}`);
-      out.push('/ip/pool');
-      out.push(`add name=wg-pool ranges=${input.vpnServer.ipPool}`);
-      out.push('/ip/address');
-      out.push(`add address=${firstIp(input.vpnServer.ipPool)} interface=wg-server`);
-      if (input.vpnServer.firstUser) {
-        out.push('/interface/wireguard/peers');
-        out.push(
-          `add interface=wg-server comment=${quote(input.vpnServer.firstUser.name)} public-key=${quote(
-            input.vpnServer.firstUser.key,
-          )} allowed-address=${firstIp(input.vpnServer.ipPool)}`,
-        );
-      }
-    } else if (input.vpnServer.protocol === 'openvpn') {
-      out.push('/interface/ovpn-server/server');
-      out.push(
-        `set enabled=yes port=${input.vpnServer.listenPort} mode=ip default-profile=default-encryption auth=sha1,md5 cipher=aes256-cbc`,
-      );
-      out.push('/ip/pool');
-      out.push(`add name=ovpn-pool ranges=${input.vpnServer.ipPool}`);
-      if (input.vpnServer.firstUser) {
-        out.push('/ppp/secret');
-        out.push(
-          `add name=${quote(input.vpnServer.firstUser.name)} password=${quote(
-            input.vpnServer.firstUser.key,
-          )} service=ovpn profile=default-encryption`,
-        );
-      }
-    } else {
-      out.push('/interface/l2tp-server/server');
-      out.push('set enabled=yes use-ipsec=required default-profile=default-encryption');
-      out.push('/ip/pool');
-      out.push(`add name=l2tp-pool ranges=${input.vpnServer.ipPool}`);
-      if (input.vpnServer.firstUser) {
-        out.push('/ppp/secret');
-        out.push(
-          `add name=${quote(input.vpnServer.firstUser.name)} password=${quote(
-            input.vpnServer.firstUser.key,
-          )} service=l2tp profile=default-encryption`,
-        );
-      }
-    }
-    out.push('');
-  }
-
   out.push('/ip/firewall/nat');
   out.push('add chain=srcnat out-interface-list=WAN action=masquerade');
   out.push('');
@@ -287,13 +225,4 @@ function securityDirective(security: 'WPA2-PSK' | 'WPA3-PSK' | 'open'): string {
     case 'open':
       return 'authentication-types=""';
   }
-}
-
-function firstIp(cidr: string): string {
-  const [ip, prefix] = cidr.split('/');
-  if (!ip || !prefix) return cidr;
-  const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return cidr;
-  parts[3] = (parts[3] | 1) & 0xff;
-  return `${parts.join('.')}/${prefix}`;
 }

@@ -10,7 +10,6 @@ import (
 )
 
 const (
-	wizardOvpnPort   = 1194
 	wizardVPNProfile = "VPN-VPN"
 
 	wizardLANBridge             = "LANBridgeSplit"

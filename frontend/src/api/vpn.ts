@@ -230,14 +230,8 @@ export interface WireguardServerDetailsResponse {
   enabled: boolean;
 }
 
-export interface VpnUser {
-  username: string;
-  password: string;
-}
-
 export interface CreateOvpnServerRequest {
   clientCertificatePassword: string;
-  users: VpnUser[];
 }
 
 export interface CreateOvpnServerResponse {
@@ -525,21 +519,10 @@ export interface FinalizeWizardWifiAp {
   split: boolean;
 }
 
-export interface FinalizeWizardOvpnUser {
-  username: string;
-  password: string;
-}
-
-export interface FinalizeWizardOvpnServer {
-  clientCertificatePassword: string;
-  users: FinalizeWizardOvpnUser[];
-}
-
 export interface FinalizeWizardRequest {
   foreign: FinalizeWizardInterface;
   domestic?: FinalizeWizardInterface;
   wifiAp?: FinalizeWizardWifiAp;
-  ovpnServer?: FinalizeWizardOvpnServer;
 }
 
 export interface FinalizeWizardResponse {

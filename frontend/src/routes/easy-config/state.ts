@@ -3,9 +3,8 @@ import type enCatalog from '../../i18n/locales/en/easyConfig.json';
 import type { WanIpMode } from './steps/wan/addressing';
 
 export type Mode = 'starlink-only' | 'dual-link';
-export type StepId = 'mode' | 'wan' | 'wifi' | 'vpnsrv';
+export type StepId = 'mode' | 'wan' | 'wifi';
 export type InterfaceType = 'ethernet' | 'wireless' | 'sfp' | 'lte';
-export type VpnServerProtocol = 'wireguard' | 'openvpn' | 'l2tp';
 
 export type MessageKey =
   | `validation.${keyof typeof enCatalog.validation}`
@@ -54,14 +53,6 @@ export interface State {
   security: 'WPA2-PSK' | 'WPA3-PSK';
   band: '2.4ghz' | '5ghz';
   countryCode: string;
-  vpnServerEnabled: boolean;
-  vpnServerProtocol: VpnServerProtocol;
-  vpnServerPort: string;
-  vpnServerIpPool: string;
-  vpnServerDns: string;
-  firstUserName: string;
-  firstUserKey: string;
-  vpnServerCertPassphrase: string;
   currentStep: StepId;
   error: Message | null;
   applying: boolean;
@@ -104,14 +95,6 @@ export const initial: State = {
   security: 'WPA2-PSK',
   band: '5ghz',
   countryCode: 'US',
-  vpnServerEnabled: false,
-  vpnServerProtocol: 'openvpn',
-  vpnServerPort: '51820',
-  vpnServerIpPool: '10.8.0.0/24',
-  vpnServerDns: '',
-  firstUserName: '',
-  firstUserKey: '',
-  vpnServerCertPassphrase: '',
   currentStep: 'mode',
   error: null,
   applying: false,
@@ -136,11 +119,7 @@ export type Action =
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'setMode':
-      return {
-        ...state,
-        mode: action.mode,
-        vpnServerEnabled: action.mode === 'starlink-only' ? false : state.vpnServerEnabled,
-      };
+      return { ...state, mode: action.mode };
     case 'setField':
       return { ...state, [action.field]: action.value } as State;
     case 'step':
@@ -164,10 +143,10 @@ export function reducer(state: State, action: Action): State {
   }
 }
 
-export const stepOrder: StepId[] = ['mode', 'wan', 'wifi', 'vpnsrv'];
+export const stepOrder: StepId[] = ['mode', 'wan', 'wifi'];
 
-export function stepsForMode(mode: Mode | null): StepId[] {
-  return mode === 'starlink-only' ? stepOrder.filter((s) => s !== 'vpnsrv') : stepOrder;
+export function stepsForMode(_mode: Mode | null): StepId[] {
+  return stepOrder;
 }
 
 // Translated at render, so step labels follow the active language.

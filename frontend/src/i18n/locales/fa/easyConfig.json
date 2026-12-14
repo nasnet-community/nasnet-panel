@@ -17,10 +17,6 @@
     "wifi": {
       "title": "وای‌فای",
       "description": "شبکه بی‌سیم"
-    },
-    "vpnsrv": {
-      "title": "سرور وی پی ان",
-      "description": "وی پی ان ورودی"
     }
   },
   "flow": {
@@ -178,32 +174,6 @@
     "toggleDisabled": "غیرفعال",
     "toggleEnabled": "فعال"
   },
-  "vpnServer": {
-    "title": "سرور وی پی ان",
-    "description": "برای دستگاه‌ها گواهی کلاینت OpenVPN صادر کنید تا بتوانند به این روتر وصل شوند.",
-    "enabled": "فعال",
-    "disabled": "غیرفعال",
-    "certPassphrase": "عبارت عبور گواهی",
-    "username": "نام کاربری",
-    "password": "رمز عبور",
-    "certPlaceholder": "نام‌کاربری",
-    "firstUser": {
-      "userName": "نام کاربری",
-      "userNameAria": "نام کاربری اولین کاربر",
-      "publicKey": "کلید عمومی",
-      "password": "رمز عبور",
-      "passwordAria": "رمز عبور اولین کاربر",
-      "publicKeyAria": "کلید عمومی اولین کاربر"
-    },
-    "fields": {
-      "listenPort": "پورت شنود",
-      "listenPortAria": "پورت شنود سرور وی پی ان",
-      "ipPool": "محدوده IP",
-      "ipPoolAria": "محدوده IP سرور وی پی ان",
-      "dns": "دی ان اس (اختیاری)",
-      "dnsAria": "دی ان اس سرور وی پی ان"
-    }
-  },
   "review": {
     "title": "بازبینی و اعمال",
     "description": "اسکریپت RouterOS تولیدشده — اگر نیاز به تغییر دارید، مستقیم ویرایشش کنید. با اعمال، این دستورها از طریق اجراکننده دسته‌ای اجرا می‌شوند.",
@@ -245,11 +215,6 @@
     "ssidRequired": "SSID الزامی است.",
     "ssidForbiddenWord": "SSID نمی‌تواند شامل «{{word}}» باشد.",
     "wifiPasswordLength": "رمز عبور وای‌فای باید بین 8 تا 63 نویسه باشد.",
-    "usernameRequired": "نام کاربری الزامی است.",
-    "certPassphraseRequired": "عبارت عبور گواهی الزامی است.",
-    "certPassphraseShort": "عبارت عبور گواهی باید دست‌کم {{min}} نویسه باشد.",
-    "passwordRequired": "رمز عبور الزامی است.",
-    "passwordShort": "رمز عبور باید دست‌کم {{min}} نویسه باشد.",
     "wanIpRequired": "IP ایستا را وارد کنید.",
     "wanIpInvalid": "یک آدرس IPv4 وارد کنید؛ مانند 192.168.1.2/24.",
     "wanIpPrefixRange": "پیشوند باید بین 1 تا 30 باشد.",
