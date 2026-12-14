@@ -159,15 +159,10 @@ func persistCreatedSstpServer(client *routeros.Client, config *routeros.SstpServ
 	})
 }
 
-func persistCreatedOvpnServers(client *routeros.Client, servers []db.OvpnServer, users []db.VPNUser) {
+func persistCreatedOvpnServers(client *routeros.Client, servers []db.OvpnServer) {
 	common.PersistInRouterDB(context.Background(), log.Printf, client, "save the new OpenVPN servers", func(ctx context.Context, conn *sqlx.DB) error {
 		for i := range servers {
 			if err := db.UpsertOvpnServer(ctx, conn, &servers[i]); err != nil {
-				return err
-			}
-		}
-		for i := range users {
-			if err := db.UpsertVPNUser(ctx, conn, &users[i]); err != nil {
 				return err
 			}
 		}

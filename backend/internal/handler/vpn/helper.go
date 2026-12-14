@@ -299,7 +299,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		task.mu.Unlock()
 	}
 
-	rollback := func(serverBaseName, poolName, profileName string, certs []string) {
+	rollback := func(serverBaseName, poolName string, certs []string) {
 		if serverBaseName != "" {
 			// Both protocol variants may exist by the time a later stage
 			// fails; removing a variant that was never created is a no-op.
@@ -316,19 +316,6 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 
 			_, _ = removeVpnServerMangleRules(client, serverBaseName, false)
 		}
-		if profileName != "" {
-			secrets, err := client.GetPppSecretsByProfile(profileName)
-			if err == nil {
-				for _, secret := range secrets {
-					if username, ok := secret["name"]; ok {
-						_ = client.RemovePppSecret(username, "ovpn")
-					}
-				}
-			}
-			if profileName != "default" {
-				_ = client.RemovePppProfile(profileName)
-			}
-		}
 		if poolName != "" {
 			_ = client.RemoveIPPool(poolName)
 		}
@@ -338,8 +325,8 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		}
 	}
 
-	setError := func(errMsg string, serverConfigName, profileName string, certs []string) {
-		rollback(serverConfigName, "", profileName, certs)
+	setError := func(errMsg, serverConfigName string, certs []string) {
+		rollback(serverConfigName, "", certs)
 		task.mu.Lock()
 		task.Status = "error"
 		task.Error = errMsg
@@ -362,7 +349,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 
 	_, err := client.AddCertificate(caCertParams)
 	if err != nil {
-		setError("Failed to create CA certificate: "+err.Error(), "", "", []string{})
+		setError("Failed to create CA certificate: "+err.Error(), "", []string{})
 		return
 	}
 
@@ -371,13 +358,13 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		routeros.KeyUsageKeyCertSign,
 		routeros.KeyUsageCRLSign,
 	}); err != nil {
-		setError("Failed to set CA certificate key usage: "+err.Error(), "", "", []string{caName})
+		setError("Failed to set CA certificate key usage: "+err.Error(), "", []string{caName})
 		return
 	}
 
 	updateTask(15, "Signing CA certificate")
 	if err := client.SignCertificate(caName); err != nil {
-		setError("Failed to sign CA certificate: "+err.Error(), "", "", []string{caName})
+		setError("Failed to sign CA certificate: "+err.Error(), "", []string{caName})
 		return
 	}
 
@@ -391,7 +378,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 
 	_, err = client.AddCertificate(serverCertParams)
 	if err != nil {
-		setError("Failed to create Server certificate: "+err.Error(), "", "", []string{caName})
+		setError("Failed to create Server certificate: "+err.Error(), "", []string{caName})
 		return
 	}
 
@@ -401,13 +388,13 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		routeros.KeyUsageKeyEncipherment,
 		routeros.KeyUsageTLSServer,
 	}); err != nil {
-		setError("Failed to set Server certificate key usage: "+err.Error(), "", "", []string{caName, serverName})
+		setError("Failed to set Server certificate key usage: "+err.Error(), "", []string{caName, serverName})
 		return
 	}
 
 	updateTask(30, "Signing Server certificate")
 	if err := client.SignCertificate(serverName, caName); err != nil {
-		setError("Failed to sign Server certificate: "+err.Error(), "", "", []string{caName, serverName})
+		setError("Failed to sign Server certificate: "+err.Error(), "", []string{caName, serverName})
 		return
 	}
 
@@ -421,7 +408,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 
 	_, err = client.AddCertificate(clientCertParams)
 	if err != nil {
-		setError("Failed to create Client certificate: "+err.Error(), "", "", []string{caName, serverName})
+		setError("Failed to create Client certificate: "+err.Error(), "", []string{caName, serverName})
 		return
 	}
 
@@ -429,64 +416,50 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 	if err := client.SetCertificateKeyUsage(clientName, []string{
 		routeros.KeyUsageTLSClient,
 	}); err != nil {
-		setError("Failed to set Client certificate key usage: "+err.Error(), "", "", []string{caName, serverName, clientName})
+		setError("Failed to set Client certificate key usage: "+err.Error(), "", []string{caName, serverName, clientName})
 		return
 	}
 
 	updateTask(45, "Signing Client certificate")
 	if err := client.SignCertificate(clientName, caName); err != nil {
-		setError("Failed to sign Client certificate: "+err.Error(), "", "", []string{caName, serverName, clientName})
+		setError("Failed to sign Client certificate: "+err.Error(), "", []string{caName, serverName, clientName})
 		return
 	}
 
 	updateTask(50, "Exporting certificates")
 	if err := client.ExportCertificate(caName, ""); err != nil {
-		setError("Failed to export CA certificate: "+err.Error(), "", "", []string{caName, serverName, clientName})
+		setError("Failed to export CA certificate: "+err.Error(), "", []string{caName, serverName, clientName})
 		return
 	}
 
 	if err := client.ExportCertificate(serverName, req.ClientCertificatePassword); err != nil {
-		setError("Failed to export Server certificate: "+err.Error(), "", "", []string{caName, serverName, clientName})
+		setError("Failed to export Server certificate: "+err.Error(), "", []string{caName, serverName, clientName})
 		return
 	}
 
 	if err := client.ExportCertificate(clientName, req.ClientCertificatePassword); err != nil {
-		setError("Failed to export Client certificate: "+err.Error(), "", "", []string{caName, serverName, clientName})
+		setError("Failed to export Client certificate: "+err.Error(), "", []string{caName, serverName, clientName})
 		return
 	}
 
 	clientCertPasswordFile := routeros.NasnetCertificatePath(clientName + "-password.txt")
 	if err := client.AddFile(clientCertPasswordFile, req.ClientCertificatePassword); err != nil {
-		setError("Failed to save client certificate password: "+err.Error(), "", "", []string{caName, serverName, clientName})
+		setError("Failed to save client certificate password: "+err.Error(), "", []string{caName, serverName, clientName})
 		return
 	}
 
-	updateTask(75, "Creating PPP secrets")
 	serverConfigName := "ovpn-server-" + timestamp
-	defaultProfile := "VPN-VPN"
-	createdUsers := make([]map[string]string, 0)
-	for _, user := range req.Users {
-		_, err = client.AddVpnSecret(user.Username, user.Password, defaultProfile, "any")
-		if err != nil {
-			setError("Failed to create PPP secret for user '"+user.Username+"': "+err.Error(), "", defaultProfile, []string{caName, serverName, clientName})
-			return
-		}
-		createdUsers = append(createdUsers, map[string]string{
-			"username": user.Username,
-			"service":  "ovpn",
-		})
-	}
 
 	updateTask(85, "Creating OpenVPN servers")
 	tcpPort, err := client.FindNextAvailableOvpnPort(1194, "tcp")
 	if err != nil {
-		setError("Failed to find available TCP port: "+err.Error(), "", defaultProfile, []string{caName, serverName, clientName})
+		setError("Failed to find available TCP port: "+err.Error(), "", []string{caName, serverName, clientName})
 		return
 	}
 
 	udpPort, err := client.FindNextAvailableOvpnPort(1194, "udp")
 	if err != nil {
-		setError("Failed to find available UDP port: "+err.Error(), "", defaultProfile, []string{caName, serverName, clientName})
+		setError("Failed to find available UDP port: "+err.Error(), "", []string{caName, serverName, clientName})
 		return
 	}
 
@@ -507,7 +480,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		Comment:           ovpnServerComment,
 	})
 	if err != nil {
-		setError("Failed to create OpenVPN TCP server: "+err.Error(), serverConfigName, defaultProfile, []string{caName, serverName, clientName})
+		setError("Failed to create OpenVPN TCP server: "+err.Error(), serverConfigName, []string{caName, serverName, clientName})
 		return
 	}
 
@@ -526,7 +499,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		Comment:           ovpnServerComment,
 	})
 	if err != nil {
-		setError("Failed to create OpenVPN UDP server: "+err.Error(), serverConfigName, defaultProfile, []string{caName, serverName, clientName})
+		setError("Failed to create OpenVPN UDP server: "+err.Error(), serverConfigName, []string{caName, serverName, clientName})
 		return
 	}
 
@@ -541,7 +514,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 	}
 	_, err = client.AddFirewallRule(tcpFwRuleConfig)
 	if err != nil {
-		setError("Failed to add firewall rule for OpenVPN TCP: "+err.Error(), serverConfigName, defaultProfile, []string{caName, serverName, clientName})
+		setError("Failed to add firewall rule for OpenVPN TCP: "+err.Error(), serverConfigName, []string{caName, serverName, clientName})
 		return
 	}
 
@@ -555,13 +528,13 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 	}
 	_, err = client.AddFirewallRule(udpFwRuleConfig)
 	if err != nil {
-		setError("Failed to add firewall rule for OpenVPN UDP: "+err.Error(), serverConfigName, defaultProfile, []string{caName, serverName, clientName})
+		setError("Failed to add firewall rule for OpenVPN UDP: "+err.Error(), serverConfigName, []string{caName, serverName, clientName})
 		return
 	}
 
 	replyRoutingRuleID, err := client.GetMangleRuleIDByComment("Route VPN Server Replies via Domestic WAN")
 	if err != nil {
-		setError("Failed to find reply routing mangle rule: "+err.Error(), serverConfigName, defaultProfile, []string{caName, serverName, clientName})
+		setError("Failed to find reply routing mangle rule: "+err.Error(), serverConfigName, []string{caName, serverName, clientName})
 		return
 	}
 
@@ -578,7 +551,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		PlaceBefore:       replyRoutingRuleID,
 	}
 	if _, err := client.AddMangleRule(tcpMangleRuleConfig); err != nil {
-		setError("Failed to add mangle rule for OpenVPN TCP: "+err.Error(), serverConfigName, defaultProfile, []string{caName, serverName, clientName})
+		setError("Failed to add mangle rule for OpenVPN TCP: "+err.Error(), serverConfigName, []string{caName, serverName, clientName})
 		return
 	}
 
@@ -595,7 +568,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		PlaceBefore:       replyRoutingRuleID,
 	}
 	if _, err := client.AddMangleRule(udpMangleRuleConfig); err != nil {
-		setError("Failed to add mangle rule for OpenVPN UDP: "+err.Error(), serverConfigName, defaultProfile, []string{caName, serverName, clientName})
+		setError("Failed to add mangle rule for OpenVPN UDP: "+err.Error(), serverConfigName, []string{caName, serverName, clientName})
 		return
 	}
 
@@ -606,11 +579,7 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		{Name: serverConfigNameTCP, CertificateTimestamp: certificateTimestamp, Protocol: "tcp", Port: tcpPort, ClientCertificatePassword: req.ClientCertificatePassword, Enabled: true},
 		{Name: serverConfigNameUDP, CertificateTimestamp: certificateTimestamp, Protocol: "udp", Port: udpPort, ClientCertificatePassword: req.ClientCertificatePassword, Enabled: true},
 	}
-	createdVPNUsers := make([]db.VPNUser, 0, len(req.Users))
-	for i := range req.Users {
-		createdVPNUsers = append(createdVPNUsers, db.VPNUser{Username: req.Users[i].Username, Password: req.Users[i].Password, Profile: defaultProfile})
-	}
-	persistCreatedOvpnServers(client, createdServers, createdVPNUsers)
+	persistCreatedOvpnServers(client, createdServers)
 
 	task.mu.Lock()
 	task.Status = "completed"
@@ -623,7 +592,6 @@ func processOvpnServerTask(client *routeros.Client, task *OvpnServerTask, req Cr
 		},
 		"clientCertificatePasswordFile": clientCertPasswordFile,
 		"timestamp":                     timestamp,
-		"secrets":                       createdUsers,
 		"servers": []map[string]interface{}{
 			{
 				"name":                     serverConfigNameTCP,
