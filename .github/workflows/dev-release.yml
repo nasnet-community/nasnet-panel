@@ -1,14 +1,13 @@
 name: Dev release
 
-# Every merge to dev gets its own pre-release: the version is not bumped, the newest stable or
-# release candidate version gets a dev suffix and is built as
-# vX.Y.Z-dev.<date>.<n> through release.yml. Stable (vX.Y.Z) and release candidate
-# (vX.Y.Z-rc.N) builds are made by pushing that tag by hand.
+# Run by hand (Actions > Dev release > Run workflow) to publish the current tip of dev as a
+# pre-release: the version is not bumped, the newest stable or release candidate version gets a
+# dev suffix and is built as vX.Y.Z-dev.<date>.<n> through release.yml. Merges to dev no longer
+# release on their own. Stable (vX.Y.Z) and release candidate (vX.Y.Z-rc.N) builds are made by
+# pushing that tag by hand.
 
 on:
-  push:
-    branches:
-      - dev
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,6 +24,12 @@ jobs:
     outputs:
       tag: ${{ steps.next.outputs.tag }}
     steps:
+      - name: Only release from dev
+        if: github.ref != 'refs/heads/dev'
+        run: |
+          echo "::error::Dev releases are cut from dev only (got ${GITHUB_REF})"
+          exit 1
+
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
