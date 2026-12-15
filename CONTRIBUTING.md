@@ -36,13 +36,13 @@ Requires Node.js 20+ and Go 1.26+. The frontend runs on `http://localhost:3000`,
 
 ## Releases
 
-Every merge to `dev` is released automatically as a pre-release. The version is not bumped: the newest stable or release candidate version gets a dev suffix, so the build is tagged `vX.Y.Z-dev.<date>.<n>`.
+Merges to `dev` are not released on their own. A maintainer publishes a pre-release by running the **Dev release** workflow by hand (Actions > Dev release > Run workflow, on `dev`), which releases the current tip of `dev`. The version is not bumped: the newest stable or release candidate version gets a dev suffix, so the build is tagged `vX.Y.Z-dev.<date>.<n>`.
 
-| Build             | Tag                     | How it is made                    |
-| ----------------- | ----------------------- | --------------------------------- |
-| Development       | `v1.3.0-dev.20261026.1` | automatic on every merge to `dev` |
-| Release candidate | `v1.3.0-rc.1`           | push the tag                      |
-| Stable            | `v1.2.3`                | push the tag                      |
+| Build             | Tag                     | How it is made               |
+| ----------------- | ----------------------- | ---------------------------- |
+| Development       | `v1.3.0-dev.20261026.1` | run the Dev release workflow |
+| Release candidate | `v1.3.0-rc.1`           | push the tag                 |
+| Stable            | `v1.2.3`                | push the tag                 |
 
 The rolling `snapshot` release is still rebuilt on every merge to `dev`.
 
