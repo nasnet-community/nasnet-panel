@@ -27,7 +27,7 @@ export function VpnTypeTilePicker<V extends string>({
   const { t } = useTranslation('vpn');
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase">
+      <span className="text-xs/normal font-medium tracking-[0.06em] text-muted-foreground uppercase">
         {legend}
       </span>
       <div className="grid grid-cols-4 gap-3" role="radiogroup" aria-label={ariaLabel}>
@@ -55,9 +55,9 @@ export function VpnTypeTilePicker<V extends string>({
               >
                 {tile.icon}
               </span>
-              <span className="text-center text-sm font-medium">{tile.label}</span>
+              <span className="text-center text-sm/normal font-medium">{tile.label}</span>
               {tile.disabled ? (
-                <span className="text-xs tracking-[0.04em] text-muted-foreground uppercase">
+                <span className="text-xs/normal tracking-[0.04em] text-muted-foreground uppercase">
                   {t('typePicker.soon')}
                 </span>
               ) : null}

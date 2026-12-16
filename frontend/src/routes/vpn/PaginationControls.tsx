@@ -25,7 +25,7 @@ export function PaginationControls({
   if (total <= pageSize) return null;
   return (
     <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-      <span className="text-sm text-muted-foreground">
+      <span className="text-sm/normal text-muted-foreground">
         {t('pagination.showing', {
           from: format.number((page - 1) * pageSize + 1),
           to: format.number(Math.min(page * pageSize, total)),
@@ -42,7 +42,7 @@ export function PaginationControls({
         >
           <ChevronLeft size={14} aria-hidden className="rtl-flip" /> {t('pagination.prev')}
         </Button>
-        <span className="min-w-[100px] text-center text-sm text-muted-foreground tabular-nums">
+        <span className="min-w-[100px] text-center text-sm/normal text-muted-foreground tabular-nums">
           {t('pagination.page', { page: format.number(page), total: format.number(totalPages) })}
         </span>
         <Button

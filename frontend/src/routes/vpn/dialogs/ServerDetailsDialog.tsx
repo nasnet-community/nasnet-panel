@@ -589,10 +589,12 @@ function Row({
   const empty = value === '' || value === null || value === undefined;
   return (
     <>
-      <dt className="text-sm text-muted-foreground max-[420px]:mt-2 max-[420px]:first-of-type:mt-0">
+      <dt className="text-sm/normal text-muted-foreground max-[420px]:mt-2 max-[420px]:first-of-type:mt-0">
         {label}
       </dt>
-      <dd className={cn('m-0 text-sm break-all', wide && 'col-[2/-1] max-[420px]:col-[1/-1]')}>
+      <dd
+        className={cn('m-0 text-sm/normal break-all', wide && 'col-[2/-1] max-[420px]:col-[1/-1]')}
+      >
         {empty ? '–' : ltr ? <span dir="ltr">{value}</span> : value}
       </dd>
     </>

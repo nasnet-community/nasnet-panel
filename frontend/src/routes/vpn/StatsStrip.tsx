@@ -35,10 +35,8 @@ export function StatsStrip({
           </>
         ) : (
           <>
-            <span className="text-2xl leading-normal font-bold">
-              {format.number(activeTunnels)}
-            </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-2xl/normal font-bold">{format.number(activeTunnels)}</span>
+            <span className="text-xs/normal text-muted-foreground">
               {t('stats.configured', {
                 active: format.number(clients.length ? activeTunnels : 0),
                 total: format.number(clients.length),
@@ -60,14 +58,12 @@ export function StatsStrip({
         ) : (
           <>
             <Inline $gap="6px">
-              <span className="text-2xl leading-normal font-bold">
-                {format.number(activeServers)}
-              </span>
-              <span className="text-base text-muted-foreground">
+              <span className="text-2xl/normal font-bold">{format.number(activeServers)}</span>
+              <span className="text-base/normal text-muted-foreground">
                 / {format.number(servers.length)}
               </span>
             </Inline>
-            <span className="text-xs text-muted-foreground">{t('stats.activeServers')}</span>
+            <span className="text-xs/normal text-muted-foreground">{t('stats.activeServers')}</span>
           </>
         )}
       </StatCard>
@@ -80,10 +76,10 @@ export function StatsStrip({
           </>
         ) : (
           <>
-            <span className="text-2xl leading-normal font-bold">
-              {format.number(activeConnections)}
+            <span className="text-2xl/normal font-bold">{format.number(activeConnections)}</span>
+            <span className="text-xs/normal text-muted-foreground">
+              {t('stats.activeConnections')}
             </span>
-            <span className="text-xs text-muted-foreground">{t('stats.activeConnections')}</span>
           </>
         )}
       </StatCard>
@@ -100,9 +96,7 @@ export function StatsStrip({
           </>
         ) : (
           <>
-            <span className="text-2xl leading-normal font-bold">
-              {format.number(protocols.length)}
-            </span>
+            <span className="text-2xl/normal font-bold">{format.number(protocols.length)}</span>
             <Inline $gap="6px">
               {protocols.map((p) => (
                 <Badge key={p} tone="info">

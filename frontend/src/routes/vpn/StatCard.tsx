@@ -23,7 +23,7 @@ interface Props {
 export function StatCard({ icon, tone, label, children }: Props) {
   return (
     <Card className="flex flex-col gap-2">
-      <span className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 text-sm/normal font-medium text-muted-foreground">
         <div
           className={cn(
             'inline-flex size-7 items-center justify-center rounded-full',
