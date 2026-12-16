@@ -11,7 +11,8 @@ import {
   FlowDiagram,
   Stack,
 } from '@nasnet/ui';
-import wizardStyles from '../../EasyConfigWizard.module.scss';
+import { cn } from '@nasnet-community/ui';
+import { flowItem, flowStage, flowStageLarge, modeLayout } from '../wizardClasses';
 import type { InterfaceResponse } from '../../../api';
 import type { Action, InterfaceType, State } from '../state';
 import {
@@ -61,7 +62,7 @@ export function WanStep({ state, dispatch, interfaces, interfacesLoading, footer
         <CardTitle>{isDual ? t('wan.titleDual') : t('wan.titleStarlinkOnly')}</CardTitle>
         <CardDescription>{t('wan.description')}</CardDescription>
       </CardHeader>
-      <div className={wizardStyles.modeLayout}>
+      <div className={modeLayout}>
         <Stack onMouseLeave={() => setFocus(undefined)}>
           <section onMouseEnter={() => setFocus('starlink')} onFocus={() => setFocus('starlink')}>
             <WanInterfaceSelect
@@ -96,14 +97,8 @@ export function WanStep({ state, dispatch, interfaces, interfacesLoading, footer
           ) : null}
           {footer}
         </Stack>
-        <div
-          className={
-            isDual
-              ? `${wizardStyles.flowStage} ${wizardStyles.flowStageLarge}`
-              : wizardStyles.flowStage
-          }
-        >
-          <div className={wizardStyles.flowItem}>
+        <div className={cn(flowStage, isDual && flowStageLarge)}>
+          <div className={flowItem}>
             {isDual ? (
               <DualLinkFlow
                 focus={focus}

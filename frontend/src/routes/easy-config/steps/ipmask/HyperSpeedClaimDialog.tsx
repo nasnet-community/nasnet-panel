@@ -6,7 +6,6 @@ import { Button, Dialog, useToast } from '@nasnet/ui';
 import { claimNasnetVpn, type ClaimVpnChange } from '../../../../api';
 import { useSession } from '../../../../state/SessionContext';
 import { useRouter } from '../../../../state/RouterStoreContext';
-import styles from './HyperSpeedClaimDialog.module.scss';
 
 interface Props {
   open: boolean;
@@ -77,36 +76,40 @@ export function HyperSpeedClaimDialog({ open, onClose, onClaimed }: Props) {
         </>
       }
     >
-      <div className={styles.promo}>
-        <span className={styles.badgeRow}>
-          <span className={styles.badge}>{t('hyperSpeed.hotDeal')}</span>
+      <div className="relative -mx-3 -mt-3 mb-3 flex flex-col gap-2 overflow-hidden rounded-md bg-[linear-gradient(120deg,#4338ca_0%,#7c3aed_50%,#a855f7_100%)] p-4 text-[#f4f4f5]">
+        <span className="inline-flex items-center gap-2 text-sm/normal">
+          <span className="rounded-pill bg-[#fbbf24] px-2.5 py-1 text-xs/normal font-semibold tracking-[0.04em] text-[#1f2937] uppercase">
+            {t('hyperSpeed.hotDeal')}
+          </span>
           <span>{t('hyperSpeed.availableNow')}</span>
         </span>
-        <h3 id="hyper-speed-title" className={styles.title}>
+        <h3 id="hyper-speed-title" className="m-0 text-xl leading-[1.2] font-semibold text-white">
           {t('hyperSpeed.title')}
         </h3>
-        <p className={styles.subtitle}>{t('hyperSpeed.subtitle')}</p>
+        <p className="m-0 text-sm/normal text-[rgba(244,244,245,0.85)]">
+          {t('hyperSpeed.subtitle')}
+        </p>
       </div>
-      <div className={styles.body}>
-        <ul className={styles.bullets}>
-          <li className={styles.bullet}>
-            <Check size={14} strokeWidth={2.5} className={styles.bulletCheck} />
+      <div className="flex flex-col gap-3">
+        <ul className="m-0 grid list-none grid-cols-[repeat(2,1fr)] gap-x-3 gap-y-1 p-0 text-sm/normal text-muted-foreground">
+          <li className="inline-flex items-center gap-1.5">
+            <Check size={14} strokeWidth={2.5} className="text-success" />
             {t('hyperSpeed.bullets.bandwidth')}
           </li>
-          <li className={styles.bullet}>
-            <Check size={14} strokeWidth={2.5} className={styles.bulletCheck} />
+          <li className="inline-flex items-center gap-1.5">
+            <Check size={14} strokeWidth={2.5} className="text-success" />
             {t('hyperSpeed.bullets.throttling')}
           </li>
-          <li className={styles.bullet}>
-            <Check size={14} strokeWidth={2.5} className={styles.bulletCheck} />
+          <li className="inline-flex items-center gap-1.5">
+            <Check size={14} strokeWidth={2.5} className="text-success" />
             {t('hyperSpeed.bullets.servers')}
           </li>
-          <li className={styles.bullet}>
-            <Check size={14} strokeWidth={2.5} className={styles.bulletCheck} />
+          <li className="inline-flex items-center gap-1.5">
+            <Check size={14} strokeWidth={2.5} className="text-success" />
             {t('hyperSpeed.bullets.autoConfig')}
           </li>
         </ul>
-        <p style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0 }}>
+        <p className="m-0 inline-flex items-center gap-1.5">
           <Lock size={14} strokeWidth={2} />
           {t('hyperSpeed.validity')}
         </p>

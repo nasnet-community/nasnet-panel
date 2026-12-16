@@ -4,7 +4,6 @@ import { ScanSearch, Wifi } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Action, State } from '../../state';
 import { WirelessScanDialog } from './WirelessScanDialog';
-import styles from './WanWirelessFields.module.scss';
 
 type SsidField = 'starlinkWanSsid' | 'domesticWanSsid';
 type PasswordField = 'starlinkWanPassword' | 'domesticWanPassword';
@@ -61,13 +60,13 @@ export function WanWirelessFields({
   };
 
   return (
-    <div className={styles.section}>
+    <div className="flex flex-col gap-2">
       {ssid ? (
-        <div className={styles.selected}>
-          <span className={styles.selectedIcon}>
+        <div className="flex items-center gap-2 rounded-md border border-success bg-success/8 px-3 py-2 text-sm/normal text-foreground">
+          <span className="inline-flex text-success">
             <Wifi size={16} strokeWidth={2} />
           </span>
-          <span className={styles.selectedSsid}>{ssid}</span>
+          <span className="min-w-0 flex-1 font-semibold break-all">{ssid}</span>
           <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
             {t('wan.wireless.change')}
           </Button>

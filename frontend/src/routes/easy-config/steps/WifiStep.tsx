@@ -13,7 +13,7 @@ import {
   Stack,
   Switch,
 } from '@nasnet/ui';
-import wizardStyles from '../../EasyConfigWizard.module.scss';
+import { modeLayout } from '../wizardClasses';
 import type { InterfaceResponse, WifiInterfaceResponse } from '../../../api';
 import type { Action, State } from '../state';
 import { generatePassword, generateSsid } from './wifi/generate';
@@ -122,7 +122,7 @@ export function WifiStep({
           {wifiSupported ? t('wifi.description') : t('wifi.noHardware')}
         </CardDescription>
       </CardHeader>
-      <div className={wizardStyles.modeLayout}>
+      <div className={modeLayout}>
         <Stack>
           <Inline>
             <Switch

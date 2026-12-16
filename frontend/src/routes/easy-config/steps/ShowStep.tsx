@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, CardDescription, CardHeader, CardTitle, Inline, Stack } from '@nasnet/ui';
-import styles from '../../EasyConfigWizard.module.scss';
 import { messageText, type State } from '../state';
 import { ApplyDialog } from './show/ApplyDialog';
 import { EditToolbar } from './show/EditToolbar';
@@ -31,7 +30,7 @@ export function ShowStep({ script, state, onApply, onBack }: Props) {
   };
 
   return (
-    <Card className={styles.reviewCard}>
+    <Card className="relative">
       <EditToolbar
         editing={editing}
         edited={edited !== null}

@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import { Code, Textarea } from '@nasnet/ui';
-import styles from '../../../EasyConfigWizard.module.scss';
 
 interface Props {
   editing: boolean;
@@ -14,7 +13,7 @@ export function ScriptEditor({ editing, script, onScriptChange }: Props) {
     return (
       <Textarea
         data-testid="easy-config-script"
-        className={styles.scriptEditor}
+        className="max-h-[480px] min-h-[280px] overflow-auto font-mono text-[12px] leading-[1.55] whitespace-pre"
         value={script}
         onChange={(e) => onScriptChange(e.target.value)}
         spellCheck={false}

@@ -13,7 +13,7 @@ import {
   Stack,
   Switch,
 } from '@nasnet/ui';
-import wizardStyles from '../../EasyConfigWizard.module.scss';
+import { modeLayout } from '../wizardClasses';
 import { messageText, type Action, type State } from '../state';
 import { ovpnSecretProblem } from '../validation';
 import { Collapsible } from './components/Collapsible';
@@ -41,7 +41,7 @@ export function VpnServerStep({ state, dispatch, footer }: Props) {
         <CardTitle>{t('vpnServer.title')}</CardTitle>
         <CardDescription>{t('vpnServer.description')}</CardDescription>
       </CardHeader>
-      <div className={wizardStyles.modeLayout}>
+      <div className={modeLayout}>
         <Stack>
           <Switch
             label={state.vpnServerEnabled ? t('vpnServer.enabled') : t('vpnServer.disabled')}

@@ -1,9 +1,13 @@
 import React from 'react';
 import { Globe, Laptop, SatelliteDish, Server, Wifi } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import styles from './DualLinkFlow.module.scss';
+import { cn } from '@nasnet-community/ui';
 
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
+const FADE = 'transition-opacity duration-240 ease-[ease] motion-reduce:transition-none';
+const EMPHASIZED = cn('opacity-100', FADE);
+const DIMMED = cn('opacity-20', FADE);
+const TRACK =
+  'fill-none stroke-primary/55 stroke-[1.5] [stroke-dasharray:4_4] [stroke-linecap:round]';
 
 interface NodeBadge {
   icon: React.ReactNode;
@@ -28,7 +32,7 @@ function emphasisClass(
   focus: DualLinkFlowProps['focus'],
 ): string | undefined {
   if (!focus || branch === 'common') return undefined;
-  return focus === branch ? styles.emphasized : styles.dimmed;
+  return focus === branch ? EMPHASIZED : DIMMED;
 }
 
 const Node: React.FC<NodeProps> = ({
@@ -43,18 +47,36 @@ const Node: React.FC<NodeProps> = ({
   branch,
   focus,
 }) => (
-  <div className={cx(styles.node, emphasisClass(branch, focus))} style={{ left, top }}>
-    <div className={cx(styles.nodeIcon, selected && styles.nodeIconSelected)}>{icon}</div>
-    <div className={styles.labelGroup}>
-      <div className={styles.nodeLabel}>{label}</div>
+  <div
+    className={cn(
+      'pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center',
+      emphasisClass(branch, focus),
+    )}
+    style={{ left, top }}
+  >
+    <div
+      className={cn(
+        'flex size-14 items-center justify-center text-muted-foreground transition-colors duration-240 ease-[ease]',
+        selected && 'text-success',
+      )}
+    >
+      {icon}
+    </div>
+    <div className="absolute top-[calc(100%+4px)] left-1/2 flex -translate-x-1/2 flex-col items-center gap-px">
+      <div className="text-xs/normal font-semibold tracking-[0.02em] whitespace-nowrap text-foreground">
+        {label}
+      </div>
       {sublabel ? (
-        <div className={styles.nodeSublabel}>
-          ({sublabelIcon ? <span className={styles.nodeSublabelIcon}>{sublabelIcon}</span> : null}
+        <div className="mt-px inline-flex items-center gap-1 text-xs/normal tracking-[0.02em] whitespace-nowrap text-muted-foreground">
+          (
+          {sublabelIcon ? (
+            <span className="inline-flex items-center text-muted-foreground">{sublabelIcon}</span>
+          ) : null}
           {sublabel})
         </div>
       ) : null}
       {badge ? (
-        <div className={styles.nodeBadge}>
+        <div className="mt-0.5 inline-flex items-center gap-1 text-xs/normal font-semibold tracking-[0.04em] whitespace-nowrap text-success uppercase">
           {badge.icon}
           <span>{badge.label}</span>
         </div>
@@ -69,7 +91,12 @@ const DOT_DUR = 2.8;
 const Dots: React.FC<{ pathId: string; prefix: string }> = ({ pathId, prefix }) => (
   <>
     {dotDelays.map((d) => (
-      <circle key={`${prefix}-${d}`} r="3" opacity="0" className={styles.dotGreen}>
+      <circle
+        key={`${prefix}-${d}`}
+        r="3"
+        opacity="0"
+        className="fill-success [filter:drop-shadow(0_0_4px_color-mix(in_srgb,var(--success)_80%,transparent))] motion-reduce:hidden"
+      >
         <animate
           attributeName="opacity"
           values="0;1;1;0"
@@ -108,15 +135,16 @@ export const DualLinkFlow: React.FC<DualLinkFlowProps> = ({
   const { t } = useTranslation('ui');
   const domesticEmph = emphasisClass('domestic', focus);
   const starlinkEmph = emphasisClass('starlink', focus);
-  const wrapClass = cx(
-    styles.wrap,
-    focus === 'starlink' && styles.zoomStarlink,
-    focus === 'domestic' && styles.zoomDomestic,
+  // Absolutely positioned diagram drawn left to right in SVG; it does not mirror in RTL.
+  const wrapClass = cn(
+    'relative aspect-[5/2] max-h-full w-[min(100%,720px)] origin-center transition-[transform,transform-origin] duration-[520ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] [direction:ltr] will-change-[transform,transform-origin] motion-reduce:transition-none',
+    focus === 'starlink' && '[transform:scale(1.3)] origin-[75%_24%]',
+    focus === 'domestic' && '[transform:scale(1.3)] origin-[75%_76%]',
   );
   return (
     <div className={wrapClass} role="img" aria-label={ariaLabel ?? t('dualLinkFlow.ariaLabel')}>
       <svg
-        className={styles.svg}
+        className="absolute inset-0 size-full overflow-visible"
         viewBox="0 0 500 200"
         preserveAspectRatio="none"
         aria-hidden="true"
@@ -131,27 +159,22 @@ export const DualLinkFlow: React.FC<DualLinkFlowProps> = ({
             markerHeight="5"
             orient="auto"
           >
-            <path d="M0,0 L10,5 L0,10 z" className={styles.arrow} />
+            <path d="M0,0 L10,5 L0,10 z" className="fill-primary/55" />
           </marker>
         </defs>
 
-        <path
-          id="dl-stem"
-          d="M 78 100 L 128 100"
-          className={styles.track}
-          markerEnd="url(#dual-arrow)"
-        />
+        <path id="dl-stem" d="M 78 100 L 128 100" className={TRACK} markerEnd="url(#dual-arrow)" />
         <g className={starlinkEmph}>
           <path
             id="dl-top-arm"
             d="M 178 92 L 280 52"
-            className={styles.track}
+            className={TRACK}
             markerEnd="url(#dual-arrow)"
           />
           <path
             id="dl-top-row"
             d="M 330 48 L 412 48"
-            className={styles.track}
+            className={TRACK}
             markerEnd="url(#dual-arrow)"
           />
           <Dots pathId="dl-top-arm" prefix="topArm" />
@@ -161,13 +184,13 @@ export const DualLinkFlow: React.FC<DualLinkFlowProps> = ({
           <path
             id="dl-bottom-arm"
             d="M 178 108 L 280 148"
-            className={styles.track}
+            className={TRACK}
             markerEnd="url(#dual-arrow)"
           />
           <path
             id="dl-bottom-row"
             d="M 330 152 L 412 152"
-            className={styles.track}
+            className={TRACK}
             markerEnd="url(#dual-arrow)"
           />
           <Dots pathId="dl-bottom-arm" prefix="bottomArm" />
