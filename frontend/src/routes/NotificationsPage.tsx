@@ -16,8 +16,8 @@ import {
 } from '@nasnet/ui';
 import { RouterTabBar } from '../layout/RouterTabBar';
 import { useNotifications } from '../state/NotificationsContext';
+import { cn } from '@nasnet-community/ui';
 import { useFormat } from '../utils/useFormat';
-import styles from './NotificationsPage.module.scss';
 
 export function NotificationsPage() {
   const { notifications, unreadCount, available, markRead, markAllRead } = useNotifications();
@@ -66,9 +66,9 @@ export function NotificationsPage() {
 
         <Card data-testid="notifications-card">
           {loading ? (
-            <div className={styles.skeleton} aria-busy aria-label={t('notifications.loading')}>
+            <div className="flex flex-col gap-4" aria-busy aria-label={t('notifications.loading')}>
               {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className={styles.skeletonRow}>
+                <div key={i} className="flex flex-col gap-2">
                   <Skeleton width="40%" height={14} />
                   <Skeleton height={12} />
                 </div>
@@ -76,31 +76,48 @@ export function NotificationsPage() {
             </div>
           ) : rows.length === 0 ? (
             <EmptyState
-              icon={<BellOff size={28} aria-hidden className={styles.emptyIcon} />}
+              icon={<BellOff size={28} aria-hidden className="text-muted-foreground opacity-70" />}
               title={t('notifications.empty')}
               description={t('notifications.emptyDescription')}
             />
           ) : (
-            <ul className={styles.list}>
+            <ul className="m-0 flex list-none flex-col p-0">
               {rows.map((n) => (
-                <li key={n.id} className={styles.row} data-testid="notification-row">
-                  <div className={styles.body}>
-                    <span className={n.read ? styles.title : styles.titleUnread}>
-                      {!n.read ? <span className={styles.unreadDot} aria-hidden /> : null}
+                <li
+                  key={n.id}
+                  className="flex items-start justify-between gap-3 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0 max-[640px]:flex-col max-[640px]:gap-2"
+                  data-testid="notification-row"
+                >
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span
+                      className={cn(
+                        'block wrap-anywhere text-foreground *:align-middle',
+                        n.read ? 'font-medium' : 'font-semibold',
+                      )}
+                    >
+                      {!n.read ? (
+                        <span
+                          className="me-2 inline-block size-2 rounded-full bg-success"
+                          aria-hidden
+                        />
+                      ) : null}
                       <span dir="auto">{n.title}</span>
                       {!n.read ? (
-                        <Badge tone="success" className={styles.newBadge}>
+                        <Badge tone="success" className="ms-2">
                           {t('notifications.new')}
                         </Badge>
                       ) : null}
                     </span>
                     {n.message ? (
-                      <p className={styles.message} dir="auto">
+                      <p
+                        className="m-0 text-sm/normal wrap-anywhere whitespace-pre-line text-muted-foreground"
+                        dir="auto"
+                      >
                         {n.message}
                       </p>
                     ) : null}
                     {Number.isNaN(Date.parse(n.createdAt)) ? null : (
-                      <time className={styles.time} dateTime={n.createdAt}>
+                      <time className="text-xs/normal text-muted-foreground" dateTime={n.createdAt}>
                         {format.dateTime(n.createdAt, { dateStyle: 'medium', timeStyle: 'short' })}
                       </time>
                     )}
@@ -109,7 +126,7 @@ export function NotificationsPage() {
                     <Button
                       size="sm"
                       variant="secondary"
-                      className={styles.markButton}
+                      className="shrink-0 whitespace-nowrap"
                       onClick={() => {
                         void markOne(n.id);
                       }}

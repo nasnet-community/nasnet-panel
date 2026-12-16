@@ -1,7 +1,6 @@
 import { Radar } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, FieldRow, Input, Label } from '@nasnet/ui';
-import styles from '../AddRouterWizard.module.scss';
 
 interface Props {
   subnet: string;
@@ -23,10 +22,10 @@ export function ScanToolbar({ subnet, scanning, onSubnetChange, onStart }: Props
           aria-label={t('scan.subnet')}
         />
       </Label>
-      <div style={{ display: 'flex', alignItems: 'end' }}>
+      <div className="flex items-end">
         <Button variant="success" onClick={onStart} disabled={scanning || !subnet}>
           {scanning ? (
-            <span className={styles.spinningIcon} aria-hidden>
+            <span className="inline-flex animate-scan-spin" aria-hidden>
               <Radar size={16} />
             </span>
           ) : (

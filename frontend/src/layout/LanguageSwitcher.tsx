@@ -3,12 +3,15 @@ import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGES, type LanguageInfo } from '../i18n';
 import { useLanguage } from '../state/LanguageContext';
-import styles from './LanguageSwitcher.module.scss';
-
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
+import { cn } from '@nasnet-community/ui';
 
 const Flag = ({ lang }: { lang: LanguageInfo }) => (
-  <img src={lang.flag} alt="" aria-hidden className={styles.flag} />
+  <img
+    src={lang.flag}
+    alt=""
+    aria-hidden
+    className="h-[15px] w-[22px] shrink-0 rounded-[2px] object-cover shadow-[0_0_0_1px_var(--border)]"
+  />
 );
 
 // Dropdown with one entry per supported language, each labelled in its own script.
@@ -35,10 +38,10 @@ export function LanguageSwitcher() {
   }, [open]);
 
   return (
-    <div className={styles.root} ref={rootRef}>
+    <div className="relative inline-flex" ref={rootRef}>
       <button
         type="button"
-        className={styles.trigger}
+        className="inline-flex h-9 cursor-pointer appearance-none items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-muted-foreground transition-[background-color,border-color] duration-120 ease-out hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-expanded:border-primary aria-expanded:bg-surface-alt"
         // "true" means a menu too; it keeps this distinct from the router menu trigger.
         aria-haspopup="true"
         aria-expanded={open}
@@ -46,10 +49,18 @@ export function LanguageSwitcher() {
         onClick={() => setOpen((v) => !v)}
       >
         <Flag lang={language} />
-        <ChevronDown size={14} aria-hidden className={open ? styles.chevronOpen : undefined} />
+        <ChevronDown
+          size={14}
+          aria-hidden
+          className={open ? 'rotate-180 transition-transform duration-120 ease-out' : undefined}
+        />
       </button>
       {open ? (
-        <div className={styles.menu} role="menu" aria-label={t('language.label')}>
+        <div
+          className="absolute end-0 top-[calc(100%+6px)] z-20 flex min-w-[170px] flex-col gap-0.5 rounded-md border border-border bg-surface p-1 shadow-md"
+          role="menu"
+          aria-label={t('language.label')}
+        >
           {LANGUAGES.map((lang) => (
             <button
               key={lang.code}
@@ -57,7 +68,10 @@ export function LanguageSwitcher() {
               role="menuitemradio"
               aria-checked={lang.code === language.code}
               lang={lang.code}
-              className={cx(styles.option, lang.code === language.code && styles.optionActive)}
+              className={cn(
+                'flex cursor-pointer appearance-none items-center gap-2 rounded-sm border-0 bg-transparent px-3 py-2 text-start text-sm/normal text-foreground transition-colors duration-120 ease-out hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none',
+                lang.code === language.code && 'bg-surface-alt font-semibold',
+              )}
               onClick={() => {
                 setLanguage(lang.code);
                 setOpen(false);

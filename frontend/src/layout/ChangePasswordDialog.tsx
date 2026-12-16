@@ -4,7 +4,6 @@ import { Button, Dialog, PasswordInput, Stack, useToast } from '@nasnet/ui';
 import { ApiError, changeUserPassword } from '../api';
 import { useRouter } from '../state/RouterStoreContext';
 import { useSession } from '../state/SessionContext';
-import styles from './ChangePasswordDialog.module.scss';
 
 export interface ChangePasswordDialogProps {
   open: boolean;
@@ -101,8 +100,11 @@ export function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProp
       }
     >
       <Stack $gap="var(--space-md)">
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="change-password-new">
+        <div className="flex flex-col gap-1.5">
+          <label
+            className="text-[12px]/normal font-medium text-muted-foreground"
+            htmlFor="change-password-new"
+          >
             {t('changePassword.newPassword')}
           </label>
           <PasswordInput
@@ -113,8 +115,11 @@ export function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProp
             disabled={saving}
           />
         </div>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="change-password-confirm">
+        <div className="flex flex-col gap-1.5">
+          <label
+            className="text-[12px]/normal font-medium text-muted-foreground"
+            htmlFor="change-password-confirm"
+          >
             {t('changePassword.confirmPassword')}
           </label>
           <PasswordInput
@@ -126,11 +131,11 @@ export function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProp
           />
         </div>
         {error ? (
-          <p className={styles.error} role="alert">
+          <p className="m-0 text-[12px]/normal text-destructive" role="alert">
             {error}
           </p>
         ) : (
-          <p className={styles.hint}>{t('changePassword.hint')}</p>
+          <p className="m-0 text-[12px]/normal text-muted-foreground">{t('changePassword.hint')}</p>
         )}
       </Stack>
     </Dialog>

@@ -11,7 +11,6 @@ import { routerSectionsWithPlugins } from '../layout/routerSections';
 import { RouterCredentialsDialog } from './RouterCredentialsDialog';
 import { USER_GUIDE_SECTIONS, userGuideUrl } from './help/links';
 import { useLanguage } from '../state/LanguageContext';
-import styles from './RouterDashboard.module.scss';
 
 export function RouterDashboard() {
   const { t } = useTranslation('overview');
@@ -32,15 +31,15 @@ export function RouterDashboard() {
 
   if (!router) {
     return (
-      <div className={styles.contentShell}>
-        <div className={styles.notFound}>{t('dashboard.notFound')}</div>
+      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-8 py-6 max-[640px]:p-4">
+        <div className="p-8 text-center text-muted-foreground">{t('dashboard.notFound')}</div>
       </div>
     );
   }
 
   if (!getCredentials(router.id)) {
     return (
-      <div className={styles.contentShell}>
+      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-8 py-6 max-[640px]:p-4">
         <RouterCredentialsDialog router={router} />
       </div>
     );
@@ -62,9 +61,12 @@ export function RouterDashboard() {
 
   if (wizardStatus === 'unreachable' && !onWizard) {
     return (
-      <div className={styles.contentShell}>
-        <div className={styles.unreachable} role="alert">
-          <h2 className={styles.unreachableTitle}>{t('dashboard.unreachableTitle')}</h2>
+      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-8 py-6 max-[640px]:p-4">
+        <div
+          className="flex flex-col items-center gap-3 p-8 text-center text-muted-foreground"
+          role="alert"
+        >
+          <h2 className="m-0 text-lg/normal text-foreground">{t('dashboard.unreachableTitle')}</h2>
           <p>{t('dashboard.unreachableBody', { name: router.name || router.host })}</p>
           <Button variant="success" onClick={retry}>
             {t('dashboard.retry')}
@@ -81,8 +83,8 @@ export function RouterDashboard() {
   return (
     <>
       {wizardStatus === 'completed' ? (
-        <div className={styles.tabBarBand}>
-          <div className={styles.tabBarInner}>
+        <div className="w-full border-b border-border bg-surface max-[768px]:hidden">
+          <div className="mx-auto w-full max-w-[1280px] px-8">
             <Tabs
               items={TABS}
               activeId={activeTab}
@@ -96,12 +98,12 @@ export function RouterDashboard() {
           </div>
         </div>
       ) : null}
-      <div className={styles.contentShell}>
+      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-8 py-6 max-[640px]:p-4">
         <Outlet />
         {guideSection ? (
-          <footer className={styles.guideFooter}>
+          <footer className="text-center text-sm/normal">
             <a
-              className={styles.guideLink}
+              className="inline-flex items-center gap-1 text-primary focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               href={`${userGuideUrl(language.code)}/${guideSection}/`}
               target="_blank"
               rel="noopener noreferrer"
