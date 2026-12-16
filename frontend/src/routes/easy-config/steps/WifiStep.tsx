@@ -145,12 +145,12 @@ export function WifiStep({
               <FieldRow>
                 <Label>
                   <span>{t('wifi.ssid')}</span>
-                  <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
+                  <div className="flex gap-1">
                     <Input
                       value={state.ssid}
                       onChange={setText('ssid')}
                       aria-label={t('wifi.ssid')}
-                      style={{ flex: 1 }}
+                      className="min-w-0 flex-1"
                     />
                     <GenerateButton
                       ariaLabel={t('wifi.generateSsid')}
@@ -164,13 +164,15 @@ export function WifiStep({
               <FieldRow>
                 <Label>
                   <span>{t('wifi.password')}</span>
-                  <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
-                    <PasswordInput
-                      value={state.wifiPassword}
-                      onChange={setText('wifiPassword')}
-                      aria-label={t('wifi.passwordAria')}
-                      style={{ flex: 1 }}
-                    />
+                  <div className="flex gap-1">
+                    {/* The field's own wrapper takes the free width, like the SSID input. */}
+                    <div className="min-w-0 flex-1">
+                      <PasswordInput
+                        value={state.wifiPassword}
+                        onChange={setText('wifiPassword')}
+                        aria-label={t('wifi.passwordAria')}
+                      />
+                    </div>
                     <GenerateButton
                       ariaLabel={t('wifi.generatePassword')}
                       onClick={() =>
