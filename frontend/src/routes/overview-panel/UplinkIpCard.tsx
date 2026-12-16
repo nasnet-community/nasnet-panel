@@ -5,7 +5,6 @@ import type { TFunction } from 'i18next';
 import { Badge, Card, StatusDot } from '@nasnet/ui';
 import type { InterfaceResponse, IpAddressResponse } from '../../api';
 import { buildUplinks, type UplinkKind } from './uplinks';
-import styles from './OverviewPanel.module.scss';
 
 export interface UplinkIpCardProps {
   interfaces: InterfaceResponse[];
@@ -27,10 +26,13 @@ export const UplinkIpCard: React.FC<UplinkIpCardProps> = React.memo(function Upl
   const rows = useMemo(() => buildUplinks(interfaces, addresses), [interfaces, addresses]);
 
   return (
-    <Card className={styles.panelCard} data-testid="uplink-card">
-      <div className={styles.cardHeader}>
-        <div className={styles.cardTitle}>
-          <span className={styles.cardTitleIcon} aria-hidden>
+    <Card className="flex min-h-[220px] flex-col gap-3 p-4" data-testid="uplink-card">
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-2.5 font-semibold">
+          <span
+            className="inline-flex items-center justify-center text-muted-foreground"
+            aria-hidden
+          >
             <Globe size={16} />
           </span>
           {t('uplink.title')}
@@ -38,37 +40,45 @@ export const UplinkIpCard: React.FC<UplinkIpCardProps> = React.memo(function Upl
       </div>
 
       {rows.length === 0 ? (
-        <div className={styles.uplinkEmpty}>
-          <span className={styles.cardTitleIcon} aria-hidden>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-sm/normal text-muted-foreground">
+          <span
+            className="inline-flex items-center justify-center text-muted-foreground"
+            aria-hidden
+          >
             <Globe size={16} />
           </span>
           <span>{t('uplink.empty')}</span>
         </div>
       ) : (
-        <div className={styles.uplinkList}>
+        <div className="flex max-h-[260px] flex-col gap-2 overflow-x-hidden overflow-y-auto">
           {rows.map((row) => (
             <div
               key={row.ifaceName}
-              className={styles.uplinkRow}
+              className="flex flex-wrap items-center gap-x-2 gap-y-0"
               data-testid={`uplink-${row.ifaceName}`}
             >
               <StatusDot
                 $status={row.disabled ? 'offline' : row.running ? 'online' : 'offline'}
                 aria-hidden
               />
-              <span className={styles.uplinkName} title={row.ifaceName}>
+              <span className="min-w-0 flex-1 truncate font-medium" title={row.ifaceName}>
                 {carrierLabel(t, row.label)}
               </span>
               <Badge tone={KIND_TONE[row.kind]}>{t(`uplink.kind.${row.kind}`)}</Badge>
-              <span className={styles.uplinkIps}>
+              <span className="flex flex-[0_0_100%] flex-col gap-1 ps-4">
                 {row.ipAddresses.length > 0 ? (
                   row.ipAddresses.map((ip) => (
-                    <span key={ip} className={styles.uplinkIp}>
+                    <span
+                      key={ip}
+                      className="font-mono text-xs/normal text-muted-foreground [overflow-wrap:anywhere]"
+                    >
                       {ip}
                     </span>
                   ))
                 ) : (
-                  <span className={styles.uplinkIp}>{t('uplink.noAddress')}</span>
+                  <span className="font-mono text-xs/normal text-muted-foreground [overflow-wrap:anywhere]">
+                    {t('uplink.noAddress')}
+                  </span>
                 )}
               </span>
             </div>

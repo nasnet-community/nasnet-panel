@@ -29,6 +29,7 @@ import {
   TrafficChart,
   useToast,
 } from '@nasnet/ui';
+import { cn } from '@nasnet-community/ui';
 import {
   ApiError,
   fetchDHCPLeases,
@@ -62,9 +63,19 @@ import { RouterPortDiagramCard } from './overview-panel/RouterPortDiagramCard';
 import { UplinkIpCard } from './overview-panel/UplinkIpCard';
 import { resolveModelStrict } from './overview-panel/resolveModel';
 import type { IfaceLink } from './overview-panel/types';
-import styles from './OverviewTab.module.scss';
-
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
+import {
+  ADDRESS_ROW,
+  ADDRESS_ROW_NAME,
+  ICON_CIRCLE,
+  ICON_CIRCLE_INFO,
+  ICON_CIRCLE_SUCCESS,
+  NETWORK_CARD,
+  NETWORK_CARD_HEADER,
+  NETWORK_CARD_TITLE,
+  NETWORK_EMPTY,
+  ROW_LIST,
+  TRAFFIC_CARD,
+} from './overview-panel/cardClasses';
 
 const toneForPct = (pct: number): 'success' | 'warning' | 'danger' =>
   pct >= 85 ? 'danger' : pct >= 65 ? 'warning' : 'success';
@@ -74,18 +85,48 @@ const statusBadgeTone = (pct: number): 'success' | 'warning' | 'danger' => toneF
 const statusBadgeKey = (pct: number) =>
   pct >= 85 ? 'resources.critical' : pct >= 65 ? 'resources.high' : 'resources.normal';
 
-const toneVar = (tone: 'success' | 'warning' | 'danger'): string =>
-  tone === 'danger'
-    ? 'var(--color-danger)'
-    : tone === 'warning'
-      ? 'var(--color-warning)'
-      : 'var(--color-success)';
+const MINI_BAR_TONE = {
+  success: 'after:bg-success',
+  warning: 'after:bg-warning',
+  danger: 'after:bg-destructive',
+} as const;
 
-const miniBarStyle = (pct: number, tone: 'success' | 'warning' | 'danger'): React.CSSProperties =>
+// A thin usage bar; its fill is an ::after sized by --bar-pct.
+const miniBarClass = (tone: 'success' | 'warning' | 'danger'): string =>
+  cn(
+    "relative h-1.5 w-full overflow-hidden rounded-pill bg-surface-alt after:absolute after:inset-y-0 after:start-0 after:w-(--bar-pct) after:rounded-[inherit] after:content-['']",
+    MINI_BAR_TONE[tone],
+  );
+
+const miniBarStyle = (pct: number): React.CSSProperties =>
   ({
-    ['--_pct' as string]: `${Math.max(0, Math.min(100, pct))}%`,
-    ['--_tone' as string]: toneVar(tone),
+    ['--bar-pct' as string]: `${Math.max(0, Math.min(100, pct))}%`,
   }) as React.CSSProperties;
+
+const BANNER_CARD = 'flex flex-col gap-4 px-4 py-3';
+const BANNER_HEADER = 'flex flex-row flex-wrap items-start justify-between gap-4';
+const BANNER_LEFT = 'flex flex-col gap-1';
+const BANNER_STATS =
+  'inline-flex flex-wrap items-center gap-4 text-sm/normal text-muted-foreground';
+const BANNER_HOST =
+  'inline-flex items-center gap-1.5 text-sm/normal text-muted-foreground tabular-nums [&_svg]:text-muted-foreground';
+const RESOURCE_CARD = 'flex flex-col gap-2 p-4';
+const RESOURCE_HEADER = 'flex items-center justify-between';
+const RESOURCE_TITLE = 'm-0 text-base/normal font-semibold';
+const RESOURCE_BODY = 'grid place-items-center py-2';
+const RESOURCE_FOOTER = 'text-center text-sm/normal text-muted-foreground';
+const TRAFFIC_COLUMN = 'flex flex-col';
+const TRAFFIC_LABEL = 'inline-flex items-center gap-1.5 text-xs/normal text-muted-foreground';
+const TRAFFIC_VALUE = 'text-xl/normal font-semibold tabular-nums';
+const LEGEND_ITEM = 'inline-flex items-center gap-1.5';
+const LEGEND_SWATCH = 'inline-block size-2.5 rounded-[2px]';
+const INFO_ROW =
+  'grid grid-cols-[1fr_auto] border-b border-dashed border-border py-2.5 text-sm/normal last:border-b-0';
+const INFO_KEY = 'text-muted-foreground';
+const INFO_VAL = 'text-end font-medium text-foreground';
+const VPN_DOT = 'flex-none animate-vpn-dot-pulse motion-reduce:animate-none';
+const ROW_ADDRESS =
+  'flex-[0_0_100%] ps-4 text-sm/normal text-muted-foreground [overflow-wrap:anywhere]';
 
 const OVERVIEW_REFRESH_MS = 3000;
 const GRAPH_REFRESH_MS = 10_000;
@@ -376,10 +417,10 @@ export function OverviewTab() {
 
   return (
     <Stack>
-      <Card className={styles.bannerCard}>
-        <div className={styles.bannerHeader}>
-          <div className={styles.bannerLeft}>
-            <h1 className={styles.routerTitleRow}>
+      <Card className={BANNER_CARD}>
+        <div className={BANNER_HEADER}>
+          <div className={BANNER_LEFT}>
+            <h1 className="m-0 inline-flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.01em]">
               <RouterIcon size={18} aria-hidden />
               {router?.name ?? t('banner.routerFallback')}
               <Button
@@ -392,21 +433,21 @@ export function OverviewTab() {
                 <Pencil size={14} aria-hidden />
               </Button>
             </h1>
-            <span className={styles.bannerHost} data-testid="banner-model">
+            <span className={BANNER_HOST} data-testid="banner-model">
               <Cpu size={14} aria-hidden /> {resolveModelStrict(overview.model).displayName}
             </span>
-            <span className={styles.bannerHost}>
+            <span className={BANNER_HOST}>
               <NetworkIcon size={14} aria-hidden /> {router?.host}
             </span>
-            <span className={styles.bannerStat}>
+            <span className="inline-flex items-center gap-1.5 [&_svg]:text-muted-foreground">
               <Timer size={14} aria-hidden />{' '}
-              <span className={styles.statValue} data-testid="overview-uptime">
+              <span className="font-semibold text-foreground" data-testid="overview-uptime">
                 {overview.uptime}
               </span>{' '}
               <span>{t('banner.uptime')}</span>
             </span>
           </div>
-          <div className={styles.bannerRight}>
+          <div className="flex min-w-0 max-w-full flex-col items-end gap-2">
             <RouterPortDiagramCard
               model={overview.model}
               interfaces={interfaces}
@@ -417,17 +458,17 @@ export function OverviewTab() {
         </div>
       </Card>
 
-      <Card className={cx(styles.networkCard, styles.trafficCard)}>
-        <div className={styles.networkCardHeader}>
-          <div className={styles.networkCardTitle}>
-            <div className={styles.iconCircle} aria-hidden>
+      <Card className={TRAFFIC_CARD}>
+        <div className={NETWORK_CARD_HEADER}>
+          <div className={NETWORK_CARD_TITLE}>
+            <div className={ICON_CIRCLE} aria-hidden>
               <Activity size={16} />
             </div>
             {t('traffic.title')}
           </div>
           {interfaces.length > 0 ? (
             <Select
-              className={styles.ifaceSelect}
+              className="w-[min(220px,100%)] min-w-0 flex-[0_1_auto] [&_button]:px-2.5 [&_button]:py-1 [&_button]:text-sm"
               aria-label={t('traffic.selectIfaceAria')}
               value={selectedIface}
               onChange={setSelectedIface}
@@ -438,47 +479,47 @@ export function OverviewTab() {
             />
           ) : null}
         </div>
-        <div className={styles.trafficLine}>
-          <div className={styles.trafficColumn}>
-            <span className={styles.trafficLabel}>
+        <div className="flex gap-6">
+          <div className={TRAFFIC_COLUMN}>
+            <span className={TRAFFIC_LABEL}>
               <span style={{ color: colors.success }}>↓</span> {t('traffic.download')}
             </span>
-            <span className={styles.trafficValue} dir="auto">
+            <span className={TRAFFIC_VALUE} dir="auto">
               {formatMbps(downloadKbps)}
             </span>
           </div>
-          <div className={styles.trafficColumn}>
-            <span className={styles.trafficLabel}>
+          <div className={TRAFFIC_COLUMN}>
+            <span className={TRAFFIC_LABEL}>
               <span style={{ color: colors.warning }}>↑</span> {t('traffic.upload')}
             </span>
-            <span className={styles.trafficValue} dir="auto">
+            <span className={TRAFFIC_VALUE} dir="auto">
               {formatMbps(uploadKbps)}
             </span>
           </div>
         </div>
-        <div className={styles.chartArea}>
+        <div className="relative h-[200px] [direction:ltr]">
           {traffic.length > 0 ? (
             <TrafficChart data={traffic} colors={colors} formatValue={formatMbps} />
           ) : (
-            <div className={styles.networkEmpty}>
+            <div className={NETWORK_EMPTY}>
               <span>
                 {graphLoading ? t('traffic.loading') : (graphErrorText ?? t('traffic.noData'))}
               </span>
             </div>
           )}
         </div>
-        <div className={styles.chartAxis}>
+        <div className="flex justify-between text-xs/normal text-muted-foreground tabular-nums [direction:ltr]">
           {/* The axis is pinned left to right; each label keeps its own text direction. */}
           <span dir="auto">{windowLabel}</span>
           <span dir="auto">{t('traffic.now')}</span>
         </div>
-        <div className={styles.chartLegend}>
-          <span className={styles.chartLegendItem}>
-            <span className={styles.chartLegendSwatch} style={{ background: colors.success }} />
+        <div className="inline-flex justify-center gap-[18px] text-xs/normal text-muted-foreground">
+          <span className={LEGEND_ITEM}>
+            <span className={LEGEND_SWATCH} style={{ background: colors.success }} />
             {t('traffic.download')}
           </span>
-          <span className={styles.chartLegendItem}>
-            <span className={styles.chartLegendSwatch} style={{ background: colors.warning }} />
+          <span className={LEGEND_ITEM}>
+            <span className={LEGEND_SWATCH} style={{ background: colors.warning }} />
             {t('traffic.upload')}
           </span>
         </div>
@@ -487,14 +528,14 @@ export function OverviewTab() {
       <div>
         <SectionHeading>{t('resources.heading')}</SectionHeading>
         <SectionGrid>
-          <Card className={styles.resourceCard}>
-            <div className={styles.resourceHeader}>
-              <h4 className={styles.resourceTitle}>{t('resources.cpu')}</h4>
+          <Card className={RESOURCE_CARD}>
+            <div className={RESOURCE_HEADER}>
+              <h4 className={RESOURCE_TITLE}>{t('resources.cpu')}</h4>
               <Badge tone={statusBadgeTone(overview.cpuLoad)}>
                 {t(statusBadgeKey(overview.cpuLoad))}
               </Badge>
             </div>
-            <div className={styles.resourceBody}>
+            <div className={RESOURCE_BODY}>
               <CircularProgress
                 value={overview.cpuLoad}
                 size={96}
@@ -506,10 +547,10 @@ export function OverviewTab() {
               />
             </div>
             <div
-              className={styles.miniBar}
-              style={miniBarStyle(overview.cpuLoad, toneForPct(overview.cpuLoad))}
+              className={miniBarClass(toneForPct(overview.cpuLoad))}
+              style={miniBarStyle(overview.cpuLoad)}
             />
-            <div className={styles.resourceFooter} data-testid="overview-cpu">
+            <div className={RESOURCE_FOOTER} data-testid="overview-cpu">
               {t('resources.cores', {
                 count: overview.cpuCount,
                 value: fmt.number(overview.cpuCount),
@@ -517,12 +558,12 @@ export function OverviewTab() {
             </div>
           </Card>
 
-          <Card className={styles.resourceCard}>
-            <div className={styles.resourceHeader}>
-              <h4 className={styles.resourceTitle}>{t('resources.memory')}</h4>
+          <Card className={RESOURCE_CARD}>
+            <div className={RESOURCE_HEADER}>
+              <h4 className={RESOURCE_TITLE}>{t('resources.memory')}</h4>
               <Badge tone={statusBadgeTone(memoryPct)}>{t(statusBadgeKey(memoryPct))}</Badge>
             </div>
-            <div className={styles.resourceBody}>
+            <div className={RESOURCE_BODY}>
               <CircularProgress
                 value={memoryPct}
                 size={96}
@@ -531,21 +572,18 @@ export function OverviewTab() {
                 ariaLabel={t('resources.memoryAria', { value: fmt.percent(memoryPct / 100) })}
               />
             </div>
-            <div
-              className={styles.miniBar}
-              style={miniBarStyle(memoryPct, toneForPct(memoryPct))}
-            />
-            <div className={styles.resourceFooter}>
+            <div className={miniBarClass(toneForPct(memoryPct))} style={miniBarStyle(memoryPct)} />
+            <div className={RESOURCE_FOOTER}>
               {fmt.sizeLabel(overview.memoryUsedLabel)} / {fmt.sizeLabel(overview.memoryTotalLabel)}
             </div>
           </Card>
 
-          <Card className={styles.resourceCard}>
-            <div className={styles.resourceHeader}>
-              <h4 className={styles.resourceTitle}>{t('resources.disk')}</h4>
+          <Card className={RESOURCE_CARD}>
+            <div className={RESOURCE_HEADER}>
+              <h4 className={RESOURCE_TITLE}>{t('resources.disk')}</h4>
               <Badge tone={statusBadgeTone(diskPct)}>{t(statusBadgeKey(diskPct))}</Badge>
             </div>
-            <div className={styles.resourceBody}>
+            <div className={RESOURCE_BODY}>
               <CircularProgress
                 value={diskPct}
                 size={96}
@@ -554,8 +592,8 @@ export function OverviewTab() {
                 ariaLabel={t('resources.diskAria', { value: fmt.percent(diskPct / 100) })}
               />
             </div>
-            <div className={styles.miniBar} style={miniBarStyle(diskPct, toneForPct(diskPct))} />
-            <div className={styles.resourceFooter}>
+            <div className={miniBarClass(toneForPct(diskPct))} style={miniBarStyle(diskPct)} />
+            <div className={RESOURCE_FOOTER}>
               {fmt.sizeLabel(overview.hddUsedLabel)} / {fmt.sizeLabel(overview.hddTotalLabel)}
             </div>
           </Card>
@@ -565,10 +603,10 @@ export function OverviewTab() {
       <div>
         <SectionHeading>{t('network.heading')}</SectionHeading>
         <SectionGrid>
-          <Card className={styles.networkCard}>
-            <div className={styles.networkCardHeader}>
-              <div className={styles.networkCardTitle}>
-                <div className={cx(styles.iconCircle, styles.iconCircleInfo)} aria-hidden>
+          <Card className={NETWORK_CARD}>
+            <div className={NETWORK_CARD_HEADER}>
+              <div className={NETWORK_CARD_TITLE}>
+                <div className={ICON_CIRCLE_INFO} aria-hidden>
                   <NetworkIcon size={16} />
                 </div>
                 {t('network.dhcpTitle')}
@@ -578,24 +616,24 @@ export function OverviewTab() {
               </Button>
             </div>
             {dhcpLeaseList.length === 0 ? (
-              <div className={styles.networkEmpty}>
-                <div className={cx(styles.iconCircle, styles.iconCircleInfo)} aria-hidden>
+              <div className={NETWORK_EMPTY}>
+                <div className={ICON_CIRCLE_INFO} aria-hidden>
                   <NetworkIcon size={16} />
                 </div>
                 <span>{t('network.noLeases')}</span>
               </div>
             ) : (
-              <div className={styles.vpnList}>
+              <div className={ROW_LIST}>
                 {dhcpLeaseList.map((l) => (
-                  <div key={l.id} className={cx(styles.vpnRow, styles.addressRow)}>
-                    <StatusDot $status="online" className={styles.vpnDot} aria-hidden />
-                    <span className={styles.vpnName} title={l.hostName || l.macAddress}>
+                  <div key={l.id} className={ADDRESS_ROW}>
+                    <StatusDot $status="online" className={VPN_DOT} aria-hidden />
+                    <span className={ADDRESS_ROW_NAME} title={l.hostName || l.macAddress}>
                       {l.hostName || l.macAddress}
                     </span>
                     <Badge tone="neutral">
                       {l.dynamic ? t('network.dynamic') : t('network.static')}
                     </Badge>
-                    <span className={styles.vpnAddress} title={l.address}>
+                    <span className={ROW_ADDRESS} title={l.address}>
                       {l.address}
                     </span>
                   </div>
@@ -608,10 +646,10 @@ export function OverviewTab() {
 
           <ConnectivityCard creds={netCreds} />
 
-          <Card className={styles.networkCard}>
-            <div className={styles.networkCardHeader}>
-              <div className={styles.networkCardTitle}>
-                <div className={cx(styles.iconCircle, styles.iconCircleSuccess)} aria-hidden>
+          <Card className={NETWORK_CARD}>
+            <div className={NETWORK_CARD_HEADER}>
+              <div className={NETWORK_CARD_TITLE}>
+                <div className={ICON_CIRCLE_SUCCESS} aria-hidden>
                   <Shield size={16} />
                 </div>
                 {t('network.vpnTitle')}
@@ -621,26 +659,23 @@ export function OverviewTab() {
               </Button>
             </div>
             {vpnClients.length === 0 ? (
-              <div className={styles.networkEmpty}>
-                <div className={cx(styles.iconCircle, styles.iconCircleSuccess)} aria-hidden>
+              <div className={NETWORK_EMPTY}>
+                <div className={ICON_CIRCLE_SUCCESS} aria-hidden>
                   <Shield size={16} />
                 </div>
                 <span>{t('network.noVpnClients')}</span>
               </div>
             ) : (
-              <div className={styles.vpnList}>
+              <div className={ROW_LIST}>
                 {vpnClients.map((c) => (
-                  <div
-                    key={`${c.protocol}-${c.id}`}
-                    className={cx(styles.vpnRow, styles.addressRow)}
-                  >
-                    <StatusDot $status="online" className={styles.vpnDot} aria-hidden />
-                    <span className={styles.vpnName} title={c.name}>
+                  <div key={`${c.protocol}-${c.id}`} className={ADDRESS_ROW}>
+                    <StatusDot $status="online" className={VPN_DOT} aria-hidden />
+                    <span className={ADDRESS_ROW_NAME} title={c.name}>
                       {c.name}
                     </span>
                     <Badge tone="neutral">{c.protocol}</Badge>
                     {c.address ? (
-                      <span className={styles.vpnAddress} title={c.address}>
+                      <span className={ROW_ADDRESS} title={c.address}>
                         {c.address}
                       </span>
                     ) : null}
@@ -659,56 +694,56 @@ export function OverviewTab() {
             <CardHeader>
               <CardTitle>{t('system.infoTitle')}</CardTitle>
             </CardHeader>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>{t('system.hostname')}</span>
-              <span className={styles.infoVal} data-testid="overview-hostname">
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>{t('system.hostname')}</span>
+              <span className={INFO_VAL} data-testid="overview-hostname">
                 {router?.hostname ?? '—'}
               </span>
             </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>{t('system.model')}</span>
-              <span className={styles.infoVal} data-testid="overview-model">
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>{t('system.model')}</span>
+              <span className={INFO_VAL} data-testid="overview-model">
                 {overview.model}
               </span>
             </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>RouterOS</span>
-              <span className={styles.infoVal}>{overview.version}</span>
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>RouterOS</span>
+              <span className={INFO_VAL}>{overview.version}</span>
             </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>{t('system.buildTime')}</span>
-              <span className={styles.infoVal} data-testid="overview-build-time">
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>{t('system.buildTime')}</span>
+              <span className={INFO_VAL} data-testid="overview-build-time">
                 {overview.buildTime || '—'}
               </span>
             </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>{t('system.architecture')}</span>
-              <span className={styles.infoVal}>arm64</span>
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>{t('system.architecture')}</span>
+              <span className={INFO_VAL}>arm64</span>
             </div>
           </Card>
           <Card>
             <CardHeader>
               <CardTitle>{t('system.hardwareTitle')}</CardTitle>
             </CardHeader>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>{t('system.identity')}</span>
-              <span className={styles.infoVal}>{overview.identity || '—'}</span>
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>{t('system.identity')}</span>
+              <span className={INFO_VAL}>{overview.identity || '—'}</span>
             </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>{t('system.board')}</span>
-              <span className={styles.infoVal}>{overview.model}</span>
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>{t('system.board')}</span>
+              <span className={INFO_VAL}>{overview.model}</span>
             </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>{t('system.updateChannel')}</span>
-              <span className={styles.infoVal}>{overview.updateChannel || '—'}</span>
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>{t('system.updateChannel')}</span>
+              <span className={INFO_VAL}>{overview.updateChannel || '—'}</span>
             </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>{t('system.license')}</span>
-              <span className={styles.infoVal}>{overview.license || '—'}</span>
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>{t('system.license')}</span>
+              <span className={INFO_VAL}>{overview.license || '—'}</span>
             </div>
-            <div className={styles.infoRow}>
-              <span className={styles.infoKey}>{t('system.serial')}</span>
-              <span className={styles.infoVal}>{overview.serial || '—'}</span>
+            <div className={INFO_ROW}>
+              <span className={INFO_KEY}>{t('system.serial')}</span>
+              <span className={INFO_VAL}>{overview.serial || '—'}</span>
             </div>
           </Card>
         </SectionGrid>
@@ -775,13 +810,13 @@ function OverviewSkeleton() {
   const { t } = useTranslation('overview');
   return (
     <Stack aria-busy="true" aria-label={t('skeleton.loadingAria')}>
-      <Card className={styles.bannerCard}>
-        <div className={styles.bannerHeader}>
-          <div className={styles.bannerLeft}>
+      <Card className={BANNER_CARD}>
+        <div className={BANNER_HEADER}>
+          <div className={BANNER_LEFT}>
             <Skeleton width={180} height={22} />
             <Skeleton width={120} height={14} style={{ marginTop: 8 }} />
           </div>
-          <div className={styles.bannerStats}>
+          <div className={BANNER_STATS}>
             <Skeleton width={80} height={14} />
             <Skeleton width={80} height={14} />
             <Skeleton width={80} height={14} />
@@ -790,8 +825,8 @@ function OverviewSkeleton() {
         <Skeleton width="100%" height={64} style={{ marginTop: 12 }} />
       </Card>
 
-      <Card className={styles.networkCard}>
-        <div className={styles.networkCardHeader}>
+      <Card className={NETWORK_CARD}>
+        <div className={NETWORK_CARD_HEADER}>
           <Skeleton width={160} height={16} />
         </div>
         <Skeleton width="70%" height={14} style={{ marginTop: 12 }} />
@@ -801,16 +836,16 @@ function OverviewSkeleton() {
         <SectionHeading>{t('resources.heading')}</SectionHeading>
         <SectionGrid>
           {[0, 1, 2].map((i) => (
-            <Card key={i} className={styles.resourceCard}>
-              <div className={styles.resourceHeader}>
+            <Card key={i} className={RESOURCE_CARD}>
+              <div className={RESOURCE_HEADER}>
                 <Skeleton width={60} height={16} />
                 <Skeleton width={56} height={18} radius={999} />
               </div>
-              <div className={styles.resourceBody}>
+              <div className={RESOURCE_BODY}>
                 <Skeleton width={96} height={96} radius="50%" />
               </div>
               <Skeleton width="100%" height={4} />
-              <div className={styles.resourceFooter}>
+              <div className={RESOURCE_FOOTER}>
                 <Skeleton width={100} height={12} />
               </div>
             </Card>
@@ -821,22 +856,22 @@ function OverviewSkeleton() {
       <div>
         <SectionHeading>{t('network.heading')}</SectionHeading>
         <SectionGrid>
-          <Card className={styles.networkCard}>
-            <div className={styles.networkCardHeader}>
+          <Card className={NETWORK_CARD}>
+            <div className={NETWORK_CARD_HEADER}>
               <Skeleton width={160} height={16} />
               <Skeleton width={48} height={18} radius={999} />
             </div>
             <Skeleton width="60%" height={14} style={{ marginTop: 12 }} />
           </Card>
-          <Card className={cx(styles.networkCard, styles.trafficCard)}>
-            <div className={styles.networkCardHeader}>
+          <Card className={TRAFFIC_CARD}>
+            <div className={NETWORK_CARD_HEADER}>
               <Skeleton width={160} height={16} />
               <Skeleton width={140} height={28} />
             </div>
             <Skeleton width="100%" height={140} style={{ marginTop: 12 }} />
           </Card>
-          <Card className={styles.networkCard}>
-            <div className={styles.networkCardHeader}>
+          <Card className={NETWORK_CARD}>
+            <div className={NETWORK_CARD_HEADER}>
               <Skeleton width={120} height={16} />
               <Skeleton width={48} height={18} radius={999} />
             </div>
@@ -854,7 +889,7 @@ function OverviewSkeleton() {
                 <Skeleton width={160} height={18} />
               </CardHeader>
               {[0, 1, 2, 3].map((row) => (
-                <div key={row} className={styles.infoRow}>
+                <div key={row} className={INFO_ROW}>
                   <Skeleton width={90} height={14} />
                   <Skeleton width={120} height={14} />
                 </div>

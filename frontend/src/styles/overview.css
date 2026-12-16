@@ -1,0 +1,16 @@
+/* Animations for the router Overview tab. */
+@theme {
+  --animate-vpn-dot-pulse: vpn-dot-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes vpn-dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 55%, transparent);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--success) 0%, transparent);
+    transform: scale(1.15);
+  }
+}

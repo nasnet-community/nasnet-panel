@@ -7,7 +7,15 @@ import type { SystemCredentials } from '../api/system';
 import { useLanguage } from '../state/LanguageContext';
 import { useRouterStore } from '../state/RouterStoreContext';
 import { useSession } from '../state/SessionContext';
-import styles from './UpdatesPage.module.scss';
+import {
+  CARD_HEADER,
+  CARD_HEADER_ICON,
+  CARD_HEADER_LEFT,
+  CARD_HEADER_NOTE,
+  CARD_HEADER_TITLE_ROW,
+  UP_TO_DATE,
+  UP_TO_DATE_ICON,
+} from './updatesClasses';
 
 // Same list as the joinnasnet.com footer form. The panel backend forwards the
 // request, because the browser cannot call joinnasnet.com from the router's address.
@@ -66,28 +74,26 @@ export function NewsletterCard() {
   return (
     <Card>
       <Stack>
-        <div className={styles.cardHeader}>
-          <div className={styles.cardHeaderLeft}>
-            <div className={styles.cardHeaderTitleRow}>
-              <span className={styles.cardHeaderIcon}>
+        <div className={CARD_HEADER}>
+          <div className={CARD_HEADER_LEFT}>
+            <div className={CARD_HEADER_TITLE_ROW}>
+              <span className={CARD_HEADER_ICON}>
                 <Mail size={18} aria-hidden />
               </span>
               <h3 style={{ margin: 0 }}>{t('updates.newsletter.title')}</h3>
             </div>
-            <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: 'var(--font-sm)' }}>
-              {t('updates.newsletter.description')}
-            </p>
+            <p className={CARD_HEADER_NOTE}>{t('updates.newsletter.description')}</p>
           </div>
         </div>
 
         {status === 'success' ? (
-          <div className={styles.upToDate} role="status">
-            <CheckCircle2 size={22} aria-hidden className={styles.upToDateIcon} />
+          <div className={UP_TO_DATE} role="status">
+            <CheckCircle2 size={22} aria-hidden className={UP_TO_DATE_ICON} />
             <span>{message}</span>
           </div>
         ) : (
-          <form className={styles.newsletterForm} onSubmit={submit} noValidate>
-            <div className={styles.newsletterField}>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={submit} noValidate>
+            <div className="flex min-w-[min(260px,100%)] max-w-[420px] flex-1 flex-col gap-1">
               <Label htmlFor="newsletter-email">{t('updates.newsletter.emailLabel')}</Label>
               <Input
                 id="newsletter-email"
@@ -107,7 +113,10 @@ export function NewsletterCard() {
                 disabled={sending}
               />
             </div>
-            <div aria-hidden="true" className={styles.honeypot}>
+            <div
+              aria-hidden="true"
+              className="absolute size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]"
+            >
               <input
                 type="text"
                 name="website"
@@ -132,12 +141,12 @@ export function NewsletterCard() {
         )}
 
         {message && status !== 'success' ? (
-          <p className={styles.newsletterError} role="alert">
+          <p className="m-0 text-sm/normal text-destructive" role="alert">
             {message}
           </p>
         ) : null}
 
-        <p className={styles.newsletterNote}>
+        <p className="m-0 text-xs/normal text-muted-foreground [&_a]:text-inherit! [&_a]:underline! [&_a]:underline-offset-3 [&_a:hover]:text-foreground!">
           {t('updates.newsletter.note')}{' '}
           <a href={`https://joinnasnet.com/${locale}/privacy/`} target="_blank" rel="noreferrer">
             {t('updates.newsletter.privacyLink')}

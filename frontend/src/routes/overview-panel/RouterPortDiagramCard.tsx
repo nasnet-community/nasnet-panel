@@ -5,7 +5,6 @@ import { PANEL_REGISTRY } from './panels';
 import { POWER_ACTION, type PowerAction, mapPorts } from './mapPorts';
 import { resolveModelStrict } from './resolveModel';
 import type { IfaceLink, ResolvedSlot } from './types';
-import styles from './OverviewPanel.module.scss';
 
 export interface RouterPortDiagramCardProps {
   model: string;
@@ -50,8 +49,11 @@ export const RouterPortDiagramCard: React.FC<RouterPortDiagramCardProps> = React
     );
 
     return (
-      <div className={styles.bannerPorts} data-testid="port-diagram">
-        <span className={styles.srOnly} data-testid="panel-model">
+      <div
+        className="flex min-w-0 max-w-full justify-end pt-4 max-[640px]:justify-start [&>div]:ms-auto [&>div]:min-w-0 [&>div]:max-w-full max-[640px]:[&>div]:ms-0"
+        data-testid="port-diagram"
+      >
+        <span className="sr-only" data-testid="panel-model">
           {descriptor.displayName}
         </span>
         <Panel descriptor={descriptor} slots={slots} onSlotActivate={handleSlot} bare />
