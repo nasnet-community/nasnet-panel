@@ -536,7 +536,7 @@ function WireguardServerForm({ creds, onCancel, onCreated }: FormProps) {
           <Switch
             label={t('shared.advancedMode')}
             checked={advanced}
-            onChange={(e) => setAdvanced(e.target.checked)}
+            onCheckedChange={(checked) => setAdvanced(checked)}
             aria-expanded={advanced}
             aria-controls={ADVANCED_WG_SERVER_FIELDS_ID}
           />
@@ -614,7 +614,7 @@ function WireguardServerForm({ creds, onCancel, onCreated }: FormProps) {
               <Switch
                 label={t('shared.enabledOnCreation')}
                 checked={!disabled}
-                onChange={(e) => setDisabled(!e.target.checked)}
+                onCheckedChange={(checked) => setDisabled(!checked)}
               />
             </Label>
           </FieldRow>

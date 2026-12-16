@@ -71,7 +71,7 @@ export function VpnClientDialog({ node, onClose, onSave }: VpnClientDialogProps)
           label={t('internet.vpnDialog.enabled')}
           checked={enabled}
           disabled={saving}
-          onChange={(e) => setEnabled(e.target.checked)}
+          onCheckedChange={(checked) => setEnabled(checked)}
         />
         <RadioGroup
           name="internet-failover-role"

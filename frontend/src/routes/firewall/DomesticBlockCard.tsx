@@ -107,8 +107,8 @@ export function DomesticBlockCard({ creds, info }: Props) {
           aria-label={t('firewall.domestic.block')}
           checked={!!block?.block}
           disabled={!creds || !block || busy}
-          onChange={(e) => {
-            if (e.currentTarget.checked) setConfirming(true);
+          onCheckedChange={(checked) => {
+            if (checked) setConfirming(true);
             else void apply(false);
           }}
         />

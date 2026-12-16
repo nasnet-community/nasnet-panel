@@ -1,12 +1,5 @@
-/* Tailwind and the @nasnet-community/ui theme.
- *
- * Preflight (Tailwind's base reset) is left out on purpose while the old
- * SCSS-module pages still rely on browser defaults for headings, lists and
- * buttons. Switch to `@import "tailwindcss";` once the SCSS modules are gone.
- */
-@layer theme, base, components, utilities;
-@import 'tailwindcss/theme.css' layer(theme);
-@import 'tailwindcss/utilities.css' layer(utilities);
+/* Tailwind (with its preflight reset) and the @nasnet-community/ui theme. */
+@import 'tailwindcss';
 @import '@nasnet-community/ui/theme.css';
 
 @source "../";

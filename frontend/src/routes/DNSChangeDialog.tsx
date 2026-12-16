@@ -219,8 +219,8 @@ export function DNSChangeDialog({
             <Switch
               label={t('dnsChange.enterManually')}
               checked={showManual}
-              onChange={(e) => {
-                setManualEntry(e.target.checked);
+              onCheckedChange={(checked) => {
+                setManualEntry(checked);
                 setNewIp('');
                 setWarning(null);
               }}

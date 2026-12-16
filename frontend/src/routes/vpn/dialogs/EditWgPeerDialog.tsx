@@ -235,7 +235,7 @@ export function EditWgPeerDialog({ creds, peer, onCancel, onSaved }: Props) {
             <Switch
               label={t('shared.enabled')}
               checked={!draft.disabled}
-              onChange={(e) => set('disabled', !e.target.checked)}
+              onCheckedChange={(checked) => set('disabled', !checked)}
             />
           </Label>
         </FieldRow>

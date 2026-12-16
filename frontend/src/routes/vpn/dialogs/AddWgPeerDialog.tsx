@@ -135,7 +135,7 @@ export function AddWgPeerDialog({ creds, interfaceName, onCancel, onCreated }: P
             <Switch
               label={t('shared.advancedMode')}
               checked={advanced}
-              onChange={(e) => setAdvanced(e.target.checked)}
+              onCheckedChange={(checked) => setAdvanced(checked)}
               aria-expanded={advanced}
               aria-controls={ADVANCED_WG_PEER_FIELDS_ID}
             />

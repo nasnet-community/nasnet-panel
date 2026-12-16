@@ -1,6 +1,5 @@
 import React from 'react';
 import { useFormat } from '../../utils/useFormat';
-import styles from './CircularProgress.module.scss';
 
 export interface CircularProgressProps {
   value: number; // 0..100
@@ -26,16 +25,14 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
   const dash = (clamped / 100) * circumference;
   const stroke =
     tone === 'danger'
-      ? '#dc2626'
-      : tone === 'warning'
-        ? '#edc32c'
-        : tone === 'success'
-          ? '#22C55E'
-          : '#edc32c';
+      ? 'var(--destructive)'
+      : tone === 'success'
+        ? 'var(--success)'
+        : 'var(--warning)';
 
   return (
     <div
-      className={styles.wrap}
+      className="relative inline-grid place-items-center"
       style={{ width: `${size}px`, height: `${size}px` }}
       role="img"
       aria-label={ariaLabel ?? format.percent(clamped / 100, 2)}
@@ -63,7 +60,9 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
           style={{ transition: 'stroke-dasharray 400ms ease' }}
         />
       </svg>
-      <div className={styles.inner}>{label ?? format.percent(Math.round(clamped) / 100)}</div>
+      <div className="absolute inset-0 grid place-items-center text-2xl font-bold text-foreground">
+        {label ?? format.percent(Math.round(clamped) / 100)}
+      </div>
     </div>
   );
 };

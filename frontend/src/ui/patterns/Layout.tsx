@@ -1,34 +1,23 @@
 import React from 'react';
-import styles from './Layout.module.scss';
-
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
+import { cn } from '@nasnet-community/ui';
 
 type Div = React.HTMLAttributes<HTMLDivElement>;
 
 const makeDiv = (base: string, displayName: string): React.FC<Div> => {
-  const Component: React.FC<Div> = ({ className, children, ...rest }) => (
-    <div className={cx(base, className)} {...rest}>
-      {children}
-    </div>
+  const Component: React.FC<Div> = ({ className, ...rest }) => (
+    <div className={cn(base, className)} {...rest} />
   );
   Component.displayName = displayName;
   return Component;
 };
 
-export const PageShell: React.FC<Div> = ({ className, children, ...rest }) => (
-  <div className={cx(styles.pageShell, className)} {...rest}>
-    {children}
-  </div>
+export const PageShell = makeDiv(
+  'mx-auto flex w-full max-w-[1280px] flex-col gap-6 p-6',
+  'PageShell',
 );
 
-export const PageHeader: React.FC<React.HTMLAttributes<HTMLElement>> = ({
-  className,
-  children,
-  ...rest
-}) => (
-  <header className={cx(styles.pageHeader, className)} {...rest}>
-    {children}
-  </header>
+export const PageHeader: React.FC<React.HTMLAttributes<HTMLElement>> = ({ className, ...rest }) => (
+  <header className={cn('flex flex-wrap items-start justify-between gap-4', className)} {...rest} />
 );
 
 export const PageTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
@@ -36,36 +25,32 @@ export const PageTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
   children,
   ...rest
 }) => (
-  <h1 className={cx(styles.pageTitle, className)} {...rest}>
+  <h1 className={cn('text-2xl font-semibold', className)} {...rest}>
     {children}
   </h1>
 );
 
 export const PageSubtitle: React.FC<React.HTMLAttributes<HTMLParagraphElement>> = ({
   className,
-  children,
   ...rest
-}) => (
-  <p className={cx(styles.pageSubtitle, className)} {...rest}>
-    {children}
-  </p>
-);
+}) => <p className={cn('mt-1 text-sm text-muted-foreground', className)} {...rest} />;
 
-export const PageActions = makeDiv(styles.pageActions, 'PageActions');
-export const SectionGrid = makeDiv(styles.sectionGrid, 'SectionGrid');
+export const PageActions = makeDiv('flex flex-wrap gap-2', 'PageActions');
+export const SectionGrid = makeDiv(
+  'grid w-full grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4',
+  'SectionGrid',
+);
 
 interface StackProps extends Div {
   $gap?: string;
 }
 
-export const Stack: React.FC<StackProps> = ({ $gap, className, style, children, ...rest }) => (
+export const Stack: React.FC<StackProps> = ({ $gap, className, style, ...rest }) => (
   <div
-    className={cx(styles.stack, className)}
+    className={cn('flex w-full flex-col gap-4', className)}
     style={$gap ? { gap: $gap, ...style } : style}
     {...rest}
-  >
-    {children}
-  </div>
+  />
 );
 
 interface InlineProps extends Div {
@@ -80,7 +65,6 @@ export const Inline: React.FC<InlineProps> = ({
   $justify,
   className,
   style,
-  children,
   ...rest
 }) => {
   const dyn: React.CSSProperties = {};
@@ -88,16 +72,18 @@ export const Inline: React.FC<InlineProps> = ({
   if ($align) dyn.alignItems = $align;
   if ($justify) dyn.justifyContent = $justify;
   return (
-    <div className={cx(styles.inline, className)} style={{ ...dyn, ...style }} {...rest}>
-      {children}
-    </div>
+    <div
+      className={cn('flex w-full flex-wrap items-center justify-start gap-2', className)}
+      style={{ ...dyn, ...style }}
+      {...rest}
+    />
   );
 };
 
-export const ActionsRow = makeDiv(styles.actionsRow, 'ActionsRow');
+export const ActionsRow = makeDiv('flex w-full flex-wrap justify-end gap-2', 'ActionsRow');
 
 export const Divider: React.FC<React.HTMLAttributes<HTMLHRElement>> = ({ className, ...rest }) => (
-  <hr className={cx(styles.divider, className)} {...rest} />
+  <hr className={cn('m-0 border-0 border-t border-border', className)} {...rest} />
 );
 
 export const SectionHeading: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
@@ -105,17 +91,23 @@ export const SectionHeading: React.FC<React.HTMLAttributes<HTMLHeadingElement>> 
   children,
   ...rest
 }) => (
-  <h3 className={cx(styles.sectionHeading, className)} {...rest}>
+  <h3
+    className={cn(
+      'mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground',
+      className,
+    )}
+    {...rest}
+  >
     {children}
   </h3>
 );
 
-export const Code: React.FC<React.HTMLAttributes<HTMLPreElement>> = ({
-  className,
-  children,
-  ...rest
-}) => (
-  <pre className={cx(styles.code, className)} {...rest}>
-    {children}
-  </pre>
+export const Code: React.FC<React.HTMLAttributes<HTMLPreElement>> = ({ className, ...rest }) => (
+  <pre
+    className={cn(
+      'max-h-[420px] overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background p-4 font-mono text-xs leading-[1.55] text-foreground',
+      className,
+    )}
+    {...rest}
+  />
 );

@@ -1,7 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import styles from './DataTable.module.scss';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  cn,
+} from '@nasnet-community/ui';
 import { sortRows, type SortDirection, type SortState, type SortValue } from './sortRows';
 
 export type { SortDirection, SortState, SortValue } from './sortRows';
@@ -30,8 +38,6 @@ export interface DataTableProps<T> {
   caption?: string;
   selectedId?: string | null;
 }
-
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
 
 const ARIA_SORT: Record<SortDirection, 'ascending' | 'descending'> = {
   asc: 'ascending',
@@ -79,82 +85,90 @@ export function DataTable<T>({
 
   if (rows.length === 0) {
     return (
-      <div className={styles.scroll}>
-        {caption ? <div className={styles.empty}>{caption}</div> : null}
-        <div className={styles.empty}>
-          {emptyIcon ? <div className={styles.emptyIcon}>{emptyIcon}</div> : null}
+      <div className="overflow-auto rounded-md border border-border">
+        {caption ? (
+          <div className="p-6 text-center text-sm text-muted-foreground">{caption}</div>
+        ) : null}
+        <div className="p-6 text-center text-sm text-muted-foreground">
+          {emptyIcon ? (
+            <div className="mb-2 flex justify-center text-muted-foreground">{emptyIcon}</div>
+          ) : null}
           <div>{emptyMessage ?? t('dataTable.empty')}</div>
         </div>
       </div>
     );
   }
   return (
-    <div className={styles.scroll}>
-      <table className={styles.table}>
-        {caption ? <caption style={{ captionSide: 'top', padding: 8 }}>{caption}</caption> : null}
-        <thead>
-          <tr>
-            {columns.map((c) => {
-              const sortable = isSortable(c);
-              const active = sortable && sort?.key === c.key ? sort.direction : null;
-              return (
-                <th
-                  key={c.key}
-                  className={cx(styles.th, sortable && styles.thSortable)}
-                  style={c.width ? { width: c.width } : undefined}
-                  scope="col"
-                  aria-sort={sortable ? (active ? ARIA_SORT[active] : 'none') : undefined}
-                >
-                  {sortable ? (
-                    <button
-                      type="button"
-                      className={cx(styles.sortButton, !!active && styles.sortButtonActive)}
-                      onClick={() => toggleSort(c.key)}
-                      title={t('dataTable.sortBy', { column: c.header })}
-                    >
-                      <span>{c.header}</span>
-                      <span className={styles.sortIcon} aria-hidden>
-                        {active === 'asc' ? (
-                          <ArrowUp size={12} strokeWidth={2.25} />
-                        ) : active === 'desc' ? (
-                          <ArrowDown size={12} strokeWidth={2.25} />
-                        ) : (
-                          <ArrowUpDown size={12} strokeWidth={2} />
-                        )}
-                      </span>
-                    </button>
-                  ) : (
-                    c.header
-                  )}
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {sortedRows.map((row) => {
-            const key = rowKey(row);
-            const selected = selectedId === key;
+    <Table>
+      {caption ? <caption className="caption-top p-2">{caption}</caption> : null}
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          {columns.map((c) => {
+            const sortable = isSortable(c);
+            const active = sortable && sort?.key === c.key ? sort.direction : null;
             return (
-              <tr
-                key={key}
-                className={cx(
-                  styles.tr,
-                  onRowClick && styles.trClickable,
-                  selected && styles.trSelected,
-                )}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
+              <TableHead
+                key={c.key}
+                className={cn(sortable && 'p-0')}
+                style={c.width ? { width: c.width } : undefined}
+                scope="col"
+                aria-sort={sortable ? (active ? ARIA_SORT[active] : 'none') : undefined}
               >
-                {columns.map((c) => (
-                  <td key={c.key} className={styles.td}>
-                    {c.render(row)}
-                  </td>
-                ))}
-              </tr>
+                {sortable ? (
+                  <button
+                    type="button"
+                    className={cn(
+                      'group inline-flex h-10 w-full cursor-pointer items-center gap-1 px-3.5 text-start uppercase outline-none hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                      !!active && 'text-foreground',
+                    )}
+                    onClick={() => toggleSort(c.key)}
+                    title={t('dataTable.sortBy', { column: c.header })}
+                  >
+                    <span>{c.header}</span>
+                    <span
+                      className={cn(
+                        'inline-flex shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60',
+                        !!active && 'opacity-100 group-hover:opacity-100',
+                      )}
+                      aria-hidden
+                    >
+                      {active === 'asc' ? (
+                        <ArrowUp size={12} strokeWidth={2.25} />
+                      ) : active === 'desc' ? (
+                        <ArrowDown size={12} strokeWidth={2.25} />
+                      ) : (
+                        <ArrowUpDown size={12} strokeWidth={2} />
+                      )}
+                    </span>
+                  </button>
+                ) : (
+                  c.header
+                )}
+              </TableHead>
             );
           })}
-        </tbody>
-      </table>
-    </div>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {sortedRows.map((row) => {
+          const key = rowKey(row);
+          const selected = selectedId === key;
+          return (
+            <TableRow
+              key={key}
+              data-state={selected ? 'selected' : undefined}
+              className={cn(onRowClick ? 'cursor-pointer' : 'hover:bg-transparent')}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+            >
+              {columns.map((c) => (
+                <TableCell key={c.key} className="text-foreground">
+                  {c.render(row)}
+                </TableCell>
+              ))}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }

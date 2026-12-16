@@ -1,7 +1,7 @@
 import React from 'react';
-import styles from './Skeleton.module.scss';
+import { Skeleton as UISkeleton } from '@nasnet-community/ui';
 
-export interface SkeletonProps extends React.HTMLAttributes<HTMLSpanElement> {
+export interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
   width?: string | number;
   height?: string | number;
   radius?: string | number;
@@ -10,19 +10,14 @@ export interface SkeletonProps extends React.HTMLAttributes<HTMLSpanElement> {
 const toSize = (v: string | number | undefined): string | undefined =>
   typeof v === 'number' ? `${v}px` : v;
 
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
-
 export const Skeleton: React.FC<SkeletonProps> = ({
   width,
   height = 16,
   radius,
-  className,
   style,
   ...rest
 }) => (
-  <span
-    aria-hidden
-    className={cx(styles.skeleton, className)}
+  <UISkeleton
     style={{
       width: toSize(width) ?? '100%',
       height: toSize(height),

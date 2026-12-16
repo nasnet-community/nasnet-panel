@@ -183,6 +183,9 @@ test.describe('VPN active connections', () => {
 
     await page.goto(`/router/${ROUTER_ID}/vpn`);
 
+    // Wait for the servers table: until it loads, the first SSTP row is an
+    // active session, which opens no details.
+    await expect(page.getByRole('row', { name: /wg-server/ }).first()).toBeVisible();
     await page
       .getByRole('row', { name: /SSTP/ })
       .first()

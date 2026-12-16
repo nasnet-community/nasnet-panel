@@ -409,7 +409,7 @@ export function DiagnosticsPage() {
           <Switch
             label={t('diagnostics.errorReports.toggle')}
             checked={reporting}
-            onChange={(e) => changeReporting(e.currentTarget.checked)}
+            onCheckedChange={(checked) => changeReporting(checked)}
           />
         </Card>
         <Card>

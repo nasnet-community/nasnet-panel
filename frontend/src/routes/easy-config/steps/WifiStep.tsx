@@ -135,8 +135,8 @@ export function WifiStep({
               }
               checked={state.wifiEnabled}
               disabled={!wifiSupported}
-              onChange={(e) =>
-                dispatch({ type: 'setField', field: 'wifiEnabled', value: e.target.checked })
+              onCheckedChange={(checked) =>
+                dispatch({ type: 'setField', field: 'wifiEnabled', value: checked })
               }
             />
           </Inline>
@@ -189,8 +189,8 @@ export function WifiStep({
                   <Switch
                     label={t('wifi.split', { bands: bandList })}
                     checked={state.wifiSplit}
-                    onChange={(e) =>
-                      dispatch({ type: 'setField', field: 'wifiSplit', value: e.target.checked })
+                    onCheckedChange={(checked) =>
+                      dispatch({ type: 'setField', field: 'wifiSplit', value: checked })
                     }
                   />
                 </Inline>

@@ -37,11 +37,11 @@ export function WanAddressingFields({ state, dispatch, fields }: Props) {
         label={t('wan.addressing.manual')}
         aria-label={t('wan.addressing.modeAria', { link: linkLabel })}
         checked={mode === 'static'}
-        onChange={(e) =>
+        onCheckedChange={(checked) =>
           dispatch({
             type: 'setField',
             field: fields.ipModeField,
-            value: (e.target.checked ? 'static' : 'dhcp') as WanIpMode,
+            value: (checked ? 'static' : 'dhcp') as WanIpMode,
           })
         }
       />

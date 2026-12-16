@@ -159,8 +159,8 @@ export function StaticDnsCard({ creds }: Props) {
           aria-label={t('dns.static.enabledFor', { name: row.name })}
           checked={!row.disabled}
           disabled={!creds || toggling.has(row.id)}
-          onChange={(e) => {
-            void toggle(row, e.currentTarget.checked);
+          onCheckedChange={(checked) => {
+            void toggle(row, checked);
           }}
         />
       ),

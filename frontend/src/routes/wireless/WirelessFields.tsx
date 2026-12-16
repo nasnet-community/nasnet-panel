@@ -80,7 +80,7 @@ export function WirelessFields({ draft, onPatch, hideMode }: Props) {
               key={opt.value}
               label={opt.label}
               checked={draft.securityTypes.includes(opt.value)}
-              onChange={(e) => toggleType(opt.value, e.target.checked)}
+              onCheckedChange={(checked) => toggleType(opt.value, checked)}
             />
           ))}
         </Inline>

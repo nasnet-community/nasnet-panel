@@ -1,6 +1,6 @@
 import React from 'react';
+import { Progress as UIProgress } from '@nasnet-community/ui';
 import { useFormat } from '../../utils/useFormat';
-import styles from './Progress.module.scss';
 
 export type ProgressTone = 'primary' | 'success' | 'warning' | 'danger' | 'info';
 
@@ -10,8 +10,6 @@ export interface ProgressProps {
   label?: string;
   tone?: ProgressTone;
 }
-
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
 
 export const Progress: React.FC<ProgressProps> = ({
   value,
@@ -23,23 +21,20 @@ export const Progress: React.FC<ProgressProps> = ({
   const pct = (value / max) * 100;
   const clamped = Math.min(100, Math.max(0, pct));
   return (
-    <div className={styles.wrap}>
+    <div className="flex w-full flex-col gap-1.5">
       {label ? (
-        <div className={styles.caption}>
+        <div className="flex justify-between text-sm text-muted-foreground">
           <span>{label}</span>
           <span>{format.percent(Math.round(pct) / 100)}</span>
         </div>
       ) : null}
-      <div
-        className={styles.track}
-        role="progressbar"
+      <UIProgress
+        value={clamped}
+        tone={tone === 'danger' ? 'destructive' : tone}
         aria-valuenow={value}
-        aria-valuemin={0}
         aria-valuemax={max}
         aria-label={label}
-      >
-        <div className={cx(styles.fill, styles[tone])} style={{ width: `${clamped}%` }} />
-      </div>
+      />
     </div>
   );
 };

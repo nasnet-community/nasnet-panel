@@ -46,8 +46,8 @@ export function VpnServerStep({ state, dispatch, footer }: Props) {
           <Switch
             label={state.vpnServerEnabled ? t('vpnServer.enabled') : t('vpnServer.disabled')}
             checked={state.vpnServerEnabled}
-            onChange={(e) =>
-              dispatch({ type: 'setField', field: 'vpnServerEnabled', value: e.target.checked })
+            onCheckedChange={(checked) =>
+              dispatch({ type: 'setField', field: 'vpnServerEnabled', value: checked })
             }
           />
           <Collapsible open={state.vpnServerEnabled}>

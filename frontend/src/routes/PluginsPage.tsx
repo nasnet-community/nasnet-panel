@@ -630,7 +630,7 @@ export function PluginsPage() {
           <Checkbox
             label={t('plugins.confirmUninstall.deleteData')}
             checked={deletePluginData}
-            onChange={(e) => setDeletePluginData(e.target.checked)}
+            onCheckedChange={(checked) => setDeletePluginData(checked)}
           />
         ) : null}
       </ConfirmDialog>

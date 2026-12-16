@@ -76,7 +76,7 @@ export function InterfaceRow({ iface, settings, onToggle, onEdit, onDelete }: Pr
         <Switch
           aria-label={t('interfaces.enableAria', { name: iface.name })}
           checked={enabled}
-          onChange={(e) => onToggle(e.target.checked)}
+          onCheckedChange={(checked) => onToggle(checked)}
         />
         <Button size="sm" variant="secondary" onClick={() => onEdit(iface)}>
           {t('interfaces.edit')}

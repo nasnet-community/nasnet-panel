@@ -1,5 +1,5 @@
 import React from 'react';
-import styles from './StatusDot.module.scss';
+import { StatusDot as UIStatusDot } from '@nasnet-community/ui';
 
 type Status = 'online' | 'offline' | 'degraded' | 'unknown';
 
@@ -8,17 +8,9 @@ export interface StatusDotProps extends React.HTMLAttributes<HTMLSpanElement> {
   $size?: number;
 }
 
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
-
-export const StatusDot: React.FC<StatusDotProps> = ({
-  $status,
-  $size,
-  className,
-  style,
-  ...rest
-}) => (
-  <span
-    className={cx(styles.dot, styles[$status], className)}
+export const StatusDot: React.FC<StatusDotProps> = ({ $status, $size, style, ...rest }) => (
+  <UIStatusDot
+    status={$status}
     style={$size ? { width: `${$size}px`, height: `${$size}px`, ...style } : style}
     {...rest}
   />

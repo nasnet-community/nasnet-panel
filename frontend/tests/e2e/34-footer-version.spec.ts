@@ -11,7 +11,7 @@ test.describe('Footer version', () => {
       });
     });
     await page.goto('/');
-    await expect(page.locator('footer')).toContainText('Nasnet Panel v9.9.9-e2e');
+    await expect(page.getByRole('contentinfo')).toContainText('Nasnet Panel v9.9.9-e2e');
   });
 
   test('omits the version when the backend is unreachable', async ({
@@ -22,7 +22,7 @@ test.describe('Footer version', () => {
     await resetMocks();
     await context.route('**/health', (route) => route.abort());
     await page.goto('/');
-    await expect(page.locator('footer')).toContainText('Nasnet Panel');
-    await expect(page.locator('footer')).not.toContainText(/v\d/);
+    await expect(page.getByRole('contentinfo')).toContainText('Nasnet Panel');
+    await expect(page.getByRole('contentinfo')).not.toContainText(/v\d/);
   });
 });

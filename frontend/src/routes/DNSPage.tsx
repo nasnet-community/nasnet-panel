@@ -390,9 +390,7 @@ export function DNSPage() {
               <Switch
                 aria-label={t('dns.family')}
                 checked={familyEnabled}
-                onChange={(e) =>
-                  setConfirmingFamily(e.currentTarget.checked ? 'enable' : 'disable')
-                }
+                onCheckedChange={(checked) => setConfirmingFamily(checked ? 'enable' : 'disable')}
                 disabled={loading || resetting || flushing || applyingFamily || !creds}
               />
             </div>
@@ -433,8 +431,8 @@ export function DNSPage() {
               <Switch
                 aria-label={t('dns.adBlock')}
                 checked={adBlockEnabled}
-                onChange={(e) => {
-                  void toggleAdBlock(e.target.checked);
+                onCheckedChange={(checked) => {
+                  void toggleAdBlock(checked);
                 }}
                 disabled={!creds || adBlockBusy}
                 aria-describedby="dns-adblock-details"

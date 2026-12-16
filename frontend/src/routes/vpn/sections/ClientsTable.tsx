@@ -187,7 +187,7 @@ export function ClientsTable({
                   aria-label={t('shared.enabled')}
                   checked={checkedFor(c)}
                   disabled={!creds || busy}
-                  onChange={async () => {
+                  onCheckedChange={async () => {
                     if (!creds) return;
                     setOptimistic((m) => ({ ...m, [c.id]: next }));
                     setRowsPending([c.id], true);

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import styles from './Tabs.module.scss';
+import { cn, underlineTabClasses } from '@nasnet-community/ui';
 
 export interface TabMenuItem {
   id: string;
@@ -24,8 +24,6 @@ export interface TabsProps {
   onChange: (id: string) => void;
   ariaLabel?: string;
 }
-
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
 
 const MENU_MIN_WIDTH = 180;
 const VIEWPORT_MARGIN = 8;
@@ -104,7 +102,7 @@ export const Tabs: React.FC<TabsProps> = ({ items, activeId, onChange, ariaLabel
   const openItem = items.find((t) => t.id === openId);
 
   return (
-    <div className={styles.list} role="tablist" aria-label={ariaLabel}>
+    <div className="flex overflow-x-auto" role="tablist" aria-label={ariaLabel}>
       {items.map((t) => {
         const active = activeId === t.id;
         const hasMenu = Boolean(t.menu?.length);
@@ -116,11 +114,11 @@ export const Tabs: React.FC<TabsProps> = ({ items, activeId, onChange, ariaLabel
             aria-selected={active}
             aria-disabled={t.disabled || undefined}
             disabled={t.disabled}
-            className={cx(
-              styles.tab,
-              active && styles.tabActive,
-              t.disabled && styles.tabDisabled,
-              hasMenu && styles.tabWithMenu,
+            data-active={active || undefined}
+            className={cn(
+              underlineTabClasses,
+              'mb-0 py-5 disabled:pointer-events-auto disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground',
+              hasMenu && 'pe-0.5',
             )}
             onClick={() => {
               if (t.disabled) return;
@@ -137,7 +135,10 @@ export const Tabs: React.FC<TabsProps> = ({ items, activeId, onChange, ariaLabel
           <span
             key={t.id}
             role="presentation"
-            className={cx(styles.tabGroup, open && styles.tabGroupOpen)}
+            className={cn(
+              'inline-flex shrink-0 items-stretch hover:[&>button]:bg-surface-alt hover:[&>button]:text-foreground',
+              open && '[&>button]:bg-surface-alt [&>button]:text-foreground',
+            )}
             ref={(el) => {
               groupRefs.current[t.id] = el;
             }}
@@ -157,7 +158,10 @@ export const Tabs: React.FC<TabsProps> = ({ items, activeId, onChange, ariaLabel
             {tab}
             <button
               type="button"
-              className={cx(styles.menuTrigger, active && styles.menuTriggerActive)}
+              className={cn(
+                'inline-flex min-w-7 cursor-pointer items-center justify-center border-b-2 border-transparent px-1.5 text-muted-foreground outline-none transition-colors duration-(--dur-fast) hover:bg-surface-alt hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:ring-inset',
+                active && 'border-success bg-surface-alt text-foreground',
+              )}
               aria-haspopup="menu"
               aria-expanded={open}
               aria-label={translate('tabs.showMenu', { label: t.label })}
@@ -174,7 +178,7 @@ export const Tabs: React.FC<TabsProps> = ({ items, activeId, onChange, ariaLabel
               <ChevronDown
                 size={14}
                 aria-hidden
-                className={open ? styles.chevronOpen : undefined}
+                className={cn('transition-transform duration-(--dur-fast)', open && 'rotate-180')}
               />
             </button>
           </span>
@@ -186,7 +190,7 @@ export const Tabs: React.FC<TabsProps> = ({ items, activeId, onChange, ariaLabel
               ref={menuRef}
               role="menu"
               aria-label={openItem.label}
-              className={styles.menu}
+              className="flex max-h-80 flex-col overflow-y-auto rounded-md border border-border bg-surface p-1.5 shadow-lg"
               style={{
                 position: 'absolute',
                 left: menuPos.left,
@@ -211,7 +215,7 @@ export const Tabs: React.FC<TabsProps> = ({ items, activeId, onChange, ariaLabel
                   href={m.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={styles.menuItem}
+                  className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-sm px-3 py-2.5 text-sm text-foreground no-underline outline-none hover:bg-surface-alt hover:no-underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                   onClick={() => setOpenId(null)}
                 >
                   {m.label}
