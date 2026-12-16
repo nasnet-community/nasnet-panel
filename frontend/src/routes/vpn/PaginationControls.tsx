@@ -2,7 +2,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nasnet/ui';
 import { useFormat } from '../../utils/useFormat';
-import styles from '../VPNPage.module.scss';
 
 export interface PaginationControlsProps {
   page: number;
@@ -25,15 +24,15 @@ export function PaginationControls({
   const format = useFormat();
   if (total <= pageSize) return null;
   return (
-    <div className={styles.pagination}>
-      <span className={styles.paginationInfo}>
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+      <span className="text-sm/normal text-muted-foreground">
         {t('pagination.showing', {
           from: format.number((page - 1) * pageSize + 1),
           to: format.number(Math.min(page * pageSize, total)),
           total: format.number(total),
         })}
       </span>
-      <div className={styles.paginationControls}>
+      <div className="flex items-center gap-2">
         <Button
           size="sm"
           variant="secondary"
@@ -43,7 +42,7 @@ export function PaginationControls({
         >
           <ChevronLeft size={14} aria-hidden className="rtl-flip" /> {t('pagination.prev')}
         </Button>
-        <span className={styles.paginationPage}>
+        <span className="min-w-[100px] text-center text-sm/normal text-muted-foreground tabular-nums">
           {t('pagination.page', { page: format.number(page), total: format.number(totalPages) })}
         </span>
         <Button

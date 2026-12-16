@@ -25,7 +25,6 @@ import { useFormat } from '../../../utils/useFormat';
 import { PaginationControls } from '../PaginationControls';
 import { usePagedFilter } from '../hooks/usePagedFilter';
 import { PAGE_SIZE } from '../utils';
-import styles from '../../VPNPage.module.scss';
 import { SectionHeader } from './SectionHeader';
 
 interface ActiveConnection {
@@ -192,7 +191,7 @@ export function ActiveConnectionsSection({ creds, server, onCountChange }: Props
 
   const table = (
     <>
-      <div className={styles.connectionsScroll}>
+      <div className="[&_th]:sticky [&_th]:top-0 [&_th]:z-1 [&>div]:max-h-[360px]">
         <DataTable
           columns={[
             { key: 'name', header: t('shared.name'), render: (r: ActiveConnection) => r.name },
@@ -330,7 +329,7 @@ export function ActiveConnectionsSection({ creds, server, onCountChange }: Props
           description={t('active.description')}
           filters={
             <Select
-              className={styles.headerFilter}
+              className="w-[180px] min-w-[140px] max-[640px]:w-full max-[640px]:min-w-0 max-[640px]:flex-[1_1_100%]"
               aria-label={t('active.serviceFilter')}
               value={service}
               onChange={setService}

@@ -25,7 +25,12 @@ import {
   type VPNUserResponse,
 } from '../../../api';
 import { validateOvpnSecret } from '../../../utils/validators';
-import styles from './UserFormDialog.module.scss';
+import { cn } from '@nasnet-community/ui';
+
+const ALERT = 'flex items-start gap-2 rounded-sm border px-3 py-2 text-sm/normal';
+const ALERT_INFO = 'border-info/35 bg-info/10 text-foreground';
+const ALERT_DANGER = 'border-destructive/35 bg-destructive/10 text-destructive';
+const ALERT_ICON = 'mt-0.5 shrink-0';
 
 const PREFERRED_PROFILE = 'VPN-VPN';
 
@@ -209,21 +214,19 @@ export function UserFormDialog({ creds, user, onCancel, onSaved }: Props) {
         <FormError role="alert">{loadError}</FormError>
       ) : (
         <FieldStack>
-          <div className={`${styles.alert} ${styles.alertInfo}`}>
-            <Info size={16} aria-hidden className={styles.alertIcon} />
+          <div className={cn(ALERT, ALERT_INFO)}>
+            <Info size={16} aria-hidden className={cn(ALERT_ICON, 'text-info')} />
             <span>{t('users.form.scopeNote')}</span>
           </div>
           {profileHint ? (
             <div
-              className={`${styles.alert} ${
-                profileHint.tone === 'danger' ? styles.alertDanger : styles.alertInfo
-              }`}
+              className={cn(ALERT, profileHint.tone === 'danger' ? ALERT_DANGER : ALERT_INFO)}
               role={profileHint.tone === 'danger' ? 'alert' : undefined}
             >
               {profileHint.tone === 'danger' ? (
-                <TriangleAlert size={16} aria-hidden className={styles.alertIcon} />
+                <TriangleAlert size={16} aria-hidden className={ALERT_ICON} />
               ) : (
-                <Info size={16} aria-hidden className={styles.alertIcon} />
+                <Info size={16} aria-hidden className={cn(ALERT_ICON, 'text-info')} />
               )}
               <span>
                 <strong>{draft.profile}</strong> {t(profileHint.textKey)}
