@@ -9,7 +9,15 @@ import {
   type SystemCredentials,
 } from '../../api';
 import { usePolling } from '../../utils/usePolling';
-import styles from '../OverviewTab.module.scss';
+import {
+  ICON_CIRCLE,
+  NETWORK_CARD,
+  NETWORK_CARD_HEADER,
+  NETWORK_CARD_TITLE,
+  ROW,
+  ROW_LIST,
+  ROW_NAME,
+} from './cardClasses';
 
 const CONNECTIVITY_REFRESH_MS = 10_000;
 
@@ -79,32 +87,29 @@ export const ConnectivityCard: React.FC<ConnectivityCardProps> = React.memo(
 
     return (
       <Card
-        className={styles.networkCard}
+        className={NETWORK_CARD}
         aria-label={t('connectivity.title')}
         data-testid="connectivity-card"
       >
-        <div className={styles.networkCardHeader}>
-          <div className={styles.networkCardTitle}>
-            <div className={styles.iconCircle} aria-hidden>
+        <div className={NETWORK_CARD_HEADER}>
+          <div className={NETWORK_CARD_TITLE}>
+            <div className={ICON_CIRCLE} aria-hidden>
               <Globe size={16} />
             </div>
             {t('connectivity.title')}
           </div>
         </div>
-        <div className={styles.vpnList} role="list" aria-label={t('connectivity.listAria')}>
+        <div className={ROW_LIST} role="list" aria-label={t('connectivity.listAria')}>
           {LINKS.map(({ type, label }) => {
             const view = PRESENTATION[resolveState(entries, type)];
             return (
-              <div
-                key={type}
-                className={styles.vpnRow}
-                role="listitem"
-                data-testid={`connectivity-${type}`}
-              >
-                <StatusDot $status={view.dot} className={styles.connectivityDot} aria-hidden />
-                <span className={styles.vpnName}>{t(label)}</span>
+              <div key={type} className={ROW} role="listitem" data-testid={`connectivity-${type}`}>
+                <StatusDot $status={view.dot} className="flex-none" aria-hidden />
+                <span className={ROW_NAME}>{t(label)}</span>
                 <Badge tone={view.tone}>{t(view.badge)}</Badge>
-                <span className={styles.connectivityHealth}>{t(view.health)}</span>
+                <span className="ms-auto text-sm/normal text-muted-foreground">
+                  {t(view.health)}
+                </span>
               </div>
             );
           })}
