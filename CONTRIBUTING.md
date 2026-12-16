@@ -15,6 +15,15 @@ npm run dev:all
 
 Requires Node.js 20+ and Go 1.26+. The frontend runs on `http://localhost:3000`, the backend on `http://localhost:8080`.
 
+The UI components come from `@nasnet-community/ui` on GitHub Packages, which needs a token even though the package is public. Before the first `npm install`, create a GitHub personal access token (classic) with the `read:packages` scope and log in once:
+
+```bash
+npm login --scope=@nasnet-community --registry=https://npm.pkg.github.com
+# Username: your GitHub user, Password: the token
+```
+
+If you use the GitHub CLI, `gh auth refresh -h github.com -s read:packages` followed by `npm config set //npm.pkg.github.com/:_authToken "$(gh auth token)"` does the same.
+
 ## Branches
 
 - Base your work on `dev`. Releases are cut from `dev` as well.

@@ -5,7 +5,16 @@ FROM --platform=$BUILDPLATFORM node:20-alpine AS frontend
 WORKDIR /workspace
 COPY package*.json .npmrc ./
 COPY frontend/package*.json ./frontend/
-RUN npm ci --no-audit --no-fund
+# @nasnet-community/ui is on GitHub Packages, which needs a token even for reads.
+# Pass it as a build secret (CI: GITHUB_TOKEN; locally:
+# docker build --secret id=npm_token,env=NODE_AUTH_TOKEN .). The .npmrc holding
+# it is written and removed in this step, so it never lands in a layer.
+RUN --mount=type=secret,id=npm_token,env=NODE_AUTH_TOKEN \
+    set -eu; \
+    if [ -z "${NODE_AUTH_TOKEN:-}" ]; then echo "npm_token secret is missing" >&2; exit 1; fi; \
+    printf '//npm.pkg.github.com/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > /root/.npmrc; \
+    npm ci --no-audit --no-fund; \
+    rm -f /root/.npmrc
 COPY frontend/ ./frontend/
 # on empty BACKEND_URL, SPA uses relative URLs, hitting the same origin/port the container is exposed on
 ENV BACKEND_URL=""

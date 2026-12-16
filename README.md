@@ -257,6 +257,17 @@ Frontend: `http://localhost:3000`. Backend: `http://localhost:8080`. The dev ser
 
 Requires Node.js 20+ and Go 1.26+.
 
+The UI components come from `@nasnet-community/ui` on GitHub Packages, which needs a token even though the package is public. Before the first `npm install`, create a GitHub personal access token (classic) with the `read:packages` scope and log in once:
+
+```bash
+npm login --scope=@nasnet-community --registry=https://npm.pkg.github.com
+# Username: your GitHub user, Password: the token
+```
+
+If you use the GitHub CLI, `gh auth refresh -h github.com -s read:packages` followed by `npm config set //npm.pkg.github.com/:_authToken "$(gh auth token)"` does the same.
+
+To build the Docker image locally, pass the same token as a build secret: `NODE_AUTH_TOKEN=<token> docker build --secret id=npm_token,env=NODE_AUTH_TOKEN .`
+
 ## Configuration
 
 The backend reads its configuration from environment variables. See `backend/.env.example`.

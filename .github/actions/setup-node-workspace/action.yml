@@ -24,6 +24,10 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
         cache: npm
+        # @nasnet-community/ui comes from GitHub Packages, which needs a token
+        # even for reads. setup-node writes an .npmrc that reads NODE_AUTH_TOKEN.
+        registry-url: https://npm.pkg.github.com
+        scope: '@nasnet-community'
 
     - uses: actions/cache/restore@v5
       id: npm-cache
@@ -34,6 +38,8 @@ runs:
     - name: Install dependencies
       if: steps.npm-cache.outputs.cache-hit != 'true'
       shell: bash
+      env:
+        NODE_AUTH_TOKEN: ${{ github.token }}
       run: ${{ inputs.install-command }}
 
     - name: Save node_modules cache
