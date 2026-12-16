@@ -193,7 +193,7 @@ export function HeaderActions({
                               href={m.href}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="flex min-h-11 items-center rounded-sm px-3 py-2 text-sm/normal text-muted-foreground! no-underline! transition-colors duration-120 ease-out hover:bg-surface-alt hover:text-foreground! focus-visible:bg-surface-alt focus-visible:text-foreground! focus-visible:outline-none"
+                              className="flex min-h-11 items-center rounded-sm px-3 py-2 text-sm/normal text-muted-foreground no-underline transition-colors duration-120 ease-out hover:bg-surface-alt hover:text-foreground focus-visible:bg-surface-alt focus-visible:text-foreground focus-visible:outline-none"
                               onClick={() => setOpen(false)}
                             >
                               {m.label}

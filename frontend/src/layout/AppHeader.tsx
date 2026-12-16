@@ -22,7 +22,7 @@ export function AppHeader() {
       <div className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-3 px-8 py-4 max-[640px]:px-4 max-[640px]:py-3">
         <Link
           to={logoTarget}
-          className="inline-flex items-center gap-3 text-foreground! hover:no-underline!"
+          className="inline-flex items-center gap-3 text-foreground hover:no-underline"
         >
           <img
             src="/favicon.png"

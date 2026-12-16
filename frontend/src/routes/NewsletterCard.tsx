@@ -146,7 +146,7 @@ export function NewsletterCard() {
           </p>
         ) : null}
 
-        <p className="m-0 text-xs/normal text-muted-foreground [&_a]:text-inherit! [&_a]:underline! [&_a]:underline-offset-3 [&_a:hover]:text-foreground!">
+        <p className="m-0 text-xs/normal text-muted-foreground [&_a]:text-inherit [&_a]:underline [&_a]:underline-offset-3 [&_a:hover]:text-foreground">
           {t('updates.newsletter.note')}{' '}
           <a href={`https://joinnasnet.com/${locale}/privacy/`} target="_blank" rel="noreferrer">
             {t('updates.newsletter.privacyLink')}

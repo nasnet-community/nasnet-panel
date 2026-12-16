@@ -157,7 +157,7 @@ export function NotificationsBell() {
           )}
           <Link
             to="/notifications"
-            className="block border-t border-border px-3 py-2 text-center text-sm/normal font-medium text-primary hover:bg-surface-alt hover:no-underline! focus-visible:bg-surface-alt focus-visible:no-underline! focus-visible:outline-none"
+            className="block border-t border-border px-3 py-2 text-center text-sm/normal font-medium text-primary hover:bg-surface-alt hover:no-underline focus-visible:bg-surface-alt focus-visible:no-underline focus-visible:outline-none"
             onClick={() => setOpen(false)}
           >
             {t('notifications.viewAll')}

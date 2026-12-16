@@ -16,7 +16,7 @@ interface LinkCardProps {
 function LinkCard({ href, icon, iconClassName, title, description }: LinkCardProps) {
   return (
     <a
-      className="flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-foreground! no-underline transition-[border-color,background-color,translate,box-shadow] duration-150 ease-[ease] hover:-translate-y-px hover:bg-surface-alt hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-foreground no-underline transition-[border-color,background-color,translate,box-shadow] duration-150 ease-[ease] hover:-translate-y-px hover:bg-surface-alt hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       href={href}
       target="_blank"
       rel="noopener noreferrer"

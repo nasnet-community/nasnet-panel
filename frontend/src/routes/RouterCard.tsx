@@ -21,7 +21,7 @@ export function RouterCard({ router, isProbed, onOpen, onRemove }: Props) {
       <Link
         to={`/router/${router.id}`}
         aria-label={router.name}
-        className="block h-full text-inherit! no-underline! focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="block h-full text-inherit no-underline focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         onClick={(e) => {
           e.preventDefault();
           onOpen(router);

@@ -83,7 +83,7 @@ const META_PILL_BASE =
   'inline-flex items-center gap-1.5 rounded-pill border border-border bg-surface px-2.5 py-1 text-xs/normal font-medium [&_span]:text-foreground';
 const META_PILL = `${META_PILL_BASE} text-muted-foreground`;
 // On an <a>, the global link colour needs overriding.
-const META_PILL_LINK = `${META_PILL_BASE} cursor-pointer text-muted-foreground! transition-[border-color] duration-160 ease-[ease] hover:border-muted-foreground`;
+const META_PILL_LINK = `${META_PILL_BASE} cursor-pointer text-muted-foreground transition-[border-color] duration-160 ease-[ease] hover:border-muted-foreground`;
 const BADGE_ROW = 'inline-flex flex-wrap items-center gap-2';
 const EMPTY_NOTE = 'p-3 text-center text-sm/normal text-muted-foreground';
 const ACTIONS = 'flex flex-wrap justify-end gap-2';
