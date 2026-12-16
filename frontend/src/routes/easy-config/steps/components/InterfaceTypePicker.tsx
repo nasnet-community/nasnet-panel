@@ -2,7 +2,7 @@ import React from 'react';
 import { EthernetPort, Radio, Smartphone, Wifi } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { InterfaceType } from '../../state';
-import styles from './InterfaceTypePicker.module.scss';
+import { cn } from '@nasnet-community/ui';
 
 interface TileConfig {
   type: InterfaceType;
@@ -32,11 +32,10 @@ export function InterfaceTypePicker({ value, availableTypes, onChange }: Props) 
   if (visible.length === 0) return null;
 
   return (
-    <div className={styles.grid} role="radiogroup" aria-label={t('wan.interfaceType')}>
+    <div className="grid grid-cols-4 gap-3" role="radiogroup" aria-label={t('wan.interfaceType')}>
       {visible.map((tile) => {
         const active = value === tile.type;
         const label = t(`wan.types.${tile.type}`);
-        const className = active ? `${styles.tile} ${styles.tileActive}` : styles.tile;
         return (
           <button
             type="button"
@@ -45,10 +44,15 @@ export function InterfaceTypePicker({ value, availableTypes, onChange }: Props) 
             aria-checked={active}
             aria-label={label}
             onClick={() => onChange(tile.type)}
-            className={className}
+            className={cn(
+              'group relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-border bg-surface p-2 text-foreground transition-[border-color,color] duration-120 ease-[ease-out] not-disabled:hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success disabled:cursor-not-allowed disabled:opacity-55',
+              active && 'border-success',
+            )}
           >
-            <span className={styles.iconWrap}>{tile.icon}</span>
-            <span className={styles.label}>{label}</span>
+            <span className="inline-flex size-8 items-center justify-center rounded-sm bg-transparent group-aria-checked:text-success">
+              {tile.icon}
+            </span>
+            <span className="text-sm/normal font-medium">{label}</span>
           </button>
         );
       })}
