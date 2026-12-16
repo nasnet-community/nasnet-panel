@@ -19,7 +19,6 @@ import {
   useToast,
   type DataTableColumn,
 } from '@nasnet/ui';
-import styles from './DNSPage.module.scss';
 import { DNSChangeDialog, dnsTypeLabel } from './DNSChangeDialog';
 import { StaticDnsCard } from './dns/StaticDnsCard';
 import {
@@ -36,6 +35,9 @@ import {
 } from '../api';
 import { useSession } from '../state/SessionContext';
 import { useRouter } from '../state/RouterStoreContext';
+
+const settingRowClass = 'flex items-center justify-between gap-3';
+const settingTitleClass = 'inline-flex items-center gap-2 text-base font-medium text-foreground';
 
 const TYPE_TONES: Record<string, 'info' | 'primary' | 'success'> = {
   Domestic: 'info',
@@ -265,13 +267,16 @@ export function DNSPage() {
       key: 'ip',
       header: t('dns.columns.servers'),
       render: (row) => (
-        <div className={styles.serverColumn}>
+        <div className="flex flex-col items-start gap-1">
           {row.ip
             .split(',')
             .map((part) => part.trim())
             .filter(Boolean)
             .map((ip) => (
-              <span key={`${row.name}-${ip}`} className={styles.serverPill}>
+              <span
+                key={`${row.name}-${ip}`}
+                className="inline-block max-w-full overflow-x-auto overflow-y-hidden whitespace-nowrap break-normal rounded-sm bg-surface-alt px-2.5 py-1 font-mono text-xs text-foreground"
+              >
                 {ip}
               </span>
             ))}
@@ -282,7 +287,11 @@ export function DNSPage() {
       key: 'description',
       header: t('dns.columns.provider'),
       render: (row) =>
-        row.description ? <span>{row.description}</span> : <span className={styles.muted}>-</span>,
+        row.description ? (
+          <span>{row.description}</span>
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        ),
     },
     {
       key: 'actions',
@@ -305,10 +314,10 @@ export function DNSPage() {
 
   return (
     <Stack>
-      <div className={styles.layout}>
-        <div className={styles.mainColumn}>
+      <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-4 max-[960px]:grid-cols-[minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
           <Card>
-            <CardHeader className={styles.cardHeader}>
+            <CardHeader className="flex-row items-start justify-between gap-3 max-[640px]:flex-col max-[640px]:items-stretch [&>:first-child]:min-w-0">
               <div>
                 <CardTitle>
                   <Inline>
@@ -317,7 +326,7 @@ export function DNSPage() {
                 </CardTitle>
                 <CardDescription>{t('dns.description')}</CardDescription>
               </div>
-              <div className={styles.headerActions}>
+              <div className="flex shrink-0 items-center gap-2 max-[640px]:flex-wrap max-[640px]:justify-start">
                 <Button
                   size="sm"
                   variant="secondary"
@@ -339,7 +348,10 @@ export function DNSPage() {
             </CardHeader>
 
             {loading && forwarders.length === 0 ? (
-              <div className={styles.skeletonGrid} data-testid="dns-skeleton">
+              <div
+                className="grid grid-cols-[180px_1fr] gap-x-3 gap-y-2 max-[768px]:grid-cols-[minmax(0,1fr)] max-[768px]:gap-1"
+                data-testid="dns-skeleton"
+              >
                 <Skeleton width={140} height={14} />
                 <Skeleton height={36} />
                 <Skeleton width={140} height={14} />
@@ -348,8 +360,8 @@ export function DNSPage() {
                 <Skeleton height={36} />
               </div>
             ) : error ? (
-              <div className={styles.errorNote}>
-                <SearchX size={28} aria-hidden className={styles.errorIcon} />
+              <div className="flex flex-col items-center gap-2 p-6 text-center text-muted-foreground">
+                <SearchX size={28} aria-hidden className="text-muted-foreground opacity-70" />
                 <p>{error}</p>
               </div>
             ) : (
@@ -365,14 +377,14 @@ export function DNSPage() {
           <StaticDnsCard key={id} creds={creds} />
         </div>
 
-        <aside className={styles.sidebar}>
+        <aside className="flex min-w-0 flex-col gap-4">
           <Card data-testid="family-dns-card">
-            <div className={styles.settingRow}>
-              <span className={styles.settingTitle}>{t('dns.cache')}</span>
+            <div className={settingRowClass}>
+              <span className={settingTitleClass}>{t('dns.cache')}</span>
               <Button
                 size="sm"
                 variant="secondary"
-                className={styles.purgeButton}
+                className="transition-[background,border,color] duration-[120ms] hover:not-disabled:border-destructive hover:not-disabled:bg-destructive hover:not-disabled:text-white"
                 onClick={runFlushCache}
                 loading={flushing}
                 disabled={loading || resetting || applyingFamily || !creds}
@@ -383,10 +395,10 @@ export function DNSPage() {
               </Button>
             </div>
 
-            <Divider className={styles.settingDivider} />
+            <Divider className="my-2" />
 
-            <div className={styles.settingRow}>
-              <span className={styles.settingTitle}>{t('dns.family')}</span>
+            <div className={settingRowClass}>
+              <span className={settingTitleClass}>{t('dns.family')}</span>
               <Switch
                 aria-label={t('dns.family')}
                 checked={familyEnabled}
@@ -394,7 +406,7 @@ export function DNSPage() {
                 disabled={loading || resetting || flushing || applyingFamily || !creds}
               />
             </div>
-            <p className={styles.settingStatus} data-testid="dns-family-status">
+            <p className="mt-2 mb-0 text-sm text-muted-foreground" data-testid="dns-family-status">
               {applyingFamily ? familyToggleLabel : familyStatusLabel}
             </p>
             {familyPartial && !applyingFamily ? (
@@ -409,22 +421,23 @@ export function DNSPage() {
               </Button>
             ) : null}
 
-            <div
-              className={`${styles.settingRow} ${styles.settingRowSpaced}`}
-              data-testid="dns-adblock"
-            >
-              <span className={styles.settingTitle}>
-                <span className={styles.hint}>
+            <div className={`${settingRowClass} mt-3`} data-testid="dns-adblock">
+              <span className={settingTitleClass}>
+                <span className="group relative inline-flex">
                   <button
                     type="button"
-                    className={styles.hintTrigger}
+                    className="cursor-help border-0 bg-transparent p-0 underline decoration-dotted underline-offset-3"
                     aria-describedby="dns-adblock-details"
                   >
                     {t('dns.adBlock')}
                   </button>
-                  <span className={styles.hintPopover} id="dns-adblock-details" role="note">
+                  <span
+                    className="pointer-events-none absolute start-0 top-[calc(100%+6px)] z-[100] flex w-[260px] translate-y-1 flex-col gap-2 rounded-sm bg-foreground p-2 text-sm/[1.45] font-normal text-surface opacity-0 shadow-md transition-[opacity,transform] duration-[120ms] group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100"
+                    id="dns-adblock-details"
+                    role="note"
+                  >
                     <span>{t('dns.adBlockHint')}</span>
-                    <span className={styles.hintWarning}>{t('dns.adBlockWarning')}</span>
+                    <span className="text-warning">{t('dns.adBlockWarning')}</span>
                   </span>
                 </span>
               </span>

@@ -25,7 +25,7 @@ import {
   Switch,
   useToast,
 } from '@nasnet/ui';
-import styles from './DiagnosticsPage.module.scss';
+import { cn } from '@nasnet-community/ui';
 import { CableTestCard } from './CableTestCard';
 import { userGuideUrl } from './help/links';
 import { useLanguage } from '../state/LanguageContext';
@@ -274,29 +274,44 @@ export function DiagnosticsPage() {
     <Stack>
       <Card>
         <Stack>
-          <div className={styles.timelineScroll}>
-            <ol className={styles.timeline}>
+          <div className="overflow-x-auto pb-1 max-[640px]:overflow-x-visible max-[640px]:pb-0">
+            <ol className="m-0 grid min-w-min list-none grid-cols-[repeat(9,minmax(120px,1fr))] p-0 max-[640px]:flex max-[640px]:min-w-0 max-[640px]:flex-col">
               {DIAG_STEPS.map((step, index) => {
                 const done = ready || (running && progress >= step.at);
                 const active = running && !done && index === activeStepIndex;
                 return (
-                  <li key={step.at} className={styles.step}>
+                  <li
+                    key={step.at}
+                    className="flex min-w-0 flex-col gap-0.5 pe-2 max-[640px]:min-h-10 max-[640px]:flex-row max-[640px]:items-center max-[640px]:gap-2 max-[640px]:pe-0"
+                  >
                     <span
-                      className={`${styles.stepTitle} ${done || active ? styles.stepTitleActive : ''}`}
+                      className={cn(
+                        'text-sm font-semibold text-muted-foreground',
+                        (done || active) && 'text-foreground',
+                      )}
                     >
                       {t(`diagnostics.steps.${step.key}.label`)}
                     </span>
-                    <span className={styles.stepStatus}>
+                    <span className="text-xs text-muted-foreground max-[640px]:hidden">
                       {t(`diagnostics.steps.${step.key}.description`)}
                     </span>
-                    <span className={styles.stepTrack}>
+                    <span className="relative mt-auto h-6 pt-1 max-[640px]:-order-1 max-[640px]:mt-0 max-[640px]:h-auto max-[640px]:w-5 max-[640px]:shrink-0 max-[640px]:self-stretch max-[640px]:pt-0">
                       <span
-                        className={`${styles.stepDot} ${done ? styles.stepDotDone : ''} ${
-                          active ? styles.stepDotActive : ''
-                        }`}
+                        className={cn(
+                          'absolute start-0 top-1/2 z-[1] size-3.5 -translate-y-1/2 rounded-full border-2 border-border bg-surface shadow-[0_0_0_3px_var(--color-surface-alt)] max-[640px]:right-auto max-[640px]:left-1/2 max-[640px]:-translate-x-1/2',
+                          done &&
+                            'border-success bg-success shadow-[0_0_0_3px_rgba(62,194,141,0.18)]',
+                          active &&
+                            'animate-diag-pulse border-success shadow-[0_0_0_3px_rgba(62,194,141,0.18)]',
+                        )}
                       />
                       {index < DIAG_STEPS.length - 1 ? (
-                        <span className={`${styles.stepLine} ${done ? styles.stepLineDone : ''}`} />
+                        <span
+                          className={cn(
+                            'absolute start-3.5 -end-2 top-1/2 h-0.5 -translate-y-1/2 bg-border max-[640px]:top-[calc(50%+9px)] max-[640px]:right-auto max-[640px]:bottom-[calc(-50%+9px)] max-[640px]:left-1/2 max-[640px]:h-auto max-[640px]:w-0.5 max-[640px]:-translate-x-1/2 max-[640px]:translate-y-0',
+                            done && 'bg-success',
+                          )}
+                        />
                       ) : null}
                     </span>
                   </li>
@@ -304,17 +319,21 @@ export function DiagnosticsPage() {
               })}
             </ol>
           </div>
-          {phase === 'error' && error ? <p className={styles.errorText}>{error}</p> : null}
+          {phase === 'error' && error ? (
+            <p className="m-0 text-sm text-destructive">{error}</p>
+          ) : null}
           {ready ? (
-            <div className={styles.fileTile}>
-              <div className={styles.fileRow}>
-                <span className={styles.fileIcon}>
+            <div className="my-4 flex w-[320px] max-w-full flex-col gap-3 self-center rounded-md border border-border bg-surface p-3">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-lg bg-[rgba(62,194,141,0.14)] text-success">
                   <FileText size={24} aria-hidden />
                 </span>
-                <span className={styles.fileBody}>
-                  <span className={styles.fileName}>{DIAG_REPORT_FILENAME}</span>
+                <span className="flex min-w-0 flex-col items-start gap-0.5 text-start">
+                  <span className="break-all font-mono text-sm font-semibold text-foreground">
+                    {DIAG_REPORT_FILENAME}
+                  </span>
                   {fileMeta?.time ? (
-                    <span className={styles.fileHint}>
+                    <span className="text-sm text-muted-foreground">
                       {fileMeta.size
                         ? t('diagnostics.generatedWithSize', {
                             time: fileMeta.time,
@@ -325,7 +344,7 @@ export function DiagnosticsPage() {
                   ) : null}
                 </span>
               </div>
-              <div className={styles.fileAction}>
+              <div className="flex gap-2 [&>*]:flex-1">
                 <Button
                   variant="secondary"
                   onClick={() => setDeleteConfirmOpen(true)}
@@ -355,7 +374,12 @@ export function DiagnosticsPage() {
               </div>
             </div>
           ) : null}
-          <div className={`${styles.actions} ${ready ? '' : styles.actionsSpaced}`}>
+          <div
+            className={cn(
+              'flex flex-wrap justify-center gap-2 max-[640px]:flex-nowrap max-[640px]:[&>*]:min-w-0 max-[640px]:[&>*]:flex-1',
+              !ready && 'mt-4',
+            )}
+          >
             <Button variant="secondary" onClick={contactSupport}>
               <MessageCircle size={14} aria-hidden /> {t('diagnostics.talkToSupport')}
             </Button>
@@ -426,7 +450,7 @@ export function DiagnosticsPage() {
           </Button>
         </Card>
       </SectionGrid>
-      <div className={styles.cableTestCard}>
+      <div className="w-[calc((100%-16px)/2)] max-[600px]:w-full">
         <CableTestCard creds={creds} />
       </div>
       <ConfirmDialog

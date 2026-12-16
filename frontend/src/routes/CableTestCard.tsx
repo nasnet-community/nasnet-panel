@@ -17,7 +17,6 @@ import {
   leadingNumber,
   type DataTableColumn,
 } from '@nasnet/ui';
-import styles from './DiagnosticsPage.module.scss';
 import {
   fetchEthernetInterfaces,
   isAbortError,
@@ -130,8 +129,8 @@ export function CableTestCard({ creds }: { creds: SystemCredentials | null }) {
         <CardDescription>{t('cableTest.description')}</CardDescription>
       </CardHeader>
       <Stack>
-        <div className={styles.cableTestRow}>
-          <div className={styles.cableTestField}>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex min-w-[180px] flex-1 flex-col gap-1">
             <Label htmlFor="cable-test-interface">{t('cableTest.interfaceLabel')}</Label>
             <Select
               id="cable-test-interface"
@@ -155,7 +154,7 @@ export function CableTestCard({ creds }: { creds: SystemCredentials | null }) {
           </Button>
         </div>
         {error ? (
-          <p className={styles.errorText} role="alert">
+          <p className="m-0 text-sm text-destructive" role="alert">
             {'message' in error ? error.message : t(error.key)}
           </p>
         ) : null}

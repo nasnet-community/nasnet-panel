@@ -11,7 +11,6 @@ import {
   type DataTableColumn,
   Skeleton,
 } from '@nasnet/ui';
-import styles from './BridgePortsCard.module.scss';
 import {
   fetchBridgePorts,
   fetchBridges,
@@ -81,7 +80,7 @@ export function BridgePortsCard({ creds, openForInterface, onOpenHandled }: Brid
     {
       key: 'interface',
       header: t('bridge.card.columns.interface'),
-      render: (r) => <span className={styles.mono}>{r.interface}</span>,
+      render: (r) => <span className="font-mono text-xs">{r.interface}</span>,
     },
     {
       key: 'bridge',
@@ -95,9 +94,9 @@ export function BridgePortsCard({ creds, openForInterface, onOpenHandled }: Brid
       render: (r) => {
         const description = bridgeDescription(r.bridge, r.comment);
         return description ? (
-          <span className={styles.description}>{description}</span>
+          <span className="text-sm text-muted-foreground">{description}</span>
         ) : (
-          <span className={styles.muted}>—</span>
+          <span className="text-muted-foreground">—</span>
         );
       },
       sortValue: (r) => bridgeDescription(r.bridge, r.comment),
@@ -108,7 +107,7 @@ export function BridgePortsCard({ creds, openForInterface, onOpenHandled }: Brid
       sortable: false,
       width: '80px',
       render: (r) => (
-        <div className={styles.rowActions}>
+        <div className="flex justify-end gap-1">
           <Button
             size="sm"
             variant="secondary"
@@ -129,16 +128,20 @@ export function BridgePortsCard({ creds, openForInterface, onOpenHandled }: Brid
         <CardTitle>{t('bridge.card.title')}</CardTitle>
         <CardDescription>{t('bridge.card.description')}</CardDescription>
       </CardHeader>
-      {error ? <div className={styles.errorBanner}>{error}</div> : null}
+      {error ? (
+        <div className="rounded-sm bg-destructive/8 px-3 py-2 text-sm text-destructive">
+          {error}
+        </div>
+      ) : null}
       {loading ? (
-        <div data-testid="bridge-ports-skeleton" className={styles.skeleton}>
+        <div data-testid="bridge-ports-skeleton" className="flex flex-col gap-3 px-2 py-3">
           <Skeleton height={14} />
           <Skeleton height={14} />
           <Skeleton height={14} />
         </div>
       ) : ports.length === 0 ? (
-        <div className={styles.empty}>
-          <Network size={22} aria-hidden className={styles.emptyIcon} />
+        <div className="flex flex-col items-center gap-2 p-6 text-center text-sm text-muted-foreground">
+          <Network size={22} aria-hidden className="text-muted-foreground opacity-70" />
           <p>{t('bridge.card.empty')}</p>
         </div>
       ) : (

@@ -15,7 +15,6 @@ import {
   useToast,
   type DataTableColumn,
 } from '@nasnet/ui';
-import styles from '../DNSPage.module.scss';
 import {
   createStaticDnsEntry,
   deleteStaticDnsEntry,
@@ -144,7 +143,10 @@ export function StaticDnsCard({ creds }: Props) {
       key: 'address',
       header: t('dns.static.columns.address'),
       render: (row) => (
-        <span className={styles.serverPill} dir="ltr">
+        <span
+          className="inline-block max-w-full overflow-x-auto overflow-y-hidden whitespace-nowrap break-normal rounded-sm bg-surface-alt px-2.5 py-1 font-mono text-xs text-foreground"
+          dir="ltr"
+        >
           {row.address}
         </span>
       ),
@@ -198,7 +200,7 @@ export function StaticDnsCard({ creds }: Props) {
 
   return (
     <Card data-testid="static-dns-card">
-      <CardHeader className={styles.cardHeader}>
+      <CardHeader className="flex-row items-start justify-between gap-3 max-[640px]:flex-col max-[640px]:items-stretch [&>:first-child]:min-w-0">
         <div>
           <CardTitle>
             <Inline>
@@ -207,7 +209,7 @@ export function StaticDnsCard({ creds }: Props) {
           </CardTitle>
           <CardDescription>{t('dns.static.description')}</CardDescription>
         </div>
-        <div className={styles.headerActions}>
+        <div className="flex shrink-0 items-center gap-2 max-[640px]:flex-wrap max-[640px]:justify-start">
           <Button size="sm" variant="success" onClick={() => setAdding(true)} disabled={!creds}>
             <Plus size={14} aria-hidden /> {t('dns.static.add')}
           </Button>
@@ -215,15 +217,18 @@ export function StaticDnsCard({ creds }: Props) {
       </CardHeader>
 
       {loading && entries.length === 0 ? (
-        <div className={styles.skeletonGrid} data-testid="static-dns-skeleton">
+        <div
+          className="grid grid-cols-[180px_1fr] gap-x-3 gap-y-2 max-[768px]:grid-cols-[minmax(0,1fr)] max-[768px]:gap-1"
+          data-testid="static-dns-skeleton"
+        >
           <Skeleton width={140} height={14} />
           <Skeleton height={36} />
           <Skeleton width={140} height={14} />
           <Skeleton height={36} />
         </div>
       ) : error ? (
-        <div className={styles.errorNote}>
-          <SearchX size={28} aria-hidden className={styles.errorIcon} />
+        <div className="flex flex-col items-center gap-2 p-6 text-center text-muted-foreground">
+          <SearchX size={28} aria-hidden className="text-muted-foreground opacity-70" />
           <p>{error}</p>
         </div>
       ) : (

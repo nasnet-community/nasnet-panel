@@ -28,7 +28,6 @@ import {
   useToast,
   type DataTableColumn,
 } from '@nasnet/ui';
-import styles from './BackupsCard.module.scss';
 import { useFormat } from '../utils/useFormat';
 import {
   ApiError,
@@ -239,7 +238,7 @@ export function BackupsCard({ creds }: Props) {
       key: 'filename',
       header: t('backups.columns.name'),
       render: (row) => (
-        <span className={styles.fileName} dir="ltr">
+        <span className="break-all font-mono text-sm" dir="ltr">
           {row.filename}
         </span>
       ),
@@ -306,7 +305,7 @@ export function BackupsCard({ creds }: Props) {
 
   return (
     <Card data-testid="backups-card">
-      <CardHeader className={styles.cardHeader}>
+      <CardHeader className="flex-row items-start justify-between gap-3 [&>:first-child]:min-w-0">
         <div>
           <CardTitle>
             <Inline>
@@ -315,7 +314,7 @@ export function BackupsCard({ creds }: Props) {
           </CardTitle>
           <CardDescription>{t('backups.description')}</CardDescription>
         </div>
-        <div className={styles.headerActions}>
+        <div className="flex shrink-0 items-center gap-2">
           <Button
             size="sm"
             variant="secondary"
@@ -353,15 +352,15 @@ export function BackupsCard({ creds }: Props) {
       </CardHeader>
 
       {loading && backups.length === 0 ? (
-        <div className={styles.skeletonGrid} data-testid="backups-skeleton">
+        <div className="grid grid-cols-[180px_1fr] gap-x-3 gap-y-2" data-testid="backups-skeleton">
           <Skeleton width={180} height={14} />
           <Skeleton height={36} />
           <Skeleton width={180} height={14} />
           <Skeleton height={36} />
         </div>
       ) : error ? (
-        <div className={styles.errorNote}>
-          <SearchX size={28} aria-hidden className={styles.errorIcon} />
+        <div className="flex flex-col items-center gap-2 p-6 text-center text-muted-foreground">
+          <SearchX size={28} aria-hidden className="text-muted-foreground opacity-70" />
           <p>{error}</p>
         </div>
       ) : (
@@ -395,8 +394,8 @@ export function BackupsCard({ creds }: Props) {
       >
         {pendingRestore?.kind === 'file' ? (
           <Stack>
-            <div className={styles.warning}>
-              <TriangleAlert size={16} aria-hidden className={styles.warningIcon} />
+            <div className="flex items-start gap-1 rounded-sm border border-warning bg-surface-alt p-2 text-sm">
+              <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
               <p>{t('backups.confirmRestoreFile.sameRouter')}</p>
             </div>
             <Label>

@@ -14,7 +14,6 @@ import {
   Switch,
   useToast,
 } from '@nasnet/ui';
-import styles from './DNSChangeDialog.module.scss';
 import {
   ApiError,
   changeDns,
@@ -25,6 +24,10 @@ import {
   type DnsForwarderType,
   type DnsSuggestion,
 } from '../api';
+
+const readonlyGridClass = 'grid grid-cols-[140px_1fr] items-center gap-3 text-sm';
+const readonlyValueClass =
+  'justify-self-start rounded-sm bg-surface-alt px-2.5 py-1 font-mono text-xs';
 
 interface DNSChangeDialogProps {
   open: boolean;
@@ -184,9 +187,9 @@ export function DNSChangeDialog({
       }
     >
       <Stack $gap="var(--space-md)">
-        <div className={styles.readonlyGrid}>
-          <span className={styles.readonlyLabel}>{t('dnsChange.type')}</span>
-          <span className={styles.readonlyValue}>{dnsTypeLabel(t, forwarder.name)}</span>
+        <div className={readonlyGridClass}>
+          <span className="font-medium text-muted-foreground">{t('dnsChange.type')}</span>
+          <span className={readonlyValueClass}>{dnsTypeLabel(t, forwarder.name)}</span>
         </div>
 
         {currentIps.length > 1 ? (
@@ -205,14 +208,14 @@ export function DNSChangeDialog({
             />
           </FieldStack>
         ) : (
-          <div className={styles.readonlyGrid}>
-            <span className={styles.readonlyLabel}>{t('dnsChange.currentIp')}</span>
-            <span className={styles.readonlyValue}>{oldIp}</span>
+          <div className={readonlyGridClass}>
+            <span className="font-medium text-muted-foreground">{t('dnsChange.currentIp')}</span>
+            <span className={readonlyValueClass}>{oldIp}</span>
           </div>
         )}
 
         <FieldStack>
-          <div className={styles.fieldHeader}>
+          <div className="flex items-center justify-between gap-3">
             <Label as="span" htmlFor={showManual ? 'dns-new-ip' : undefined} id="dns-new-ip-label">
               {t('dnsChange.newIp')}
             </Label>
@@ -257,14 +260,17 @@ export function DNSChangeDialog({
               aria-labelledby="dns-new-ip-label"
             />
           )}
-          <p className={styles.hint}>
+          <p className="m-0 text-xs text-muted-foreground">
             {showManual ? t('dnsChange.hintManual') : t('dnsChange.hintSelect')}
           </p>
         </FieldStack>
 
         {warning ? (
-          <div className={styles.warning} role="alert">
-            <TriangleAlert size={16} aria-hidden className={styles.warningIcon} />
+          <div
+            className="flex items-start gap-1 rounded-sm border border-warning bg-surface-alt p-2 text-sm"
+            role="alert"
+          >
+            <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
             <p>{warning}</p>
           </div>
         ) : null}
