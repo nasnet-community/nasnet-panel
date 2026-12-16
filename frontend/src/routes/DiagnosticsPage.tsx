@@ -295,7 +295,7 @@ export function DiagnosticsPage() {
                     <span className="text-xs text-muted-foreground max-[640px]:hidden">
                       {t(`diagnostics.steps.${step.key}.description`)}
                     </span>
-                    <span className="relative mt-auto box-content h-5 pt-1 max-[640px]:-order-1 max-[640px]:mt-0 max-[640px]:h-auto max-[640px]:w-5 max-[640px]:shrink-0 max-[640px]:self-stretch max-[640px]:pt-0">
+                    <span className="relative mt-auto h-6 pt-1 max-[640px]:-order-1 max-[640px]:mt-0 max-[640px]:h-auto max-[640px]:w-5 max-[640px]:shrink-0 max-[640px]:self-stretch max-[640px]:pt-0">
                       <span
                         className={cn(
                           'absolute start-0 top-1/2 z-[1] size-3.5 -translate-y-1/2 rounded-full border-2 border-border bg-surface shadow-[0_0_0_3px_var(--color-surface-alt)] max-[640px]:right-auto max-[640px]:left-1/2 max-[640px]:-translate-x-1/2',
