@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Badge, Button, DataTable, Skeleton } from '@nasnet/ui';
 import type { WanResponse } from '../../api';
-import styles from './WanPage.module.scss';
 
 interface Props {
   rows: WanResponse[];
@@ -51,7 +50,7 @@ export function WanTable({
 
   if (loading && rows.length === 0) {
     return (
-      <div className={styles.skeletonRows} data-testid="wan-skeleton">
+      <div className="grid gap-2 py-3" data-testid="wan-skeleton">
         <Skeleton height={36} />
         <Skeleton height={36} />
       </div>
@@ -60,8 +59,8 @@ export function WanTable({
 
   if (error && rows.length === 0) {
     return (
-      <div className={styles.errorNote}>
-        <SearchX size={28} aria-hidden className={styles.errorIcon} />
+      <div className="flex flex-col items-center gap-2 p-6 text-center text-muted-foreground [&_p]:m-0">
+        <SearchX size={28} aria-hidden className="text-muted-foreground opacity-70" />
         <p>{t('wan.table.loadFailed', { error })}</p>
       </div>
     );
@@ -80,9 +79,11 @@ export function WanTable({
           header: t('wan.table.name'),
           sortValue: (r) => r.interface,
           render: (r) => (
-            <span className={styles.nameCell}>
+            <span className="inline-flex flex-col">
               <span>{r.interface}</span>
-              {r.ssid ? <span className={styles.subtle}>{r.ssid}</span> : null}
+              {r.ssid ? (
+                <span className="text-sm/normal text-muted-foreground">{r.ssid}</span>
+              ) : null}
             </span>
           ),
         },
@@ -97,7 +98,7 @@ export function WanTable({
           header: t('wan.table.address'),
           sortValue: (r) => r.ip ?? null,
           render: (r) => (
-            <span className={styles.address} dir="ltr">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap" dir="ltr">
               {r.addressType ? (
                 <Badge tone={r.addressType === 'static' ? 'info' : 'neutral'}>
                   {r.addressType === 'static' ? t('wan.table.static') : t('wan.table.dhcp')}
@@ -129,12 +130,12 @@ export function WanTable({
                 header: '',
                 sortable: false,
                 render: (r: WanResponse) => (
-                  <span className={styles.rowActions}>
+                  <span className="inline-flex gap-1">
                     {onEdit ? (
                       <Button
                         size="sm"
                         variant="secondary"
-                        className={styles.iconBtn}
+                        className="px-1.5 py-1"
                         title={t('wan.table.editTitle', { name: r.interface })}
                         aria-label={t('wan.table.editTitle', { name: r.interface })}
                         onClick={() => onEdit(r)}
@@ -146,7 +147,7 @@ export function WanTable({
                       <Button
                         size="sm"
                         variant="secondary"
-                        className={styles.iconBtn}
+                        className="px-1.5 py-1"
                         title={
                           moveLabel ? moveLabel(r) : t('wan.table.moveTitle', { name: r.interface })
                         }
@@ -162,7 +163,7 @@ export function WanTable({
                       <Button
                         size="sm"
                         variant="danger"
-                        className={styles.iconBtn}
+                        className="px-1.5 py-1"
                         title={t('wan.table.freeTitle', { name: r.interface })}
                         aria-label={t('wan.table.freeTitle', { name: r.interface })}
                         onClick={() => onFree(r)}

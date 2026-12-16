@@ -2,8 +2,8 @@ import { Trash2, Wifi } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Inline, Switch } from '@nasnet/ui';
 import type { Interface, WirelessSettings } from '../../api';
-import styles from '../WirelessPage.module.scss';
-import { cx, toneClass } from './utils';
+import { cn } from '@nasnet-community/ui';
+import { ICON_TONE, toneClass } from './utils';
 
 interface Props {
   iface: Interface;
@@ -29,19 +29,25 @@ export function InterfaceRow({ iface, settings, onToggle, onEdit, onDelete }: Pr
   const enabled = !iface.disabled;
   const station = iface.mode ? isStationMode(iface.mode) : false;
   return (
-    <div className={styles.interfaceRow}>
-      <div className={cx(styles.iconTone, toneClass('primary'))}>
+    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 rounded-md border border-border p-3">
+      <div className={cn(ICON_TONE, toneClass('primary'))}>
         <Wifi size={14} />
       </div>
       <div>
         <strong dir="auto">{iface.ssid ?? settings.ssid}</strong>{' '}
-        <span className={styles.interfaceName}>
+        <span className="text-sm/normal text-muted-foreground">
           (<bdi>{iface.name}</bdi>)
         </span>
         {iface.mode ? (
           <>
             {' '}
-            <Badge className={station ? styles.stationBadge : styles.modeBadge}>
+            <Badge
+              className={
+                station
+                  ? 'bg-primary-hover text-primary-foreground'
+                  : 'border border-border bg-transparent text-muted-foreground'
+              }
+            >
               {formatMode(iface.mode)}
             </Badge>
           </>

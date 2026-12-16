@@ -1,14 +1,13 @@
-import styles from '../WirelessPage.module.scss';
-
-export const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
-
 export type Tone = 'primary' | 'info' | 'success' | 'warning';
 
+// The icon colour for each stat tone.
 export const toneClass = (tone: Tone): string =>
   tone === 'info'
-    ? styles.iconToneInfo
+    ? 'text-info'
     : tone === 'success'
-      ? styles.iconToneSuccess
+      ? 'text-success'
       : tone === 'warning'
-        ? styles.iconToneWarning
-        : '';
+        ? 'text-warning'
+        : 'text-primary';
+
+export const ICON_TONE = 'inline-flex items-center justify-center';

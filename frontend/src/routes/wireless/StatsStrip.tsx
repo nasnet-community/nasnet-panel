@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Inline, Progress, SectionGrid } from '@nasnet/ui';
 import type { Interface, WirelessClient } from '../../api';
 import { useFormat } from '../../utils/useFormat';
-import styles from '../WirelessPage.module.scss';
 import { StatCard } from './StatCard';
 
 interface Props {
@@ -27,14 +26,14 @@ export function StatsStrip({ clients, interfaces }: Props) {
   return (
     <SectionGrid>
       <StatCard icon={<UsersIcon size={18} />} tone="info" label={t('stats.clients')}>
-        <span className={styles.statValue}>{number(clientCount)}</span>
-        <span className={styles.statHint}>{t('stats.connectedDevices')}</span>
+        <span className="text-2xl/normal font-bold">{number(clientCount)}</span>
+        <span className="text-xs/normal text-muted-foreground">{t('stats.connectedDevices')}</span>
       </StatCard>
 
       <StatCard icon={<Wifi size={18} />} tone="success" label={t('stats.active')}>
         <Inline $gap="6px">
-          <span className={styles.statValue}>{number(running)}</span>
-          <span className={styles.statAside}>
+          <span className="text-2xl/normal font-bold">{number(running)}</span>
+          <span className="text-base/normal text-muted-foreground">
             {t('stats.activeTotal', { total: number(total) })}
           </span>
         </Inline>
@@ -42,27 +41,27 @@ export function StatsStrip({ clients, interfaces }: Props) {
       </StatCard>
 
       <StatCard icon={<SignalHigh size={18} />} tone="warning" label={t('stats.signal')}>
-        <span className={styles.statValue}>
+        <span className="text-2xl/normal font-bold">
           {avgSignal !== null ? (
             t('stats.dbm', { value: number(avgSignal, { useGrouping: false }) })
           ) : (
-            <span className={styles.signalEmpty}>—</span>
+            <span className="text-destructive">—</span>
           )}
         </span>
-        <span className={styles.statHint}>
+        <span className="text-xs/normal text-muted-foreground">
           {avgSignal !== null ? t('stats.averageRssi') : t('stats.noClients')}
         </span>
       </StatCard>
 
       <StatCard icon={<Radio size={18} />} tone="info" label={t('stats.bands')}>
-        <span className={styles.statValue}>
+        <span className="text-2xl/normal font-bold">
           {bands.length > 0 ? (
             bands.map((b) => b.toUpperCase()).join(t('listSeparator'))
           ) : (
-            <span className={styles.signalEmpty}>—</span>
+            <span className="text-destructive">—</span>
           )}
         </span>
-        <span className={styles.statHint}>
+        <span className="text-xs/normal text-muted-foreground">
           {total > 0
             ? t('stats.interfaceCount', { count: total, value: number(total) })
             : t('stats.noInterfaces')}
