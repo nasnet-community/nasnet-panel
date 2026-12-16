@@ -42,32 +42,6 @@ module.exports = (_env, argv) => {
           },
         },
         {
-          test: /\.module\.scss$/,
-          use: [
-            'style-loader',
-            {
-              loader: 'css-loader',
-              options: {
-                esModule: false,
-                modules: {
-                  namedExport: false,
-                  exportLocalsConvention: 'as-is',
-                  localIdentName: isProduction
-                    ? '[hash:base64:6]'
-                    : '[name]__[local]__[hash:base64:4]',
-                },
-                importLoaders: 1,
-              },
-            },
-            'sass-loader',
-          ],
-        },
-        {
-          test: /\.scss$/,
-          exclude: /\.module\.scss$/,
-          use: ['style-loader', 'css-loader', 'sass-loader'],
-        },
-        {
           test: /\.css$/,
           use: [
             'style-loader',
