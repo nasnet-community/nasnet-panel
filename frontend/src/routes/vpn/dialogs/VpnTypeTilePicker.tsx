@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import styles from './VpnTypeTilePicker.module.scss';
+import { cn } from '@nasnet-community/ui';
 
 export interface VpnTypeTile<V extends string> {
   value: V;
@@ -26,12 +26,13 @@ export function VpnTypeTilePicker<V extends string>({
 }: Props<V>) {
   const { t } = useTranslation('vpn');
   return (
-    <div className={styles.wrap}>
-      <span className={styles.legend}>{legend}</span>
-      <div className={styles.grid} role="radiogroup" aria-label={ariaLabel}>
+    <div className="flex flex-col gap-2">
+      <span className="text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase">
+        {legend}
+      </span>
+      <div className="grid grid-cols-4 gap-3" role="radiogroup" aria-label={ariaLabel}>
         {tiles.map((tile) => {
           const active = tile.value === value;
-          const className = active ? `${styles.tile} ${styles.tileActive}` : styles.tile;
           return (
             <button
               type="button"
@@ -41,11 +42,25 @@ export function VpnTypeTilePicker<V extends string>({
               aria-label={tile.label}
               disabled={tile.disabled}
               onClick={() => onChange(tile.value)}
-              className={className}
+              className={cn(
+                'relative flex aspect-square cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border border-border bg-surface p-2 text-foreground transition-[border-color,color] duration-(--dur-fast) ease-out hover:enabled:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success disabled:cursor-not-allowed disabled:opacity-50',
+                active && 'border-success shadow-[inset_0_0_0_1px_var(--success)]',
+              )}
             >
-              <span className={styles.iconWrap}>{tile.icon}</span>
-              <span className={styles.label}>{tile.label}</span>
-              {tile.disabled ? <span className={styles.soon}>{t('typePicker.soon')}</span> : null}
+              <span
+                className={cn(
+                  'inline-flex size-8 items-center justify-center',
+                  active && 'text-success',
+                )}
+              >
+                {tile.icon}
+              </span>
+              <span className="text-center text-sm font-medium">{tile.label}</span>
+              {tile.disabled ? (
+                <span className="text-xs tracking-[0.04em] text-muted-foreground uppercase">
+                  {t('typePicker.soon')}
+                </span>
+              ) : null}
             </button>
           );
         })}

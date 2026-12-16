@@ -1,18 +1,17 @@
 import React from 'react';
 import { Card } from '@nasnet/ui';
-import styles from '../VPNPage.module.scss';
-import { cx } from './utils';
+import { cn } from '@nasnet-community/ui';
 
 type Tone = 'primary' | 'info' | 'success' | 'warning';
 
 const toneClass = (tone: Tone): string =>
   tone === 'info'
-    ? styles.iconToneInfo
+    ? 'bg-[rgba(37,99,235,0.14)] text-info'
     : tone === 'success'
-      ? styles.iconToneSuccess
+      ? 'bg-[rgba(34,197,94,0.14)] text-success'
       : tone === 'warning'
-        ? styles.iconToneWarning
-        : '';
+        ? 'bg-[rgba(234,179,8,0.14)] text-warning'
+        : 'bg-[rgba(239,199,41,0.18)] text-primary';
 
 interface Props {
   icon: React.ReactNode;
@@ -23,9 +22,16 @@ interface Props {
 
 export function StatCard({ icon, tone, label, children }: Props) {
   return (
-    <Card className={styles.statCard}>
-      <span className={styles.statLabel}>
-        <div className={cx(styles.iconTone, toneClass(tone))}>{icon}</div>
+    <Card className="flex flex-col gap-2">
+      <span className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+        <div
+          className={cn(
+            'inline-flex size-7 items-center justify-center rounded-full',
+            toneClass(tone),
+          )}
+        >
+          {icon}
+        </div>
         {label}
       </span>
       {children}
