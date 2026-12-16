@@ -3,3 +3,4 @@
 @import '@nasnet-community/ui/theme.css';
 
 @source "../";
+@import './shell.css';
