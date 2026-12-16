@@ -36,19 +36,21 @@ export const Dialog: React.FC<DialogProps> = ({
       size={size}
       showCloseButton={false}
       // Closed dialogs leave at once, so the next dialog is the only one on screen.
-      className="data-[state=closed]:animate-none"
+      // Block layout as before: the header and footer keep their own margins and
+      // the body's child margins collapse, with no gap added between children.
+      className="block data-[state=closed]:animate-none"
       // Without a title, an element elsewhere in the dialog names it.
       {...(!title && labelledBy ? { 'aria-labelledby': labelledBy } : {})}
       {...(!description ? { 'aria-describedby': undefined } : {})}
     >
       {title || description ? (
-        <DialogHeader className="pe-0">
+        <DialogHeader className="mb-4 pe-0">
           {title ? <DialogTitle id={labelledBy}>{title}</DialogTitle> : null}
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
       ) : null}
       {children}
-      {footer ? <DialogFooter className="mt-0">{footer}</DialogFooter> : null}
+      {footer ? <DialogFooter className="mt-6 flex-row justify-end">{footer}</DialogFooter> : null}
     </DialogContent>
   </UIDialog>
 );
