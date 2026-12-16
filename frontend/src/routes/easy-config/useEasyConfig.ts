@@ -74,16 +74,6 @@ function buildFinalizePayload(
     };
   }
 
-  if (state.vpnServerEnabled) {
-    payload.ovpnServer = {
-      clientCertificatePassword: state.vpnServerCertPassphrase,
-      users:
-        state.firstUserName && state.firstUserKey
-          ? [{ username: state.firstUserName, password: state.firstUserKey }]
-          : [],
-    };
-  }
-
   return payload;
 }
 
@@ -118,18 +108,6 @@ function buildScript(state: State): string {
         ? { ssid: `${state.ssid}-5G`, password: state.wifiPassword }
         : undefined,
     },
-    vpnServer: state.vpnServerEnabled
-      ? {
-          protocol: state.vpnServerProtocol,
-          listenPort: Number(state.vpnServerPort) || 51820,
-          ipPool: state.vpnServerIpPool,
-          dns: state.vpnServerDns || undefined,
-          firstUser:
-            state.firstUserName && state.firstUserKey
-              ? { name: state.firstUserName, key: state.firstUserKey }
-              : undefined,
-        }
-      : undefined,
   };
   return buildEasyConfigScript(input);
 }

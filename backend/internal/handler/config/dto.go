@@ -66,14 +66,12 @@ type WireGuardPeerTemplateData struct {
 // WizardSaveData is what HandleFinalizeWizard hands to the code that stores the
 // wizard configuration in the router's database.
 type WizardSaveData struct {
-	Request              *FinalizeWizardRequest
-	DomesticEnabled      bool
-	Foreign              *InterfaceConfig
-	Domestic             *InterfaceConfig
-	VPNClients           []VPNClient
-	CertificateTimestamp int64
-	WifiAPs              []WiFiAP
-	BridgePorts          []BridgePort
+	DomesticEnabled bool
+	Foreign         *InterfaceConfig
+	Domestic        *InterfaceConfig
+	VPNClients      []VPNClient
+	WifiAPs         []WiFiAP
+	BridgePorts     []BridgePort
 }
 
 // WireGuardClientTemplateData is the wizard template's WireGuard client block.
@@ -176,23 +174,10 @@ type BridgePort struct {
 	Type        string
 }
 
-// OvpnUser represents an OpenVPN user.
-type OvpnUser struct {
-	Username string `json:"username" example:"vpnuser"`
-	Password string `json:"password" example:"userpassword123"`
-}
-
-// OvpnServerConfig represents OpenVPN server configuration.
-type OvpnServerConfig struct {
-	ClientCertificatePassword string     `json:"clientCertificatePassword" example:"cert-password123"`
-	Users                     []OvpnUser `json:"users"`
-}
-
 // FinalizeWizardRequest represents the complete wizard finalization request. The VPN
 // clients are not part of it: they come from the NasNet API account of the router.
 type FinalizeWizardRequest struct {
-	Foreign    *InterfaceConfigRequest `json:"foreign"`
-	Domestic   *InterfaceConfigRequest `json:"domestic"`
-	WiFiAP     *WiFiAPConfig           `json:"wifiAp,omitempty"`
-	OvpnServer *OvpnServerConfig       `json:"ovpnServer,omitempty"`
+	Foreign  *InterfaceConfigRequest `json:"foreign"`
+	Domestic *InterfaceConfigRequest `json:"domestic"`
+	WiFiAP   *WiFiAPConfig           `json:"wifiAp,omitempty"`
 }

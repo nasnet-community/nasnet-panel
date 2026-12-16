@@ -1,3 +1,4 @@
+import { cn } from '@nasnet-community/ui';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -99,7 +100,11 @@ export function DomesticScheduleForm({
       <img
         src={countryFlag(code)}
         alt=""
-        className="h-3.5 w-5 rounded-[2px] object-cover object-left shadow-[0_0_0_1px_var(--color-border)]"
+        // Iran's emblem sits in the middle, so its flag is cropped around the centre.
+        className={cn(
+          'h-3.5 w-5 rounded-[2px] object-cover object-left shadow-[0_0_0_1px_var(--border)]',
+          code === 'IR' && 'object-center',
+        )}
       />
     ),
   }));

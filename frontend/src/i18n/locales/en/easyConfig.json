@@ -17,10 +17,6 @@
     "wifi": {
       "title": "WiFi",
       "description": "Wireless network"
-    },
-    "vpnsrv": {
-      "title": "VPN Server",
-      "description": "Inbound VPN"
     }
   },
   "flow": {
@@ -178,32 +174,6 @@
     "toggleDisabled": "Disabled",
     "toggleEnabled": "Enabled"
   },
-  "vpnServer": {
-    "title": "VPN server",
-    "description": "Issue OpenVPN client certificates so devices can connect back to this router.",
-    "enabled": "Enabled",
-    "disabled": "Disabled",
-    "certPassphrase": "Certificate passphrase",
-    "username": "Username",
-    "password": "Password",
-    "certPlaceholder": "YourUsername",
-    "firstUser": {
-      "userName": "User name",
-      "userNameAria": "First user name",
-      "publicKey": "Public key",
-      "password": "Password",
-      "passwordAria": "First user password",
-      "publicKeyAria": "First user public key"
-    },
-    "fields": {
-      "listenPort": "Listen port",
-      "listenPortAria": "VPN server listen port",
-      "ipPool": "IP pool",
-      "ipPoolAria": "VPN server IP pool",
-      "dns": "DNS (optional)",
-      "dnsAria": "VPN server DNS"
-    }
-  },
   "review": {
     "title": "Review & apply",
     "description": "Generated RouterOS script — edit directly if you need tweaks. Applying runs these commands via the batch executor.",
@@ -245,11 +215,6 @@
     "ssidRequired": "SSID is required.",
     "ssidForbiddenWord": "SSID cannot contain \"{{word}}\".",
     "wifiPasswordLength": "Wi-Fi password must be 8–63 characters.",
-    "usernameRequired": "Username is required.",
-    "certPassphraseRequired": "Certificate passphrase is required.",
-    "certPassphraseShort": "Certificate passphrase must be at least {{min}} characters.",
-    "passwordRequired": "Password is required.",
-    "passwordShort": "Password must be at least {{min}} characters.",
     "wanIpRequired": "Enter the static IP.",
     "wanIpInvalid": "Enter an IPv4 address, e.g. 192.168.1.2/24.",
     "wanIpPrefixRange": "Prefix must be between 1 and 30.",

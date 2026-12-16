@@ -182,7 +182,6 @@ function OvpnServerForm({ creds, onCancel, onCreated }: FormProps) {
     setSubmitting(true);
     const body: CreateOvpnServerRequest = {
       clientCertificatePassword: certPassphrase,
-      users: [],
     };
     try {
       const res = await createOvpnServer(creds, body);
@@ -507,7 +506,7 @@ function WireguardServerForm({ creds, onCancel, onCreated }: FormProps) {
           privateKey: privateKey.trim() || undefined,
           disabled: disabled || undefined,
         }
-      : { name: '', comment: name.trim() || undefined };
+      : { name: '' };
     try {
       await createWireguardServer(creds, body);
       onCreated();
@@ -526,18 +525,6 @@ function WireguardServerForm({ creds, onCancel, onCreated }: FormProps) {
   return (
     <FieldStack>
       <FieldRow>
-        <Label>
-          <span>{t('shared.name')}</span>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t('addServer.wg.namePlaceholder')}
-            autoComplete="off"
-            aria-label={t('shared.name')}
-          />
-        </Label>
-      </FieldRow>
-      <FieldRow>
         <Label as="div">
           <Switch
             label={t('shared.advancedMode')}
@@ -554,6 +541,18 @@ function WireguardServerForm({ creds, onCancel, onCreated }: FormProps) {
           role="group"
           aria-label={t('addServer.wg.advancedGroup')}
         >
+          <FieldRow>
+            <Label>
+              <span>{t('shared.name')}</span>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t('addServer.wg.namePlaceholder')}
+                autoComplete="off"
+                aria-label={t('shared.name')}
+              />
+            </Label>
+          </FieldRow>
           <FieldRow>
             <Label>
               <span>{t('shared.listenPort')}</span>

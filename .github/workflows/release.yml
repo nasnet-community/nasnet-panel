@@ -32,7 +32,7 @@ env:
 jobs:
   # Stable (v1.2.3), release candidate (v1.3.0-rc.1) and development
   # (v1.3.0-dev.20261026.1) builds all flow through this workflow. A tag push
-  # triggers it directly; dev-release.yml calls it with release_tag, in which
+  # triggers it directly; dev-release.yml (run by hand) calls it with release_tag, in which
   # case github.ref_name is the branch, so the tag is resolved once here.
   meta:
     runs-on: depot-ubuntu-24.04

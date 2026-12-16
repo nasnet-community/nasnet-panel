@@ -1,3 +1,4 @@
+import { cn } from '@nasnet-community/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '../../state/LanguageContext';
@@ -260,7 +261,11 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
                   src={countryFlag(country)}
                   alt={countryName(country, language.code)}
                   title={countryName(country, language.code)}
-                  className="h-3.5 w-5 rounded-[2px] object-cover object-left ring-1 ring-border"
+                  // Iran's emblem sits in the middle, so its flag is cropped around the centre.
+                  className={cn(
+                    'h-3.5 w-5 rounded-[2px] object-cover object-left ring-1 ring-border',
+                    country === 'IR' && 'object-center',
+                  )}
                   data-testid="domestic-country-flag"
                 />
               ) : null}

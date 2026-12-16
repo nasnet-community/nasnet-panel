@@ -2,7 +2,6 @@ package config
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"slices"
 	"strconv"
@@ -63,7 +62,6 @@ func wizardUsesFallbackAccount(clients []VPNClient) bool {
 }
 
 func saveWizardConfig(ctx context.Context, client *routeros.Client, data *WizardSaveData) {
-	req := data.Request
 	cfg := db.Config{
 		WANs: []db.WAN{wizardWAN("foreign", data.Foreign)},
 	}
@@ -95,23 +93,6 @@ func saveWizardConfig(ctx context.Context, client *routeros.Client, data *Wizard
 	cfg.WiFis = wizardWiFis(data)
 	cfg.BridgePorts = wizardBridgePorts(data)
 	cfg.DNSServers = wizardDNSServers(data.DomesticEnabled)
-
-	if req.OvpnServer != nil && data.DomesticEnabled {
-		baseName := fmt.Sprintf("ovpn-server-%d", data.CertificateTimestamp)
-		for _, protocol := range []string{"tcp", "udp"} {
-			cfg.OvpnServers = append(cfg.OvpnServers, db.OvpnServer{
-				Name:                      baseName + "-" + protocol,
-				CertificateTimestamp:      data.CertificateTimestamp,
-				Protocol:                  protocol,
-				Port:                      wizardOvpnPort,
-				ClientCertificatePassword: req.OvpnServer.ClientCertificatePassword,
-				Enabled:                   true,
-			})
-		}
-		for _, user := range req.OvpnServer.Users {
-			cfg.VPNUsers = append(cfg.VPNUsers, db.VPNUser{Username: user.Username, Password: user.Password, Profile: wizardVPNProfile})
-		}
-	}
 
 	conn, err := common.ResetDatabaseForClient(ctx, client)
 	if err == nil {
