@@ -11,7 +11,6 @@ import {
 } from '@nasnet/ui';
 import type { WirelessClient } from '../../api';
 import { useFormat } from '../../utils/useFormat';
-import styles from '../WirelessPage.module.scss';
 
 interface Props {
   clients: WirelessClient[];
@@ -26,7 +25,7 @@ export function ClientsCard({ clients }: Props) {
   const plain = (value: number) => number(value, { useGrouping: false });
   return (
     <Card>
-      <CardHeader className={styles.cardHeaderRow}>
+      <CardHeader className="flex-row! items-center justify-between gap-3">
         <div>
           <CardTitle>{t('clients.title')}</CardTitle>
           <CardDescription>{t('clients.description')}</CardDescription>
@@ -84,7 +83,7 @@ export function ClientsCard({ clients }: Props) {
           rowKey={(c) => c.mac}
         />
       ) : (
-        <div className={styles.emptyBlock}>
+        <div className="flex flex-col items-center gap-2 py-8 text-muted-foreground">
           <SignalHigh size={28} aria-hidden color="currentColor" />
           <span>{t('clients.empty')}</span>
         </div>
