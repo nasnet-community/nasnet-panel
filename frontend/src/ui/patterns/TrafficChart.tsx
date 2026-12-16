@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormat } from '../../utils/useFormat';
-import styles from './TrafficChart.module.scss';
 
 export interface TrafficChartPoint {
   t: number;
@@ -86,10 +85,10 @@ export const TrafficChart: React.FC<TrafficChartProps> = ({
     : '';
 
   return (
-    <div className={styles.chartInner}>
+    <div className="relative min-h-[200px] w-full h-full [direction:ltr]">
       <svg
         ref={svgRef}
-        className={styles.chartSvg}
+        className="block size-full cursor-crosshair overflow-visible"
         viewBox={`0 0 ${CHART_W} ${CHART_H}`}
         preserveAspectRatio="none"
         onPointerMove={onMove}
@@ -153,7 +152,7 @@ export const TrafficChart: React.FC<TrafficChartProps> = ({
       {hoverPoint ? (
         <>
           <span
-            className={styles.chartDot}
+            className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface"
             style={{
               left: `${tooltipLeftPct}%`,
               top: `${(toY(hoverPoint.rxKbps) / CHART_H) * 100}%`,
@@ -161,7 +160,7 @@ export const TrafficChart: React.FC<TrafficChartProps> = ({
             }}
           />
           <span
-            className={styles.chartDot}
+            className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface"
             style={{
               left: `${tooltipLeftPct}%`,
               top: `${(toY(hoverPoint.txKbps) / CHART_H) * 100}%`,
@@ -171,16 +170,28 @@ export const TrafficChart: React.FC<TrafficChartProps> = ({
         </>
       ) : null}
       {hoverPoint ? (
-        <div className={styles.chartTooltip} style={{ left: `${tooltipLeftPct}%` }} role="status">
-          <div className={styles.chartTooltipTime}>{timeLabel}</div>
-          <div className={styles.chartTooltipRow}>
-            <span className={styles.chartLegendSwatch} style={{ background: colors.success }} />
+        <div
+          className="pointer-events-none absolute top-2 z-[1] flex min-w-[120px] -translate-x-1/2 flex-col gap-1.5 rounded-md border border-border bg-surface px-3 py-2.5 text-sm/normal text-foreground shadow-sm rtl:[direction:rtl]"
+          style={{ left: `${tooltipLeftPct}%` }}
+          role="status"
+        >
+          <div className="text-center text-xs/normal text-muted-foreground tabular-nums">
+            {timeLabel}
+          </div>
+          <div className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block size-2.5 rounded-[2px]"
+              style={{ background: colors.success }}
+            />
             <span>
               {rxLabel} <bdi>{fmt(hoverPoint.rxKbps)}</bdi>
             </span>
           </div>
-          <div className={styles.chartTooltipRow}>
-            <span className={styles.chartLegendSwatch} style={{ background: colors.warning }} />
+          <div className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block size-2.5 rounded-[2px]"
+              style={{ background: colors.warning }}
+            />
             <span>
               {txLabel} <bdi>{fmt(hoverPoint.txKbps)}</bdi>
             </span>
