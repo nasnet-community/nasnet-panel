@@ -1,8 +1,39 @@
 /* Tailwind (with its preflight reset) and the @nasnet-community/ui theme. */
 @import 'tailwindcss';
 @import '@nasnet-community/ui/theme.css';
+/* Vazirmatn's Arabic-script subset for Farsi text. */
+@import '@nasnet-community/ui/fonts.css';
 
 @source "../";
+
+/* What the panel adds to the theme's base layer (body colours, fonts, RTL
+   inputs and .rtl-flip come from @nasnet-community/ui). */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    line-height: 1.5;
+  }
+
+  a {
+    color: var(--primary);
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  /* The Chatwoot launcher; the Help page opens the chat itself. */
+  .woot--bubble-holder {
+    display: none !important;
+  }
+}
+
 @import './network.css';
 @import './shell.css';
 @import './easy-config.css';

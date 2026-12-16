@@ -164,7 +164,7 @@ export function ServerDetailsDialog({ server, creds, onClose }: Props) {
         }
       >
         {loading ? <p>{t('shared.loading')}</p> : null}
-        {error ? <p style={{ color: 'var(--color-danger)' }}>{error}</p> : null}
+        {error ? <p className="text-destructive">{error}</p> : null}
         {details && server ? (
           <DetailsBody
             server={server}
@@ -476,7 +476,7 @@ function PeersSection({
         </Button>
       </div>
       {peers.length === 0 ? (
-        <p style={{ color: 'var(--color-muted)' }}>{t('details.peers.empty')}</p>
+        <p className="text-muted-foreground">{t('details.peers.empty')}</p>
       ) : (
         <DataTable
           columns={[

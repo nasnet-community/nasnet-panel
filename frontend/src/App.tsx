@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Route, Routes, Navigate, useSearchParams } from 'react-router-dom';
-import { GlobalStyle, ToastProvider } from '@nasnet/ui';
+import { ToastProvider } from '@nasnet/ui';
 import { UIProvider } from '@nasnet-community/ui';
 import { AppThemeProvider } from './state/ThemeContext';
 import { LanguageProvider, useLanguage } from './state/LanguageContext';
@@ -49,7 +49,6 @@ export function App() {
   return (
     <AppThemeProvider>
       <LanguageProvider>
-        <GlobalStyle />
         <DesignSystemProvider>
           <RouterStoreProvider>
             <SessionProvider>

@@ -1,7 +1,3 @@
-export { theme, themeDark, themeLight, themes } from './theme';
-export type { AppTheme, ThemeMode } from './theme';
-export { GlobalStyle } from './GlobalStyle';
-
 export { Button, ButtonLink } from './primitives/Button';
 export type { ButtonProps, ButtonLinkProps } from './primitives/Button';
 export {
