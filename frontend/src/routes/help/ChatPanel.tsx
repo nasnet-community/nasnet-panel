@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { loadChatwoot, toggleChatwoot } from '../../api';
-import styles from '../HelpPage.module.scss';
 
 const HOLDER_SELECTOR = '.woot-widget-holder';
 const HIDDEN_CLASS = 'woot--hide';
@@ -78,13 +77,17 @@ export function ChatPanel() {
   }, []);
 
   return (
-    <div className={styles.chatHost} ref={hostRef} data-testid="help-chat">
+    <div
+      className="flex h-[600px] w-full items-center justify-center rounded-md border border-border bg-surface"
+      ref={hostRef}
+      data-testid="help-chat"
+    >
       {state === 'error' ? (
-        <p className={styles.chatError} role="alert">
+        <p className="m-0 text-sm/normal text-destructive" role="alert">
           {t('help.chat.error')}
         </p>
       ) : state === 'loading' ? (
-        <p className={styles.chatLoading}>{t('help.chat.loading')}</p>
+        <p className="m-0 text-sm/normal text-muted-foreground">{t('help.chat.loading')}</p>
       ) : null}
     </div>
   );

@@ -1,6 +1,5 @@
 import { motion, type Variants } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import styles from './BrandSplash.module.scss';
 
 interface BrandSplashProps {
   phase: 'splash' | 'docked';
@@ -39,7 +38,7 @@ export function BrandSplash({ phase }: BrandSplashProps) {
   const { t } = useTranslation('layout');
   return (
     <motion.div
-      className={styles.wrap}
+      className="flex w-full items-center gap-4"
       layout
       initial={phase}
       animate={phase}
@@ -47,14 +46,18 @@ export function BrandSplash({ phase }: BrandSplashProps) {
       transition={transition}
     >
       <motion.img
-        className={styles.logoImg}
+        className="block rounded-full border border-border object-cover shadow-sm"
         src="/favicon.png"
         alt={t('brand.logoAlt')}
         variants={logoVariants}
         transition={transition}
       />
-      <motion.div className={styles.brandText} layout>
-        <motion.h1 className={styles.title} variants={titleVariants} transition={transition}>
+      <motion.div className="flex min-w-0 flex-col" layout>
+        <motion.h1
+          className="m-0 leading-none font-bold tracking-[0.02em] text-foreground uppercase rtl:tracking-normal"
+          variants={titleVariants}
+          transition={transition}
+        >
           {t('brand.title')}
         </motion.h1>
       </motion.div>

@@ -5,7 +5,6 @@ import type { TFunction } from 'i18next';
 import { Badge, Card, CardDescription, CardTitle, Inline, Skeleton, StatusDot } from '@nasnet/ui';
 import type { Router } from '../api';
 import { useFormat } from '../utils/useFormat';
-import styles from './RouterListPage.module.scss';
 
 interface Props {
   router: Router;
@@ -18,19 +17,22 @@ export function RouterCard({ router, isProbed, onOpen, onRemove }: Props) {
   const { t } = useTranslation('routerList');
   const format = useFormat();
   return (
-    <div className={styles.routerCardWrap}>
+    <div className="group relative h-full">
       <Link
         to={`/router/${router.id}`}
         aria-label={router.name}
-        className={styles.routerLink}
+        className="block h-full text-inherit! no-underline! focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         onClick={(e) => {
           e.preventDefault();
           onOpen(router);
         }}
       >
-        <Card className={styles.routerCard}>
-          <div className={styles.header}>
-            <div className={styles.iconPlate} aria-hidden>
+        <Card className="h-full transition-[border-color] duration-120 ease-out hover:border-border-strong">
+          <div className="mb-3 flex items-center gap-3">
+            <div
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-surface-alt text-primary"
+              aria-hidden
+            >
               <RouterIcon size={22} />
             </div>
             <div>
@@ -40,7 +42,7 @@ export function RouterCard({ router, isProbed, onOpen, onRemove }: Props) {
           </div>
           <Inline>
             {router.hostname || isProbed ? (
-              <Badge tone="neutral" className={styles.hostnameBadge}>
+              <Badge tone="neutral" className="lowercase">
                 <Globe size={12} aria-hidden />
                 {router.hostname ?? '—'}
               </Badge>
@@ -48,7 +50,7 @@ export function RouterCard({ router, isProbed, onOpen, onRemove }: Props) {
               <Skeleton width={140} height={20} radius={999} />
             )}
           </Inline>
-          <div className={styles.cardBottomRow}>
+          <div className="mt-3 flex items-end justify-between text-xs/normal text-muted-foreground">
             {isProbed ? (
               <Badge tone={toneFor(router.status)}>
                 <StatusDot $status={router.status} aria-hidden /> {statusLabel(t, router.status)}
@@ -66,7 +68,7 @@ export function RouterCard({ router, isProbed, onOpen, onRemove }: Props) {
       </Link>
       <button
         type="button"
-        className={styles.deleteButton}
+        className="absolute end-2.5 top-2.5 inline-flex size-8 cursor-pointer appearance-none items-center justify-center rounded-md border border-transparent bg-transparent text-muted-foreground opacity-0 transition-[opacity,color,border-color,background-color] duration-120 ease-out group-hover:opacity-100 hover:border-border hover:bg-surface-alt hover:text-destructive focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-label={t('card.removeAriaLabel', { name: router.name })}
         title={t('card.removeTitle')}
         onClick={(e) => {
