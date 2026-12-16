@@ -1,0 +1,63 @@
+/* Animations for the Easy Config wizard and the flow diagrams (FlowDiagram, DualLinkFlow). */
+@theme {
+  --animate-ec-flow-swap: ec-flow-swap 320ms ease;
+  --animate-ec-flow-dot: ec-flow-dot 2.8s linear infinite;
+  --animate-ec-spin: ec-spin 900ms linear infinite;
+  --animate-ec-scan-spin: ec-spin 0.8s linear infinite;
+  --animate-ec-pop-in: ec-pop-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1.2);
+  --animate-ec-draw-circle: ec-draw 520ms ease-out forwards;
+  --animate-ec-draw-tick: ec-draw 320ms ease-out 440ms forwards;
+  --animate-ec-draw-cross: ec-draw 220ms ease-out 440ms forwards;
+  --animate-ec-draw-cross-alt: ec-draw 220ms ease-out 600ms forwards;
+
+  @keyframes ec-flow-swap {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes ec-flow-dot {
+    0% {
+      left: 0;
+      opacity: 0;
+    }
+    10% {
+      opacity: 1;
+    }
+    90% {
+      opacity: 1;
+    }
+    100% {
+      left: calc(100% - 8px);
+      opacity: 0;
+    }
+  }
+
+  @keyframes ec-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes ec-pop-in {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+
+  @keyframes ec-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+}
