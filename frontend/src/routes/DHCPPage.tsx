@@ -17,7 +17,6 @@ import {
   Stack,
   useToast,
 } from '@nasnet/ui';
-import styles from './DHCPPage.module.scss';
 import {
   fetchDhcpClients,
   fetchDhcpLeases,
@@ -35,6 +34,9 @@ import { useRouter } from '../state/RouterStoreContext';
 import { RouterPortDiagramCard } from './overview-panel/RouterPortDiagramCard';
 import type { IfaceLink } from './overview-panel/types';
 import { BridgePortsCard } from './lan/BridgePortsCard';
+
+const emptyClass = 'flex flex-col items-center gap-2 p-6 text-center text-sm text-muted-foreground';
+const errorBannerClass = 'rounded-sm bg-destructive/8 px-3 py-2 text-sm text-destructive';
 
 interface SectionState<T> {
   data: T[];
@@ -211,24 +213,24 @@ export function DHCPPage() {
     {
       key: 'address',
       header: t('dhcp.columns.address'),
-      render: (r) => <span className={styles.mono}>{r.address}</span>,
+      render: (r) => <span className="font-mono text-xs">{r.address}</span>,
     },
     {
       key: 'mac',
       header: t('dhcp.columns.mac'),
-      render: (r) => <span className={styles.mono}>{r.macAddress}</span>,
+      render: (r) => <span className="font-mono text-xs">{r.macAddress}</span>,
       sortValue: (r) => r.macAddress,
     },
     {
       key: 'host',
       header: t('dhcp.columns.host'),
-      render: (r) => r.hostName || <span className={styles.muted}>—</span>,
+      render: (r) => r.hostName || <span className="text-muted-foreground">—</span>,
       sortValue: (r) => r.hostName,
     },
     {
       key: 'server',
       header: t('dhcp.columns.server'),
-      render: (r) => r.serverName || <span className={styles.muted}>—</span>,
+      render: (r) => r.serverName || <span className="text-muted-foreground">—</span>,
       sortValue: (r) => r.serverName,
     },
     {
@@ -236,9 +238,9 @@ export function DHCPPage() {
       header: t('dhcp.columns.port'),
       render: (r) =>
         r.bridgePort ? (
-          <span className={styles.mono}>{r.bridgePort}</span>
+          <span className="font-mono text-xs">{r.bridgePort}</span>
         ) : (
-          <span className={styles.muted}>—</span>
+          <span className="text-muted-foreground">—</span>
         ),
       sortValue: (r) => r.bridgePort,
     },
@@ -260,13 +262,13 @@ export function DHCPPage() {
         r.status ? (
           <Badge tone={leaseStatusTone(r.status)}>{r.status}</Badge>
         ) : (
-          <span className={styles.muted}>—</span>
+          <span className="text-muted-foreground">—</span>
         ),
     },
     {
       key: 'expires',
       header: t('dhcp.columns.expires'),
-      render: (r) => r.expiresAfter || <span className={styles.muted}>—</span>,
+      render: (r) => r.expiresAfter || <span className="text-muted-foreground">—</span>,
       sortValue: (r) => parseRouterOSDuration(r.expiresAfter) ?? r.expiresAfter,
     },
     {
@@ -275,7 +277,7 @@ export function DHCPPage() {
       sortable: false,
       width: '200px',
       render: (r) => (
-        <div className={styles.rowActions}>
+        <div className="flex flex-wrap justify-end gap-1">
           {r.dynamic ? (
             <Button
               size="sm"
@@ -317,12 +319,12 @@ export function DHCPPage() {
     {
       key: 'interface',
       header: t('dhcp.columns.interface'),
-      render: (r) => <span className={styles.mono}>{r.interface}</span>,
+      render: (r) => <span className="font-mono text-xs">{r.interface}</span>,
     },
     {
       key: 'address',
       header: t('dhcp.columns.address'),
-      render: (r) => <span className={styles.mono}>{r.address || '—'}</span>,
+      render: (r) => <span className="font-mono text-xs">{r.address || '—'}</span>,
     },
     { key: 'status', header: t('dhcp.columns.status'), render: (r) => r.status || '—' },
     {
@@ -330,9 +332,9 @@ export function DHCPPage() {
       header: t('dhcp.columns.gateway'),
       render: (r) =>
         r.gateway ? (
-          <span className={styles.mono}>{r.gateway}</span>
+          <span className="font-mono text-xs">{r.gateway}</span>
         ) : (
-          <span className={styles.muted}>—</span>
+          <span className="text-muted-foreground">—</span>
         ),
     },
     {
@@ -341,9 +343,9 @@ export function DHCPPage() {
       render: (r) => {
         const dns = [r.primaryDns, r.secondaryDns].filter(Boolean).join(', ');
         return dns ? (
-          <span className={styles.mono}>{dns}</span>
+          <span className="font-mono text-xs">{dns}</span>
         ) : (
-          <span className={styles.muted}>—</span>
+          <span className="text-muted-foreground">—</span>
         );
       },
       sortValue: (r) => [r.primaryDns, r.secondaryDns].filter(Boolean).join(', '),
@@ -368,7 +370,7 @@ export function DHCPPage() {
         {['a', 'b', 'c'].map((k) => (
           <div
             key={`skeleton-${k}`}
-            className={styles.skeletonRow}
+            className="grid grid-cols-4 gap-3 border-b border-dashed border-border px-2 py-2.5"
             style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
           >
             {cellKeys.map((cellKey) => (
@@ -383,12 +385,12 @@ export function DHCPPage() {
   return (
     <Stack>
       <Card data-testid="lan-ports">
-        <div className={styles.lanPortsRow}>
+        <div className="flex flex-row flex-wrap items-start justify-between gap-4 [&>:first-child]:min-w-0 [&>:first-child]:flex-[1_1_240px]">
           <CardHeader>
             <CardTitle>{t('dhcp.lanPorts.title')}</CardTitle>
             <CardDescription>{t('dhcp.lanPorts.description')}</CardDescription>
           </CardHeader>
-          <div className={styles.lanPortsDiagram}>
+          <div className="flex min-w-0 max-w-full flex-col items-end max-[640px]:w-full max-[640px]:items-start">
             {model ? (
               <RouterPortDiagramCard
                 model={model}
@@ -415,17 +417,21 @@ export function DHCPPage() {
           <CardTitle>{t('dhcp.clients.title')}</CardTitle>
           <CardDescription>{t('dhcp.clients.description')}</CardDescription>
         </CardHeader>
-        {clients.error ? <div className={styles.errorBanner}>{clients.error}</div> : null}
+        {clients.error ? <div className={errorBannerClass}>{clients.error}</div> : null}
         {sharedSubnets.map(([prefix, ifaces]) => (
-          <div key={prefix} role="status" className={styles.warningBanner}>
+          <div
+            key={prefix}
+            role="status"
+            className="rounded-sm border-s-[3px] border-warning bg-warning/12 px-3 py-2 text-sm text-foreground"
+          >
             {t('dhcp.clients.sharedSubnet', { interfaces: ifaces.join(', '), prefix })}
           </div>
         ))}
         {clients.loading ? (
           loadingRows(6)
         ) : clients.data.length === 0 ? (
-          <div className={styles.empty}>
-            <Cable size={22} aria-hidden className={styles.emptyIcon} />
+          <div className={emptyClass}>
+            <Cable size={22} aria-hidden className="text-muted-foreground opacity-70" />
             <p>{t('dhcp.clients.empty')}</p>
           </div>
         ) : (
@@ -438,12 +444,12 @@ export function DHCPPage() {
           <CardTitle>{t('dhcp.leases.title')}</CardTitle>
           <CardDescription>{t('dhcp.leases.description')}</CardDescription>
         </CardHeader>
-        {leases.error ? <div className={styles.errorBanner}>{leases.error}</div> : null}
+        {leases.error ? <div className={errorBannerClass}>{leases.error}</div> : null}
         {leases.loading ? (
           loadingRows(6)
         ) : leases.data.length === 0 ? (
-          <div className={styles.empty}>
-            <Inbox size={22} aria-hidden className={styles.emptyIcon} />
+          <div className={emptyClass}>
+            <Inbox size={22} aria-hidden className="text-muted-foreground opacity-70" />
             <p>{t('dhcp.leases.empty')}</p>
           </div>
         ) : (

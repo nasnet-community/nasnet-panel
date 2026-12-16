@@ -13,7 +13,6 @@ import {
   Progress,
   useToast,
 } from '@nasnet/ui';
-import styles from './SettingsPage.module.scss';
 import {
   ApiError,
   fetchDomesticCountry,
@@ -30,6 +29,8 @@ import {
 import { useLanguage } from '../../state/LanguageContext';
 import { DomesticScheduleForm, type DomesticSettingsChange } from './DomesticScheduleForm';
 import { DOMESTIC_UPDATE_SCHEDULER, countryName } from './schedule';
+
+const errorBannerClass = 'rounded-sm bg-destructive/8 px-3 py-2 text-sm text-destructive';
 
 const POLL_MS = 2000;
 // How long to keep polling after a start for the script to report that it is running.
@@ -300,7 +301,7 @@ export function DomesticListUpdateCard({ creds }: Props) {
 
   return (
     <Card data-testid="domestic-list-update">
-      <CardHeader className={styles.cardHeader}>
+      <CardHeader className="flex-row items-start justify-between gap-3 max-[768px]:flex-col max-[768px]:items-stretch [&>:first-child]:min-w-0">
         <div>
           <CardTitle>
             <Inline>
@@ -309,8 +310,8 @@ export function DomesticListUpdateCard({ creds }: Props) {
           </CardTitle>
           <CardDescription>{t('settings.domestic.description')}</CardDescription>
         </div>
-        <div className={styles.headerActions}>
-          <div ref={setHeaderSlot} className={styles.headerSlot} />
+        <div className="flex shrink-0 items-center gap-2 max-[768px]:shrink max-[768px]:flex-wrap">
+          <div ref={setHeaderSlot} className="contents" />
           <Button
             size="sm"
             variant="primary"
@@ -327,16 +328,18 @@ export function DomesticListUpdateCard({ creds }: Props) {
         </div>
       </CardHeader>
 
-      <div className={styles.body}>
-        {!creds ? <div className={styles.errorBanner}>{t('common.missingCredentials')}</div> : null}
-        {schedulerError ? <div className={styles.errorBanner}>{schedulerError}</div> : null}
+      <div className="flex flex-col gap-3">
+        {!creds ? <div className={errorBannerClass}>{t('common.missingCredentials')}</div> : null}
+        {schedulerError ? <div className={errorBannerClass}>{schedulerError}</div> : null}
         {statusError !== null ? (
-          <div className={styles.errorBanner}>
+          <div className={errorBannerClass}>
             {t('settings.domestic.statusLoadFailed')} {statusError}
           </div>
         ) : null}
         {schedulerMissing ? (
-          <p className={styles.hint}>{t('settings.domestic.schedulerMissing')}</p>
+          <p className="m-0 text-sm text-muted-foreground">
+            {t('settings.domestic.schedulerMissing')}
+          </p>
         ) : null}
 
         <DomesticScheduleForm
@@ -350,17 +353,19 @@ export function DomesticListUpdateCard({ creds }: Props) {
 
         <Divider />
 
-        <dl className={styles.summary}>
+        <dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(160px,220px))] gap-3">
           {summary.map((item) => (
-            <div key={item.key} className={styles.summaryItem}>
-              <dt>{item.label}</dt>
-              <dd>{item.ltr ? <span dir="ltr">{item.value}</span> : item.value}</dd>
+            <div key={item.key} className="flex min-w-0 flex-col gap-1">
+              <dt className="text-xs text-muted-foreground">{item.label}</dt>
+              <dd className="m-0 text-base font-medium wrap-anywhere text-foreground">
+                {item.ltr ? <span dir="ltr">{item.value}</span> : item.value}
+              </dd>
             </div>
           ))}
           {resultState ? (
-            <div className={styles.summaryItem}>
-              <dt>{t('settings.domestic.status')}</dt>
-              <dd>
+            <div className="flex min-w-0 flex-col gap-1">
+              <dt className="text-xs text-muted-foreground">{t('settings.domestic.status')}</dt>
+              <dd className="m-0 text-base font-medium wrap-anywhere text-foreground">
                 <Badge tone={RESULT_TONES[resultState]}>
                   {t(`settings.domestic.result.${resultState}`)}
                 </Badge>
@@ -370,12 +375,12 @@ export function DomesticListUpdateCard({ creds }: Props) {
         </dl>
 
         {running ? (
-          <div className={styles.progress} data-testid="domestic-update-progress">
+          <div className="max-w-[480px]" data-testid="domestic-update-progress">
             <Progress value={status?.progress ?? 0} label={stepLabel} tone="success" />
           </div>
         ) : null}
         {!running && resultState !== 'completed' && status?.message && resultState ? (
-          <p className={styles.hint} dir="ltr">
+          <p className="m-0 text-sm text-muted-foreground" dir="ltr">
             {status.message}
           </p>
         ) : null}

@@ -1,0 +1,10 @@
+/* Animations for the Logs, LAN, DNS, Diagnostics, Backups and Settings pages. */
+@theme {
+  --animate-diag-pulse: diag-pulse 1200ms ease-in-out infinite;
+}
+
+@keyframes diag-pulse {
+  50% {
+    box-shadow: 0 0 0 6px rgba(62, 194, 141, 0.1);
+  }
+}

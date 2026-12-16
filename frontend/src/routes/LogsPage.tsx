@@ -3,7 +3,6 @@ import { useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Filter, RefreshCw, ScrollText, SearchX } from 'lucide-react';
-import styles from './LogsPage.module.scss';
 import {
   Badge,
   Button,
@@ -24,6 +23,12 @@ import { fetchLogs, type LogEntryResponse, type LogSeverity } from '../api';
 import { useSession } from '../state/SessionContext';
 import { useRouter } from '../state/RouterStoreContext';
 import { useFormat } from '../utils/useFormat';
+
+const detailLabelClass = 'pt-1 font-medium text-muted-foreground';
+const detailMonoClass = 'rounded-sm bg-surface-alt px-1.5 py-0.5 font-mono text-xs text-foreground';
+const emptyNoteClass = 'flex flex-col items-center gap-2 p-6 text-center text-muted-foreground';
+const logRowClass =
+  'grid w-full min-w-[720px] cursor-pointer grid-cols-[180px_90px_130px_minmax(280px,1fr)] items-center gap-3 rounded-sm border-0 border-b border-dashed border-border bg-transparent px-2 py-2 text-start text-sm transition-colors duration-[120ms] last:border-b-0 hover:bg-surface-alt focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary [&>*]:min-w-0';
 
 const LEVELS: LogSeverity[] = ['info', 'warning', 'error', 'critical', 'debug'];
 
@@ -132,7 +137,7 @@ export function LogsPage() {
   return (
     <Stack>
       <Card>
-        <CardHeader className={styles.cardHeader}>
+        <CardHeader className="flex-row items-start justify-between gap-3 max-[768px]:flex-col max-[768px]:items-stretch [&>:first-child]:min-w-0">
           <div>
             <CardTitle>
               <Inline>
@@ -141,7 +146,7 @@ export function LogsPage() {
             </CardTitle>
             <CardDescription>{t('logs.description')}</CardDescription>
           </div>
-          <div className={styles.headerActions}>
+          <div className="flex shrink-0 items-center gap-3 max-[768px]:flex-wrap max-[768px]:justify-start">
             <Button size="sm" variant="secondary" onClick={reload} disabled={loading}>
               <RefreshCw size={14} aria-hidden /> {t('common.refresh')}
             </Button>
@@ -208,9 +213,9 @@ export function LogsPage() {
 
       <Card data-testid="log-stream">
         {isSearching ? (
-          <div data-testid="log-skeleton" className={styles.streamScroll}>
+          <div data-testid="log-skeleton" className="overflow-x-auto">
             {['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => (
-              <div key={`skeleton-${k}`} className={styles.logRow}>
+              <div key={`skeleton-${k}`} className={logRowClass}>
                 <Skeleton width={160} height={14} />
                 <Skeleton width={70} height={18} radius={9} />
                 <Skeleton width={110} height={12} />
@@ -219,19 +224,19 @@ export function LogsPage() {
             ))}
           </div>
         ) : error ? (
-          <div className={styles.emptyNote}>
-            <SearchX size={28} aria-hidden className={styles.emptyIcon} />
+          <div className={emptyNoteClass}>
+            <SearchX size={28} aria-hidden className="text-muted-foreground opacity-70" />
             <p>{error}</p>
           </div>
         ) : visibleLogs.length === 0 ? (
-          <div className={styles.emptyNote}>
-            <SearchX size={28} aria-hidden className={styles.emptyIcon} />
+          <div className={emptyNoteClass}>
+            <SearchX size={28} aria-hidden className="text-muted-foreground opacity-70" />
             <p>{t('logs.empty')}</p>
           </div>
         ) : (
           <div>
             {/* Router log lines are LTR text whatever the UI direction. */}
-            <div className={styles.streamScroll} dir="ltr">
+            <div className="overflow-x-auto" dir="ltr">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={currentPage}
@@ -245,31 +250,34 @@ export function LogsPage() {
                       type="button"
                       key={log.id}
                       data-testid="log-row"
-                      className={styles.logRow}
+                      className={logRowClass}
                       onClick={() => setSelected(log)}
                       aria-label={t('logs.openDetailsAria', { id: log.id })}
                     >
-                      <span className={styles.timestamp}>{log.time}</span>
-                      <Badge className={styles.logLevel} tone={toneForLevel(log.level)}>
+                      <span className="text-muted-foreground tabular-nums">{log.time}</span>
+                      <Badge
+                        className="justify-self-start whitespace-nowrap"
+                        tone={toneForLevel(log.level)}
+                      >
                         {levelLabel(log.level)}
                       </Badge>
-                      <span className={styles.topic}>{log.topic}</span>
-                      <span className={styles.message}>{log.message}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{log.topic}</span>
+                      <span className="truncate">{log.message}</span>
                     </button>
                   ))}
                 </motion.div>
               </AnimatePresence>
             </div>
             {visibleLogs.length > pageSize ? (
-              <div className={styles.pagination}>
-                <span className={styles.paginationInfo}>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                <span className="text-sm text-muted-foreground">
                   {t('logs.showing', {
                     from: format.number((currentPage - 1) * pageSize + 1),
                     to: format.number(Math.min(currentPage * pageSize, visibleLogs.length)),
                     total: format.number(visibleLogs.length),
                   })}
                 </span>
-                <div className={styles.paginationControls}>
+                <div className="flex items-center gap-2">
                   <Button
                     size="sm"
                     variant="secondary"
@@ -279,7 +287,7 @@ export function LogsPage() {
                   >
                     <ChevronLeft size={14} aria-hidden className="rtl-flip" /> {t('logs.prev')}
                   </Button>
-                  <span className={styles.paginationPage}>
+                  <span className="min-w-[100px] text-center text-sm text-muted-foreground tabular-nums">
                     {t('logs.pageOf', {
                       page: format.number(currentPage),
                       total: format.number(totalPages),
@@ -313,56 +321,59 @@ export function LogsPage() {
         }
       >
         {selected ? (
-          <div className={styles.detailGrid}>
-            <div className={styles.detailLabel}>{t('logs.details.timestamp')}</div>
-            <div className={styles.detailValue} dir="ltr">
+          <div className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-2 text-sm">
+            <div className={detailLabelClass}>{t('logs.details.timestamp')}</div>
+            <div className="min-w-0 break-words" dir="ltr">
               <div>{selected.time}</div>
             </div>
 
-            <div className={styles.detailLabel}>{t('logs.details.level')}</div>
-            <div className={styles.detailValue}>
+            <div className={detailLabelClass}>{t('logs.details.level')}</div>
+            <div className="min-w-0 break-words">
               <Badge tone={toneForLevel(selected.level)}>{levelLabel(selected.level)}</Badge>
             </div>
 
-            <div className={styles.detailLabel}>{t('logs.details.topic')}</div>
-            <div className={styles.detailValue}>
-              <code className={styles.detailMono}>{selected.topic}</code>
+            <div className={detailLabelClass}>{t('logs.details.topic')}</div>
+            <div className="min-w-0 break-words">
+              <code className={detailMonoClass}>{selected.topic}</code>
             </div>
 
-            <div className={styles.detailLabel}>{t('logs.details.message')}</div>
-            <div className={styles.detailValue}>
-              <pre className={styles.detailMessage} dir="ltr">
+            <div className={detailLabelClass}>{t('logs.details.message')}</div>
+            <div className="min-w-0 break-words">
+              <pre
+                className="m-0 whitespace-pre-wrap break-words rounded-sm bg-surface-alt p-2 font-mono text-xs text-foreground"
+                dir="ltr"
+              >
                 {selected.message}
               </pre>
             </div>
 
-            <div className={styles.detailLabel}>{t('logs.details.logId')}</div>
-            <div className={styles.detailValue}>
-              <code className={styles.detailMono}>{selected.id}</code>
+            <div className={detailLabelClass}>{t('logs.details.logId')}</div>
+            <div className="min-w-0 break-words">
+              <code className={detailMonoClass}>{selected.id}</code>
             </div>
 
             {selected.prefix ? (
               <>
-                <div className={styles.detailLabel}>{t('logs.details.prefix')}</div>
-                <div className={styles.detailValue}>
-                  <code className={styles.detailMono}>{selected.prefix}</code>
+                <div className={detailLabelClass}>{t('logs.details.prefix')}</div>
+                <div className="min-w-0 break-words">
+                  <code className={detailMonoClass}>{selected.prefix}</code>
                 </div>
               </>
             ) : null}
 
             {selected.account ? (
               <>
-                <div className={styles.detailLabel}>{t('logs.details.account')}</div>
-                <div className={styles.detailValue}>
-                  <code className={styles.detailMono}>{selected.account}</code>
+                <div className={detailLabelClass}>{t('logs.details.account')}</div>
+                <div className="min-w-0 break-words">
+                  <code className={detailMonoClass}>{selected.account}</code>
                 </div>
               </>
             ) : null}
 
             {selected.count && selected.count > 1 ? (
               <>
-                <div className={styles.detailLabel}>{t('logs.details.count')}</div>
-                <div className={styles.detailValue}>{format.number(selected.count)}</div>
+                <div className={detailLabelClass}>{t('logs.details.count')}</div>
+                <div className="min-w-0 break-words">{format.number(selected.count)}</div>
               </>
             ) : null}
           </div>
