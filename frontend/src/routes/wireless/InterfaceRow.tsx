@@ -28,13 +28,21 @@ export function InterfaceRow({ iface, settings, onToggle, onEdit, onDelete }: Pr
   const { t } = useTranslation('wireless');
   const enabled = !iface.disabled;
   const station = iface.mode ? isStationMode(iface.mode) : false;
+  // A radio with nothing configured has no SSID of its own and none to inherit.
+  const ssid = iface.ssid || settings.ssid;
   return (
     <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 rounded-md border border-border p-3">
       <div className={cn(ICON_TONE, toneClass('primary'))}>
         <Wifi size={14} />
       </div>
       <div>
-        <strong dir="auto">{iface.ssid ?? settings.ssid}</strong>{' '}
+        {ssid ? (
+          <strong dir="auto">{ssid}</strong>
+        ) : (
+          <strong className="font-normal text-muted-foreground italic">
+            {t('interfaces.noSsid')}
+          </strong>
+        )}{' '}
         <span className="text-sm/normal text-muted-foreground">
           (<bdi>{iface.name}</bdi>)
         </span>

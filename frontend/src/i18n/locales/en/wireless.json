@@ -43,6 +43,7 @@
     "description": "SSID, password, band, and security.",
     "addVirtual": "Add virtual",
     "empty": "No wireless interfaces found",
+    "noSsid": "No SSID set",
     "virtual": "Virtual",
     "active": "active",
     "idle": "idle",
