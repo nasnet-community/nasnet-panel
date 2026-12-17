@@ -33,9 +33,9 @@
     "show": "نمایش رمز عبور"
   },
   "select": {
+    "clear": "پاک کردن",
     "noMatches": "موردی یافت نشد",
     "placeholder": "انتخاب کنید…",
-    "searchAriaLabel": "جست‌وجوی گزینه‌ها",
     "searchPlaceholder": "جست‌وجو…",
     "selectedCount_one": "{{count}} مورد انتخاب شده",
     "selectedCount_other": "{{count}} مورد انتخاب شده"
