@@ -1,3 +1,4 @@
+import { cn } from '@nasnet-community/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '../../state/LanguageContext';
@@ -16,7 +17,6 @@ import {
   useToast,
   type DataTableColumn,
 } from '@nasnet/ui';
-import styles from '../FirewallPage.module.scss';
 import {
   addDomesticAddress,
   deleteDomesticAddress,
@@ -193,7 +193,7 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
       key: 'address',
       header: t('firewall.domestic.columns.address'),
       render: (row) => (
-        <span className={styles.mono} dir="ltr">
+        <span className="font-mono text-xs/normal" dir="ltr">
           {row.address}
         </span>
       ),
@@ -204,7 +204,7 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
       header: t('firewall.domestic.columns.timeout'),
       render: (row) =>
         row.timeout ? (
-          <span className={styles.mono}>{row.timeout}</span>
+          <span className="font-mono text-xs/normal">{row.timeout}</span>
         ) : (
           <Badge>{t('firewall.domestic.never')}</Badge>
         ),
@@ -214,7 +214,7 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
       key: 'creationTime',
       header: t('firewall.domestic.columns.created'),
       render: (row) => (
-        <span className={styles.mono} dir="ltr">
+        <span className="font-mono text-xs/normal" dir="ltr">
           {row.creationTime}
         </span>
       ),
@@ -251,7 +251,7 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
 
   return (
     <Card data-testid="domestic-addresses">
-      <CardHeader className={styles.cardHeader}>
+      <CardHeader className="flex-row items-start justify-between gap-3 max-[768px]:flex-col max-[768px]:items-stretch [&>:first-child]:min-w-0">
         <div>
           <CardTitle>
             <Inline>
@@ -261,9 +261,11 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
                   src={countryFlag(country)}
                   alt={countryName(country, language.code)}
                   title={countryName(country, language.code)}
-                  className={
-                    country === 'IR' ? `${styles.flag} ${styles.flagCentered}` : styles.flag
-                  }
+                  // Iran's emblem sits in the middle, so its flag is cropped around the centre.
+                  className={cn(
+                    'h-3.5 w-5 rounded-[2px] object-cover object-left ring-1 ring-border',
+                    country === 'IR' && 'object-center',
+                  )}
                   data-testid="domestic-country-flag"
                 />
               ) : null}
@@ -271,14 +273,18 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
           </CardTitle>
           <CardDescription>{t('firewall.domestic.description')}</CardDescription>
         </div>
-        <div className={styles.headerActions}>
+        <div className="flex shrink-0 items-end gap-2 max-[768px]:shrink max-[768px]:flex-wrap max-[768px]:items-stretch">
           <Button size="sm" variant="success" onClick={() => setAdding(true)} disabled={!creds}>
             <Plus size={14} aria-hidden /> {t('firewall.domestic.add')}
           </Button>
         </div>
       </CardHeader>
 
-      {error ? <div className={styles.errorBanner}>{error}</div> : null}
+      {error ? (
+        <div className="rounded-sm bg-[rgba(239,68,68,0.08)] px-3 py-2 text-sm/normal text-destructive">
+          {error}
+        </div>
+      ) : null}
 
       <DataTable
         columns={columns}

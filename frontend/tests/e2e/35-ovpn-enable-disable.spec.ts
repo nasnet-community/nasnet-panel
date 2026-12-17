@@ -203,6 +203,9 @@ test.describe('OpenVPN server enable and disable', () => {
     const notifications = page.getByRole('region', { name: 'Notifications' });
     await expect(notifications).toContainText('Failed to disable server');
     await expect(notifications).toContainText('OpenVPN server is already disabled');
-    await expect(page.getByRole('row', { name: new RegExp(SERVER_NAME) })).toContainText('Running');
+    // The confirm dialog stays open on failure and hides the page behind it.
+    await expect(
+      page.getByRole('row', { name: new RegExp(SERVER_NAME), includeHidden: true }),
+    ).toContainText('Running');
   });
 });

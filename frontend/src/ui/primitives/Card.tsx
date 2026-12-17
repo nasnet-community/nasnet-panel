@@ -1,49 +1,37 @@
 import React from 'react';
-import styles from './Card.module.scss';
+import { cn } from '@nasnet-community/ui';
 
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
+export { CardAction, CardContent, CardDescription, CardTitle } from '@nasnet-community/ui';
 
-type DivProps = React.HTMLAttributes<HTMLElement>;
-
-export const Card = React.forwardRef<HTMLElement, DivProps>(function Card(
-  { className, children, ...rest },
+// @nasnet-community/ui's card look with the panel's original box layout: a
+// block body, and a flex-column header and footer spaced by margins. Pages
+// override the header's flex direction, so it stays flex rather than grid.
+export const Card = React.forwardRef<HTMLElement, React.HTMLAttributes<HTMLElement>>(function Card(
+  { className, ...rest },
   ref,
 ) {
+  // A <section>, so a card named with aria-labelledby is a region landmark.
   return (
-    <section ref={ref} className={cx(styles.card, className)} {...rest}>
-      {children}
-    </section>
+    <section
+      ref={ref}
+      data-slot="card"
+      className={cn(
+        'rounded-lg border border-border bg-card p-6 text-card-foreground shadow-sm',
+        className,
+      )}
+      {...rest}
+    />
   );
 });
 
-export const CardHeader: React.FC<DivProps> = ({ className, children, ...rest }) => (
-  <header className={cx(styles.header, className)} {...rest}>
-    {children}
-  </header>
-);
-
-export const CardTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
+export const CardHeader: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
   className,
-  children,
   ...rest
 }) => (
-  <h3 className={cx(styles.title, className)} {...rest}>
-    {children}
-  </h3>
+  <div data-slot="card-header" className={cn('mb-4 flex flex-col gap-1', className)} {...rest} />
 );
 
-export const CardDescription: React.FC<React.HTMLAttributes<HTMLParagraphElement>> = ({
+export const CardFooter: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
   className,
-  children,
   ...rest
-}) => (
-  <p className={cx(styles.description, className)} {...rest}>
-    {children}
-  </p>
-);
-
-export const CardFooter: React.FC<DivProps> = ({ className, children, ...rest }) => (
-  <footer className={cx(styles.footer, className)} {...rest}>
-    {children}
-  </footer>
-);
+}) => <div data-slot="card-footer" className={cn('mt-4 flex gap-2', className)} {...rest} />;

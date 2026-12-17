@@ -53,7 +53,44 @@ import { useSession } from '../state/SessionContext';
 import { RouterTabBar } from '../layout/RouterTabBar';
 import { useFormat } from '../utils/useFormat';
 import { NewsletterCard } from './NewsletterCard';
-import styles from './UpdatesPage.module.scss';
+import {
+  CARD_HEADER,
+  CARD_HEADER_ICON,
+  CARD_HEADER_LEFT,
+  CARD_HEADER_NOTE,
+  CARD_HEADER_TITLE_ROW,
+  UP_TO_DATE,
+  UP_TO_DATE_ICON,
+} from './updatesClasses';
+
+const VERSION_TRACK = 'flex items-stretch gap-3 max-[480px]:flex-col max-[480px]:items-stretch';
+const VERSION_STOP_BASE =
+  'flex flex-1 flex-col gap-1.5 rounded-md border p-3 transition-[border-color,box-shadow] duration-160 ease-[ease]';
+const VERSION_STOP = `${VERSION_STOP_BASE} border-border bg-surface`;
+const VERSION_STOP_HIGHLIGHT = `${VERSION_STOP_BASE} border-[rgba(224,168,46,0.45)] bg-[rgba(224,168,46,0.08)] shadow-[0_0_0_4px_rgba(224,168,46,0.08)]`;
+const VERSION_STOP_LABEL =
+  'inline-flex items-center gap-1 text-xs/normal font-semibold tracking-[0.08em] text-muted-foreground uppercase';
+const VERSION_STOP_VALUE =
+  '[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-base/normal font-semibold tracking-[0.02em] text-foreground';
+// Points from current to latest version, so it follows the reading direction; stacked on
+// mobile it points down in either direction.
+const VERSION_ARROW_BASE =
+  'shrink-0 self-center rtl:-scale-x-100 max-[480px]:rotate-90 max-[480px]:rtl:scale-x-100';
+const VERSION_ARROW = `${VERSION_ARROW_BASE} text-muted-foreground`;
+const VERSION_ARROW_ACTIVE = `${VERSION_ARROW_BASE} text-warning`;
+const META_ROW = 'flex flex-wrap gap-2';
+const META_PILL_BASE =
+  'inline-flex items-center gap-1.5 rounded-pill border border-border bg-surface px-2.5 py-1 text-xs/normal font-medium [&_span]:text-foreground';
+const META_PILL = `${META_PILL_BASE} text-muted-foreground`;
+// On an <a>, the global link colour needs overriding.
+const META_PILL_LINK = `${META_PILL_BASE} cursor-pointer text-muted-foreground transition-[border-color] duration-160 ease-[ease] hover:border-muted-foreground`;
+const BADGE_ROW = 'inline-flex flex-wrap items-center gap-2';
+const EMPTY_NOTE = 'p-3 text-center text-sm/normal text-muted-foreground';
+const ACTIONS = 'flex flex-wrap justify-end gap-2';
+const CHANGELOG =
+  'flex max-h-[220px] flex-col gap-1 overflow-y-auto rounded-md bg-surface-alt p-3 text-sm/normal whitespace-pre-wrap text-foreground [&_li+li]:mt-1 [&_ul]:m-0 [&_ul]:ps-5 [&_ul]:text-sm/normal [&_ul]:text-foreground';
+const WARNING_NOTE =
+  'm-0 flex items-start gap-2 rounded-sm bg-[color-mix(in_srgb,var(--note-tone)_12%,transparent)] px-3 py-2 text-sm/normal text-foreground';
 
 // The panel pulls the new image, restarts, and may then reconfigure the router.
 const APP_UPDATE_TIMEOUT_MS = 15 * 60 * 1000;
@@ -120,13 +157,13 @@ function isValidDate(value: string): boolean {
 
 function VersionTrackSkeleton() {
   return (
-    <div className={styles.versionTrack} aria-busy>
-      <div className={styles.versionStop}>
+    <div className={VERSION_TRACK} aria-busy>
+      <div className={VERSION_STOP}>
         <Skeleton width={64} height={10} />
         <Skeleton width={96} height={18} style={{ marginTop: 8 }} />
       </div>
-      <ArrowRight size={20} aria-hidden className={styles.versionArrow} />
-      <div className={styles.versionStop}>
+      <ArrowRight size={20} aria-hidden className={VERSION_ARROW} />
+      <div className={VERSION_STOP}>
         <Skeleton width={64} height={10} />
         <Skeleton width={96} height={18} style={{ marginTop: 8 }} />
       </div>
@@ -136,7 +173,7 @@ function VersionTrackSkeleton() {
 
 function MetaRowSkeleton() {
   return (
-    <div className={styles.metaRow} aria-busy>
+    <div className={META_ROW} aria-busy>
       <Skeleton width={120} height={26} radius={999} />
       <Skeleton width={90} height={26} radius={999} />
     </div>
@@ -166,7 +203,7 @@ export function UpdatesPage() {
           </div>
         </PageHeader>
 
-        <div className={styles.cardGrid}>
+        <div className="grid grid-cols-2 gap-4 max-[768px]:grid-cols-1">
           <AppUpdateCard />
           <FirmwareUpdateCard />
           <NewsletterCard />
@@ -441,15 +478,15 @@ function AppUpdateCard() {
   return (
     <Card>
       <Stack>
-        <div className={styles.cardHeader}>
-          <div className={styles.cardHeaderLeft}>
-            <div className={styles.cardHeaderTitleRow}>
-              <span className={styles.cardHeaderIcon}>
+        <div className={CARD_HEADER}>
+          <div className={CARD_HEADER_LEFT}>
+            <div className={CARD_HEADER_TITLE_ROW}>
+              <span className={CARD_HEADER_ICON}>
                 <AppWindow size={18} aria-hidden />
               </span>
               <h3 style={{ margin: 0 }}>{t('updates.app.title')}</h3>
             </div>
-            <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: 'var(--font-sm)' }}>
+            <p className={CARD_HEADER_NOTE}>
               {!releases
                 ? t('updates.app.keepUpToDate')
                 : updateAvailable
@@ -458,7 +495,7 @@ function AppUpdateCard() {
             </p>
           </div>
           {releases ? (
-            <span className={styles.badgeRow}>
+            <span className={BADGE_ROW}>
               <Badge tone={updateAvailable ? 'warning' : 'success'}>
                 {updateAvailable ? null : (
                   <Check
@@ -475,17 +512,17 @@ function AppUpdateCard() {
         </div>
 
         {!ready ? (
-          <p className={styles.emptyNote}>{t('updates.app.connectFirst')}</p>
+          <p className={EMPTY_NOTE}>{t('updates.app.connectFirst')}</p>
         ) : (
           <>
-            <div className={styles.metaRow}>
+            <div className={META_ROW}>
               {appVersion ? (
-                <div className={styles.metaPill}>
+                <div className={META_PILL}>
                   <Tag size={14} aria-hidden />
                   <span>{appVersion}</span>
                 </div>
               ) : null}
-              <div className={styles.channelField}>
+              <div className="ms-auto min-w-[180px]">
                 <Select
                   aria-label={t('updates.app.channel')}
                   value={channel ?? ''}
@@ -529,16 +566,16 @@ function AppUpdateCard() {
             ) : null}
 
             {releases && !updateAvailable ? (
-              <div className={styles.upToDate}>
-                <CheckCircle2 size={22} aria-hidden className={styles.upToDateIcon} />
-                <div className={styles.upToDateBody}>
-                  <span className={styles.versionStopLabel}>
+              <div className={UP_TO_DATE}>
+                <CheckCircle2 size={22} aria-hidden className={UP_TO_DATE_ICON} />
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className={VERSION_STOP_LABEL}>
                     <Tag size={12} aria-hidden /> {t('updates.current')}
                   </span>
-                  <span className={styles.versionStopValue} data-testid="app-current-version">
+                  <span className={VERSION_STOP_VALUE} data-testid="app-current-version">
                     {appVersion ?? '—'}
                   </span>
-                  <span className={styles.channelNote}>
+                  <span className="text-sm/normal text-muted-foreground">
                     {t('updates.app.latestInChannel', {
                       channel: channel ? t(`updates.app.channels.${channel}`) : '',
                     })}
@@ -548,8 +585,8 @@ function AppUpdateCard() {
             ) : null}
 
             {releases && !updateAvailable && hasOlder ? (
-              <div className={styles.olderField}>
-                <span className={styles.versionStopLabel}>
+              <div className="flex flex-col gap-1">
+                <span className={VERSION_STOP_LABEL}>
                   <History size={12} aria-hidden /> {t('updates.app.olderVersions')}
                 </span>
                 <Select
@@ -566,22 +603,18 @@ function AppUpdateCard() {
             {releases?.length && selected ? (
               <>
                 {updateAvailable ? (
-                  <div className={styles.versionTrack}>
-                    <div className={styles.versionStop}>
-                      <span className={styles.versionStopLabel}>
+                  <div className={VERSION_TRACK}>
+                    <div className={VERSION_STOP}>
+                      <span className={VERSION_STOP_LABEL}>
                         <Tag size={12} aria-hidden /> {t('updates.current')}
                       </span>
-                      <span className={styles.versionStopValue} data-testid="app-current-version">
+                      <span className={VERSION_STOP_VALUE} data-testid="app-current-version">
                         {appVersion ?? '—'}
                       </span>
                     </div>
-                    <ArrowRight
-                      size={20}
-                      aria-hidden
-                      className={`${styles.versionArrow} ${styles.versionArrowActive}`}
-                    />
-                    <div className={`${styles.versionStop} ${styles.versionStopHighlight}`}>
-                      <span className={styles.versionStopLabel}>
+                    <ArrowRight size={20} aria-hidden className={VERSION_ARROW_ACTIVE} />
+                    <div className={VERSION_STOP_HIGHLIGHT}>
+                      <span className={VERSION_STOP_LABEL}>
                         <Sparkles size={12} aria-hidden /> {t('updates.app.version')}
                       </span>
                       <Select
@@ -595,9 +628,9 @@ function AppUpdateCard() {
                   </div>
                 ) : null}
 
-                <div className={styles.metaRow}>
+                <div className={META_ROW}>
                   {releaseDate ? (
-                    <div className={styles.metaPill}>
+                    <div className={META_PILL}>
                       <CalendarClock size={14} aria-hidden />
                       <span>{releaseDate}</span>
                     </div>
@@ -607,7 +640,7 @@ function AppUpdateCard() {
                   ) : null}
                   {selected.releaseUrl ? (
                     <a
-                      className={`${styles.metaPill} ${styles.metaPillLink}`}
+                      className={META_PILL_LINK}
                       href={selected.releaseUrl}
                       target="_blank"
                       rel="noreferrer"
@@ -618,8 +651,8 @@ function AppUpdateCard() {
                   ) : null}
                 </div>
 
-                <div className={styles.changelog}>
-                  <span className={styles.versionStopLabel}>{t('updates.app.changelog')}</span>
+                <div className={CHANGELOG}>
+                  <span className={VERSION_STOP_LABEL}>{t('updates.app.changelog')}</span>
                   {selected.changelog.length ? (
                     <ul>
                       {selected.changelog.map((line, i) => (
@@ -629,22 +662,29 @@ function AppUpdateCard() {
                       ))}
                     </ul>
                   ) : (
-                    <p className={styles.emptyNote}>{t('updates.app.noChangelog')}</p>
+                    <p className={EMPTY_NOTE}>{t('updates.app.noChangelog')}</p>
                   )}
                 </div>
 
                 {reconfigWarning && !blockedReason ? (
                   <p
-                    className={`${styles.warningNote} ${selected.downgrade ? styles.warningNoteDanger : ''}`}
+                    className={`${WARNING_NOTE} ${selected.downgrade ? '[--note-tone:var(--destructive)]' : '[--note-tone:var(--warning)]'}`}
                     role="note"
                   >
-                    <TriangleAlert size={16} aria-hidden className={styles.warningNoteIcon} />
+                    <TriangleAlert
+                      size={16}
+                      aria-hidden
+                      className="mt-0.5 shrink-0 text-(--note-tone)"
+                    />
                     <span>{reconfigWarning}</span>
                   </p>
                 ) : null}
 
                 {blockedReason ? (
-                  <p className={styles.blockedNote} role="note">
+                  <p
+                    className="m-0 rounded-sm bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] px-3 py-2 text-sm/normal text-foreground"
+                    role="note"
+                  >
                     {blockedReason}
                   </p>
                 ) : null}
@@ -666,7 +706,7 @@ function AppUpdateCard() {
             ) : null}
 
             {selected ? (
-              <div className={styles.actions}>
+              <div className={ACTIONS}>
                 <Button
                   variant={selected.downgrade ? 'danger' : 'success'}
                   onClick={() => setConfirming(true)}
@@ -926,22 +966,22 @@ function FirmwareUpdateCard() {
   return (
     <Card>
       <Stack>
-        <div className={styles.cardHeader}>
-          <div className={styles.cardHeaderLeft}>
-            <div className={styles.cardHeaderTitleRow}>
-              <span className={styles.cardHeaderIcon}>
+        <div className={CARD_HEADER}>
+          <div className={CARD_HEADER_LEFT}>
+            <div className={CARD_HEADER_TITLE_ROW}>
+              <span className={CARD_HEADER_ICON}>
                 <RouterOSIcon size={18} />
               </span>
               <h3 style={{ margin: 0 }}>{t('updates.firmware.title')}</h3>
             </div>
-            <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: 'var(--font-sm)' }}>
+            <p className={CARD_HEADER_NOTE}>
               {targetRouter
                 ? t('updates.firmware.installOn', { name: targetRouter.name })
                 : t('updates.firmware.connect')}
             </p>
           </div>
           {check ? (
-            <span className={styles.badgeRow}>
+            <span className={BADGE_ROW}>
               <Badge tone={check.updateAvailable ? 'warning' : 'success'}>
                 {check.updateAvailable ? null : (
                   <Check
@@ -958,7 +998,7 @@ function FirmwareUpdateCard() {
         </div>
 
         {!ready ? (
-          <p className={styles.emptyNote}>{t('updates.firmware.connectFirst')}</p>
+          <p className={EMPTY_NOTE}>{t('updates.firmware.connectFirst')}</p>
         ) : (
           <>
             {loading && !check ? (
@@ -968,21 +1008,21 @@ function FirmwareUpdateCard() {
               </>
             ) : null}
 
-            {error ? <p className={styles.emptyNote}>{error}</p> : null}
+            {error ? <p className={EMPTY_NOTE}>{error}</p> : null}
 
             {check ? (
               <>
-                <div className={styles.metaRow}>
-                  <div className={styles.metaPill}>
+                <div className={META_ROW}>
+                  <div className={META_PILL}>
                     <RouterIcon size={14} aria-hidden />
                     <span>{targetRouter?.name ?? '—'}</span>
                   </div>
-                  <div className={styles.metaPill}>
+                  <div className={META_PILL}>
                     <RouterIcon size={14} aria-hidden />
                     <span>{channel || '—'}</span>
                   </div>
                   {meta?.scheduledTime ? (
-                    <div className={styles.metaPill}>
+                    <div className={META_PILL}>
                       <CalendarClock size={14} aria-hidden />
                       <span>{meta.scheduledTime}</span>
                     </div>
@@ -990,37 +1030,29 @@ function FirmwareUpdateCard() {
                 </div>
 
                 {check.updateAvailable ? (
-                  <div className={styles.versionTrack}>
-                    <div className={styles.versionStop}>
-                      <span className={styles.versionStopLabel}>
+                  <div className={VERSION_TRACK}>
+                    <div className={VERSION_STOP}>
+                      <span className={VERSION_STOP_LABEL}>
                         <Tag size={12} aria-hidden /> {t('updates.current')}
                       </span>
-                      <span className={styles.versionStopValue}>
-                        {check.installedVersion || '—'}
-                      </span>
+                      <span className={VERSION_STOP_VALUE}>{check.installedVersion || '—'}</span>
                     </div>
-                    <ArrowRight
-                      size={20}
-                      aria-hidden
-                      className={`${styles.versionArrow} ${styles.versionArrowActive}`}
-                    />
-                    <div className={`${styles.versionStop} ${styles.versionStopHighlight}`}>
-                      <span className={styles.versionStopLabel}>
+                    <ArrowRight size={20} aria-hidden className={VERSION_ARROW_ACTIVE} />
+                    <div className={VERSION_STOP_HIGHLIGHT}>
+                      <span className={VERSION_STOP_LABEL}>
                         <Sparkles size={12} aria-hidden /> {t('updates.latest')}
                       </span>
-                      <span className={styles.versionStopValue}>{check.latestVersion || '—'}</span>
+                      <span className={VERSION_STOP_VALUE}>{check.latestVersion || '—'}</span>
                     </div>
                   </div>
                 ) : (
-                  <div className={styles.upToDate}>
-                    <CheckCircle2 size={22} aria-hidden className={styles.upToDateIcon} />
-                    <div className={styles.upToDateBody}>
-                      <span className={styles.versionStopLabel}>
+                  <div className={UP_TO_DATE}>
+                    <CheckCircle2 size={22} aria-hidden className={UP_TO_DATE_ICON} />
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      <span className={VERSION_STOP_LABEL}>
                         <Tag size={12} aria-hidden /> {t('updates.current')}
                       </span>
-                      <span className={styles.versionStopValue}>
-                        {check.installedVersion || '—'}
-                      </span>
+                      <span className={VERSION_STOP_VALUE}>{check.installedVersion || '—'}</span>
                     </div>
                   </div>
                 )}
@@ -1042,7 +1074,7 @@ function FirmwareUpdateCard() {
             ) : null}
 
             {check?.updateAvailable || downloaded || installing ? (
-              <div className={styles.actions}>
+              <div className={ACTIONS}>
                 <Button
                   variant="success"
                   onClick={() => setConfirming(true)}

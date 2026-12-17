@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { useFormat } from '../../../utils/useFormat';
 import { Badge, Button, CardDescription, CardHeader, CardTitle, Input } from '@nasnet/ui';
-import styles from '../../VPNPage.module.scss';
 
 interface Action {
   label: string;
@@ -40,7 +39,7 @@ export function SectionHeader({
   const format = useFormat();
   const actions = [...(extraActions ?? []), ...(action ? [action] : [])];
   return (
-    <CardHeader className={styles.sectionHeader}>
+    <CardHeader className="flex-row items-start justify-between gap-3 max-[640px]:flex-col max-[640px]:items-stretch [&>:first-child]:min-w-0">
       <div>
         <CardTitle>
           {title}
@@ -53,11 +52,11 @@ export function SectionHeader({
         </CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
-      <div className={styles.headerActions}>
+      <div className="flex flex-wrap items-center justify-end gap-2 max-[640px]:justify-start">
         {filters}
         {search ? (
           <Input
-            className={styles.headerSearch}
+            className="w-[200px] min-w-[160px] max-[640px]:w-full max-[640px]:min-w-0 max-[640px]:flex-[1_1_100%]"
             value={search.value}
             onChange={(e) => search.onChange(e.target.value)}
             placeholder={search.placeholder}

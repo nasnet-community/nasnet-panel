@@ -2,7 +2,6 @@ import { useParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, FormError, Stack, Stepper } from '@nasnet/ui';
-import styles from './EasyConfigWizard.module.scss';
 import { messageText, stepTitle, stepsForMode } from './easy-config/state';
 import { useEasyConfig } from './easy-config/useEasyConfig';
 import { ModeStep } from './easy-config/steps/ModeStep';
@@ -49,17 +48,9 @@ export function EasyConfigWizard() {
   };
 
   const footer = (
-    <div className={styles.stepFooter}>
+    <div className="mt-[15px] flex flex-col gap-2">
       {state.error && !dialogOpen ? <FormError>{messageText(state.error)}</FormError> : null}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'flex-start',
-          gap: 'var(--space-sm)',
-          width: '100%',
-        }}
-      >
+      <div className="flex w-full items-center justify-start gap-2">
         {activeIndex > 0 ? (
           <Button variant="ghost" onClick={goPrev} disabled={state.applying}>
             {t('nav.back')}

@@ -343,14 +343,14 @@ export function EditWgClientDialog({ creds, client, onCancel, onSaved }: Props) 
                 <Switch
                   label={t('shared.enabled')}
                   checked={!draft.disabled}
-                  onChange={(e) => set('disabled', !e.target.checked)}
+                  onCheckedChange={(checked) => set('disabled', !checked)}
                 />
               </Label>
             </FieldRow>
             {peers.length > 0 ? (
               peers.map((peer, index) => (
                 <Fragment key={peer.id || peer.name}>
-                  <hr style={{ border: 'none', borderTop: '1px solid var(--color-border)' }} />
+                  <hr className="border-0 border-t border-border" />
                   <div
                     style={{
                       display: 'flex',
@@ -456,7 +456,7 @@ export function EditWgClientDialog({ creds, client, onCancel, onSaved }: Props) 
                 </Fragment>
               ))
             ) : (
-              <p style={{ color: 'var(--color-muted)' }}>{t('wgClientEdit.noPeers')}</p>
+              <p className="text-muted-foreground">{t('wgClientEdit.noPeers')}</p>
             )}
             {error ? <FormError role="alert">{error}</FormError> : null}
           </FieldStack>

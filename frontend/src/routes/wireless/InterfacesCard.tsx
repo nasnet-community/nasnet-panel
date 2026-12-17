@@ -2,7 +2,6 @@ import { Plus, Wifi } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, CardDescription, CardHeader, CardTitle } from '@nasnet/ui';
 import type { Interface, WirelessSettings } from '../../api';
-import styles from '../WirelessPage.module.scss';
 import { InterfaceRow } from './InterfaceRow';
 
 interface Props {
@@ -26,7 +25,7 @@ export function InterfacesCard({
   const total = interfaces.length;
   return (
     <Card>
-      <CardHeader className={styles.cardHeaderRow}>
+      <CardHeader className="flex-row! items-center justify-between gap-3">
         <div>
           <CardTitle>{t('interfaces.title')}</CardTitle>
           <CardDescription>{t('interfaces.description')}</CardDescription>
@@ -38,7 +37,7 @@ export function InterfacesCard({
         ) : null}
       </CardHeader>
       {settings && total > 0 ? (
-        <div className={styles.interfaceGrid}>
+        <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
           {interfaces.map((iface) => (
             <InterfaceRow
               key={iface.name}
@@ -51,7 +50,7 @@ export function InterfacesCard({
           ))}
         </div>
       ) : (
-        <div className={styles.emptyBlock}>
+        <div className="flex flex-col items-center gap-2 py-8 text-muted-foreground">
           <Wifi size={28} aria-hidden />
           <span>{t('interfaces.empty')}</span>
         </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import { Blocks, Download, ExternalLink, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
+import { cn } from '@nasnet-community/ui';
 import {
   Badge,
   Button,
@@ -38,7 +39,6 @@ import {
   TelegramMtprotoLogo,
   XrayLogo,
 } from './plugins/PluginLogos';
-import styles from './PluginsPage.module.scss';
 
 const PLUGIN_INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -98,7 +98,7 @@ function PluginIcon({ plugin }: { plugin: PluginInfoResponse }) {
     const Fallback = FALLBACK_LOGOS[plugin.id];
     if (Fallback) return <Fallback size={56} />;
     return (
-      <span className={styles.cardIconFallback}>
+      <span className="flex size-14 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-muted-foreground">
         <Blocks size={32} aria-hidden />
       </span>
     );
@@ -109,7 +109,7 @@ function PluginIcon({ plugin }: { plugin: PluginInfoResponse }) {
       alt=""
       width={56}
       height={56}
-      className={styles.cardIcon}
+      className="shrink-0 rounded-md object-contain"
       onError={() => setBroken(true)}
     />
   );
@@ -122,14 +122,17 @@ function capitalize(value: string): string {
 }
 
 function PluginNote({ note, failed }: { note: string; failed: boolean }) {
-  const className = failed ? styles.cardNoteFailed : styles.cardNote;
+  const className = cn(
+    'm-0 text-xs/normal break-words',
+    failed ? 'text-destructive' : 'text-muted-foreground',
+  );
   const match = NOTE_PROGRESS_RE.exec(note);
   if (!match) return <p className={className}>{capitalize(note)}</p>;
   const [, text, percent, size] = match;
   return (
     <p className={className}>
       {capitalize(text)}
-      <Badge tone={failed ? 'danger' : 'info'} className={styles.noteBadge}>
+      <Badge tone={failed ? 'danger' : 'info'} className="ms-1 whitespace-nowrap">
         {percent} / {size}
       </Badge>
     </p>
@@ -152,17 +155,20 @@ function statusBadge(
 
 function CardSkeleton() {
   return (
-    <article className={styles.card} aria-busy>
-      <div className={styles.cardTop}>
+    <article
+      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5 shadow-sm transition-[border-color,translate,box-shadow] duration-(--dur-base) ease-out hover:-translate-y-0.5 hover:shadow-md"
+      aria-busy
+    >
+      <div className="flex items-start gap-3">
         <Skeleton width={56} height={56} radius={14} />
-        <Stack $gap="8px" className={styles.cardHead}>
+        <Stack $gap="8px" className="min-w-0 flex-1">
           <Skeleton width={140} height={18} />
           <Skeleton width={100} height={12} />
         </Stack>
       </div>
       <Skeleton width={220} height={12} />
       <Skeleton width={180} height={12} />
-      <div className={styles.cardActions}>
+      <div className="mt-2 flex items-center justify-between gap-3">
         <Skeleton width={72} height={22} radius={999} />
         <Skeleton width={90} height={28} radius={8} />
       </div>
@@ -463,13 +469,16 @@ export function PluginsPage() {
   return (
     <PageShell>
       {containerSupport === false ? (
-        <div className={styles.unsupported} role="alert">
-          <TriangleAlert size={16} aria-hidden className={styles.unsupportedIcon} />
+        <div
+          className="flex items-start gap-1 rounded-sm border border-warning bg-surface-alt p-2 text-sm/normal [&_p]:m-0"
+          role="alert"
+        >
+          <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
           <p>{t('plugins.unsupported')}</p>
         </div>
       ) : null}
       {loading && plugins.length === 0 ? (
-        <div className={styles.grid}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
           {Array.from({ length: 4 }, (_, i) => (
             <CardSkeleton key={i} />
           ))}
@@ -483,7 +492,7 @@ export function PluginsPage() {
       ) : plugins.length === 0 ? (
         <EmptyState title={t('plugins.noneTitle')} description={t('plugins.noneDescription')} />
       ) : (
-        <div className={styles.grid}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
           {plugins.map((plugin) => {
             const localInstall = installs[plugin.id];
             const localUpdate = updates[plugin.id];
@@ -495,14 +504,20 @@ export function PluginsPage() {
             // so the installed-plugins store also counts.
             const installed = plugin.installed || installedIds.has(plugin.id);
             return (
-              <article key={plugin.id} className={styles.card}>
-                <div className={styles.cardTop}>
+              <article
+                key={plugin.id}
+                className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5 shadow-sm transition-[border-color,translate,box-shadow] duration-(--dur-base) ease-out hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <div className="flex items-start gap-3">
                   <PluginIcon plugin={plugin} />
-                  <Stack $gap="0" className={styles.cardHead}>
-                    <h3 className={styles.cardTitle} title={plugin.name}>
+                  <Stack $gap="0" className="min-w-0 flex-1">
+                    <h3
+                      className="m-0 truncate text-lg/normal font-semibold text-foreground"
+                      title={plugin.name}
+                    >
                       {plugin.name}
                     </h3>
-                    <p className={styles.cardAuthor}>
+                    <p className="m-0 truncate text-xs/normal text-muted-foreground">
                       <Trans
                         t={t}
                         i18nKey="plugins.byAuthor"
@@ -514,13 +529,13 @@ export function PluginsPage() {
                               href={plugin.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className={styles.cardAuthorLink}
+                              className="text-primary focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             />
                           ),
                         }}
                       />
                     </p>
-                    <p className={styles.cardAuthor}>
+                    <p className="m-0 truncate text-xs/normal text-muted-foreground">
                       {plugin.updateAvailable && plugin.installedVersion
                         ? t('plugins.versionWithUpdate', {
                             installed: plugin.installedVersion,
@@ -530,20 +545,20 @@ export function PluginsPage() {
                     </p>
                   </Stack>
                 </div>
-                <div className={styles.badgeGroup}>
-                  <Badge tone="neutral" className={styles.categoryBadge}>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Badge tone="neutral" className="shrink-0">
                     {plugin.category}
                   </Badge>
                   {badge ? (
                     <Badge tone={badge.tone}>{t(`plugins.status.${badge.status}`)}</Badge>
                   ) : null}
                 </div>
-                <p className={styles.cardDesc}>{plugin.tagline}</p>
+                <p className="m-0 flex-1 text-sm/normal text-muted-foreground">{plugin.tagline}</p>
                 {plugin.note ? <PluginNote note={plugin.note} failed={plugin.failed} /> : null}
                 {progress ? (
                   <Progress value={progress.value} label={t(`plugins.progress.${progress.step}`)} />
                 ) : null}
-                <div className={styles.cardActions}>
+                <div className="mt-2 flex items-center justify-between gap-3">
                   {installing ? (
                     <Button variant="primary" size="sm" loading>
                       {t('plugins.installing')}
@@ -553,7 +568,7 @@ export function PluginsPage() {
                       {t('plugins.updating')}
                     </Button>
                   ) : installed ? (
-                    <div className={styles.cardButtons}>
+                    <div className="flex shrink-0 items-center gap-1">
                       {plugin.failed ? null : (
                         <ButtonLink
                           variant="primary"
@@ -578,7 +593,7 @@ export function PluginsPage() {
                       <Button
                         variant="secondary"
                         size="sm"
-                        className={styles.uninstallButton}
+                        className="hover:not-disabled:border-destructive hover:not-disabled:bg-destructive hover:not-disabled:text-white"
                         onClick={() => setConfirmingUninstall(plugin)}
                         loading={uninstallingId === plugin.id}
                       >
@@ -630,7 +645,7 @@ export function PluginsPage() {
           <Checkbox
             label={t('plugins.confirmUninstall.deleteData')}
             checked={deletePluginData}
-            onChange={(e) => setDeletePluginData(e.target.checked)}
+            onCheckedChange={(checked) => setDeletePluginData(checked)}
           />
         ) : null}
       </ConfirmDialog>

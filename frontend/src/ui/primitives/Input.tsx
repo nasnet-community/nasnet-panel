@@ -1,30 +1,20 @@
 import React from 'react';
-import styles from './Input.module.scss';
+import { cn } from '@nasnet-community/ui';
 
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
-
-export const Input = React.forwardRef<
-  HTMLInputElement,
-  React.InputHTMLAttributes<HTMLInputElement>
->(function Input({ className, ...rest }, ref) {
-  return <input ref={ref} className={cx(styles.input, className)} {...rest} />;
-});
-
-export const Textarea = React.forwardRef<
-  HTMLTextAreaElement,
-  React.TextareaHTMLAttributes<HTMLTextAreaElement>
->(function Textarea({ className, ...rest }, ref) {
-  return <textarea ref={ref} className={cx(styles.textarea, className)} {...rest} />;
-});
+export { Input, Textarea } from '@nasnet-community/ui';
 
 interface LabelProps extends React.LabelHTMLAttributes<HTMLLabelElement> {
   as?: 'label' | 'div' | 'span';
 }
 
+// The panel's label wraps its field: caption on top, control below.
 export const Label: React.FC<LabelProps> = ({ as = 'label', className, children, ...rest }) => {
   const Tag = as as 'label';
   return (
-    <Tag className={cx(styles.label, className)} {...rest}>
+    <Tag
+      className={cn('flex flex-col gap-1 text-sm font-medium text-muted-foreground', className)}
+      {...rest}
+    >
       {children}
     </Tag>
   );
@@ -32,30 +22,20 @@ export const Label: React.FC<LabelProps> = ({ as = 'label', className, children,
 
 export const FieldRow: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
   className,
-  children,
   ...rest
 }) => (
-  <div className={cx(styles.fieldRow, className)} {...rest}>
-    {children}
-  </div>
+  <div
+    className={cn('grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4', className)}
+    {...rest}
+  />
 );
 
 export const FieldStack: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
   className,
-  children,
   ...rest
-}) => (
-  <div className={cx(styles.fieldStack, className)} {...rest}>
-    {children}
-  </div>
-);
+}) => <div className={cn('flex flex-col gap-3', className)} {...rest} />;
 
 export const FormError: React.FC<React.HTMLAttributes<HTMLSpanElement>> = ({
   className,
-  children,
   ...rest
-}) => (
-  <span className={cx(styles.formError, className)} {...rest}>
-    {children}
-  </span>
-);
+}) => <span className={cn('text-sm text-destructive', className)} {...rest} />;

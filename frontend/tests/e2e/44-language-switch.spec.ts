@@ -65,12 +65,12 @@ test.describe('Language switch', () => {
     await seedHeaderRouter({ resetMocks, seedRouter, mockOverviewBackend });
     await page.goto('/router/rtr_lang');
 
-    await expect(page.locator('footer')).toContainText('© 2026 Nasnet Panel');
+    await expect(page.getByRole('contentinfo')).toContainText('© 2026 Nasnet Panel');
     await chooseLanguage(page, 'فارسی');
 
     await expect(page.locator('header')).toContainText('نس‌نت پنل');
     // Farsi always writes numbers in Persian digits.
-    await expect(page.locator('footer')).toContainText('© ۲۰۲۶ نس‌نت پنل');
+    await expect(page.getByRole('contentinfo')).toContainText('© ۲۰۲۶ نس‌نت پنل');
     await expect(page.getByRole('tab', { name: 'نمای کلی' }).first()).toBeAttached();
     await expect(page.getByRole('link', { name: 'مطالعهٔ راهنمای کاربر' })).toHaveAttribute(
       'href',

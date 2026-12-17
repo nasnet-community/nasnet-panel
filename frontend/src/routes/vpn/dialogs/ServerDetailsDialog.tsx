@@ -1,3 +1,4 @@
+import { cn } from '@nasnet-community/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,7 +11,6 @@ import {
   useToast,
 } from '@nasnet/ui';
 import { Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
-import styles from '../../VPNPage.module.scss';
 import i18n from '../../../i18n';
 import {
   ApiError,
@@ -164,7 +164,7 @@ export function ServerDetailsDialog({ server, creds, onClose }: Props) {
         }
       >
         {loading ? <p>{t('shared.loading')}</p> : null}
-        {error ? <p style={{ color: 'var(--color-danger)' }}>{error}</p> : null}
+        {error ? <p className="text-destructive">{error}</p> : null}
         {details && server ? (
           <DetailsBody
             server={server}
@@ -476,7 +476,7 @@ function PeersSection({
         </Button>
       </div>
       {peers.length === 0 ? (
-        <p style={{ color: 'var(--color-muted)' }}>{t('details.peers.empty')}</p>
+        <p className="text-muted-foreground">{t('details.peers.empty')}</p>
       ) : (
         <DataTable
           columns={[
@@ -567,7 +567,11 @@ function peerEndpoint(p: WireguardPeerResponse): string {
 }
 
 function DList({ children }: { children: React.ReactNode }) {
-  return <dl className={styles.detailsList}>{children}</dl>;
+  return (
+    <dl className="m-0 grid grid-cols-[140px_minmax(0,1fr)_140px_minmax(0,1fr)] gap-x-4 gap-y-2 max-[640px]:grid-cols-[110px_minmax(0,1fr)] max-[640px]:gap-x-3 max-[420px]:grid-cols-[minmax(0,1fr)] max-[420px]:gap-y-1">
+      {children}
+    </dl>
+  );
 }
 
 function Row({
@@ -585,8 +589,12 @@ function Row({
   const empty = value === '' || value === null || value === undefined;
   return (
     <>
-      <dt className={styles.detailsLabel}>{label}</dt>
-      <dd className={`${styles.detailsValue}${wide ? ` ${styles.detailsValueWide}` : ''}`}>
+      <dt className="text-sm/normal text-muted-foreground max-[420px]:mt-2 max-[420px]:first-of-type:mt-0">
+        {label}
+      </dt>
+      <dd
+        className={cn('m-0 text-sm/normal break-all', wide && 'col-[2/-1] max-[420px]:col-[1/-1]')}
+      >
         {empty ? '–' : ltr ? <span dir="ltr">{value}</span> : value}
       </dd>
     </>

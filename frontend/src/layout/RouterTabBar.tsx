@@ -5,7 +5,6 @@ import { useSession } from '../state/SessionContext';
 import { useRouterStore } from '../state/RouterStoreContext';
 import { useInstalledPlugins } from '../state/InstalledPluginsContext';
 import { routerSectionsWithPlugins } from './routerSections';
-import styles from './RouterTabBar.module.scss';
 
 export function RouterTabBar({
   routerId,
@@ -31,8 +30,8 @@ export function RouterTabBar({
   if (!targetId) return null;
 
   return (
-    <div className={styles.tabBarBand}>
-      <div className={styles.tabBarInner}>
+    <div className="w-full border-b border-border bg-surface max-[768px]:hidden">
+      <div className="mx-auto w-full max-w-[1280px] px-8">
         <Tabs
           items={sections}
           activeId={activeId ?? ''}

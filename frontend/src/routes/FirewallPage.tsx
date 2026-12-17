@@ -17,7 +17,6 @@ import {
   Skeleton,
   Stack,
 } from '@nasnet/ui';
-import styles from './FirewallPage.module.scss';
 import {
   fetchFirewallRules,
   type DomesticAddressListInfo,
@@ -147,7 +146,8 @@ export function FirewallPage() {
     {
       key: 'protocol',
       header: t('firewall.columns.proto'),
-      render: (r) => r.protocol || <span className={styles.muted}>{t('firewall.any')}</span>,
+      render: (r) =>
+        r.protocol || <span className="text-muted-foreground">{t('firewall.any')}</span>,
     },
     {
       key: 'src',
@@ -155,9 +155,9 @@ export function FirewallPage() {
       render: (r) => {
         const v = addrWithPort(r.srcAddress, r.srcPort);
         return v ? (
-          <span className={styles.mono}>{v}</span>
+          <span className="font-mono text-xs/normal">{v}</span>
         ) : (
-          <span className={styles.muted}>{t('firewall.any')}</span>
+          <span className="text-muted-foreground">{t('firewall.any')}</span>
         );
       },
       sortValue: (r) => addrWithPort(r.srcAddress, r.srcPort),
@@ -168,9 +168,9 @@ export function FirewallPage() {
       render: (r) => {
         const v = addrWithPort(r.dstAddress, r.dstPort);
         return v ? (
-          <span className={styles.mono}>{v}</span>
+          <span className="font-mono text-xs/normal">{v}</span>
         ) : (
-          <span className={styles.muted}>{t('firewall.any')}</span>
+          <span className="text-muted-foreground">{t('firewall.any')}</span>
         );
       },
       sortValue: (r) => addrWithPort(r.dstAddress, r.dstPort),
@@ -180,9 +180,9 @@ export function FirewallPage() {
       header: t('firewall.columns.in'),
       render: (r) =>
         r.inInterface ? (
-          <span className={styles.mono}>{r.inInterface}</span>
+          <span className="font-mono text-xs/normal">{r.inInterface}</span>
         ) : (
-          <span className={styles.muted}>—</span>
+          <span className="text-muted-foreground">—</span>
         ),
       sortValue: (r) => r.inInterface,
     },
@@ -191,9 +191,9 @@ export function FirewallPage() {
       header: t('firewall.columns.out'),
       render: (r) =>
         r.outInterface ? (
-          <span className={styles.mono}>{r.outInterface}</span>
+          <span className="font-mono text-xs/normal">{r.outInterface}</span>
         ) : (
-          <span className={styles.muted}>—</span>
+          <span className="text-muted-foreground">—</span>
         ),
       sortValue: (r) => r.outInterface,
     },
@@ -202,9 +202,9 @@ export function FirewallPage() {
       header: t('firewall.columns.bytes'),
       render: (r) =>
         r.bytes ? (
-          <span className={styles.mono}>{format.sizeLabel(r.bytes)}</span>
+          <span className="font-mono text-xs/normal">{format.sizeLabel(r.bytes)}</span>
         ) : (
-          <span className={styles.muted}>0</span>
+          <span className="text-muted-foreground">0</span>
         ),
       sortValue: (r) => Number(r.bytes ?? 0),
     },
@@ -213,16 +213,16 @@ export function FirewallPage() {
       header: t('firewall.columns.packets'),
       render: (r) =>
         r.packets ? (
-          <span className={styles.mono}>{r.packets}</span>
+          <span className="font-mono text-xs/normal">{r.packets}</span>
         ) : (
-          <span className={styles.muted}>0</span>
+          <span className="text-muted-foreground">0</span>
         ),
       sortValue: (r) => Number(r.packets ?? 0),
     },
     {
       key: 'comment',
       header: t('firewall.columns.comment'),
-      render: (r) => (r.comment ? r.comment : <span className={styles.muted}>—</span>),
+      render: (r) => (r.comment ? r.comment : <span className="text-muted-foreground">—</span>),
     },
     {
       key: 'status',
@@ -244,7 +244,10 @@ export function FirewallPage() {
   const skeletonRows = (
     <div data-testid="firewall-skeleton">
       {['a', 'b', 'c', 'd'].map((k) => (
-        <div key={`skeleton-${k}`} className={styles.skeletonRow}>
+        <div
+          key={`skeleton-${k}`}
+          className="grid grid-cols-8 gap-3 border-b border-dashed border-border px-2 py-2.5"
+        >
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={`${k}-${i}`} height={14} />
           ))}
@@ -255,7 +258,7 @@ export function FirewallPage() {
 
   return (
     <Stack>
-      <div className={styles.domesticLayout}>
+      <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-4 max-[960px]:grid-cols-[minmax(0,1fr)]">
         <DomesticAddressCard key={id} creds={creds} onInfo={setDomesticInfo} />
         <aside>
           <DomesticBlockCard key={id} creds={creds} info={domesticInfo} />
@@ -263,7 +266,7 @@ export function FirewallPage() {
       </div>
 
       <Card data-testid="firewall-rules">
-        <CardHeader className={styles.cardHeader}>
+        <CardHeader className="flex-row items-start justify-between gap-3 max-[768px]:flex-col max-[768px]:items-stretch [&>:first-child]:min-w-0">
           <div>
             <CardTitle>
               <Inline>
@@ -272,9 +275,9 @@ export function FirewallPage() {
             </CardTitle>
             <CardDescription>{t('firewall.description')}</CardDescription>
           </div>
-          <div className={styles.headerActions}>
-            <Label className={styles.chainField}>
-              <span className={styles.chainLabel}>{t('firewall.chain')}</span>
+          <div className="flex shrink-0 items-end gap-2 max-[768px]:shrink max-[768px]:flex-wrap max-[768px]:items-stretch">
+            <Label className="min-w-[160px] max-[768px]:min-w-0 max-[768px]:flex-[1_1_100%]">
+              <span className="text-[11px] text-muted-foreground">{t('firewall.chain')}</span>
               <Select
                 aria-label={t('firewall.chainFilterAria')}
                 value={chain}
@@ -285,13 +288,17 @@ export function FirewallPage() {
           </div>
         </CardHeader>
 
-        {error ? <div className={styles.errorBanner}>{error}</div> : null}
+        {error ? (
+          <div className="rounded-sm bg-[rgba(239,68,68,0.08)] px-3 py-2 text-sm/normal text-destructive">
+            {error}
+          </div>
+        ) : null}
 
         {loading ? (
           skeletonRows
         ) : visibleRules.length === 0 ? (
-          <div className={styles.empty}>
-            <ShieldOff size={22} aria-hidden className={styles.emptyIcon} />
+          <div className="flex flex-col items-center gap-2 p-6 text-center text-sm/normal text-muted-foreground">
+            <ShieldOff size={22} aria-hidden className="text-muted-foreground opacity-70" />
             <p>
               {chain
                 ? t('firewall.emptyInChain', { chain: chainLabel(t, chain) })

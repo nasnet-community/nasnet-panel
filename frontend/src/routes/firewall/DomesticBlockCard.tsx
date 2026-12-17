@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, ConfirmDialog, Divider, Switch, useToast } from '@nasnet/ui';
-import styles from '../FirewallPage.module.scss';
+import { cn } from '@nasnet-community/ui';
 import {
   ApiError,
   fetchDomesticBlock,
@@ -101,35 +101,42 @@ export function DomesticBlockCard({ creds, info }: Props) {
 
   return (
     <Card data-testid="domestic-block-card">
-      <div className={styles.settingRow}>
-        <span className={styles.settingTitle}>{t('firewall.domestic.block')}</span>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-base/normal font-medium text-foreground">
+          {t('firewall.domestic.block')}
+        </span>
         <Switch
           aria-label={t('firewall.domestic.block')}
           checked={!!block?.block}
           disabled={!creds || !block || busy}
-          onChange={(e) => {
-            if (e.currentTarget.checked) setConfirming(true);
+          onCheckedChange={(checked) => {
+            if (checked) setConfirming(true);
             else void apply(false);
           }}
         />
       </div>
-      <p className={styles.settingHint}>
+      <p className="mt-2 mb-0 text-sm/normal text-muted-foreground">
         {partial ? t('firewall.domestic.blockPartial') : t('firewall.domestic.blockHint')}
       </p>
-      {error ? <div className={styles.errorBanner}>{error}</div> : null}
+      {error ? (
+        <div className="rounded-sm bg-[rgba(239,68,68,0.08)] px-3 py-2 text-sm/normal text-destructive">
+          {error}
+        </div>
+      ) : null}
 
       {summary.length ? (
         <>
-          <Divider className={styles.settingDivider} />
-          <dl className={styles.domesticSummary}>
+          <Divider className="my-3" />
+          <dl className="m-0 grid grid-cols-2 gap-3">
             {summary.map((item) => (
               <div
                 key={item.key}
-                className={
+                className={cn(
+                  'flex min-w-0 flex-col gap-1 [&>dt]:text-xs/normal [&>dt]:text-muted-foreground [&>dd]:m-0 [&>dd]:text-foreground [&>dd]:font-medium',
                   item.key === 'lastUpdate'
-                    ? `${styles.domesticSummaryItem} ${styles.domesticSummaryDate}`
-                    : styles.domesticSummaryItem
-                }
+                    ? '[&>dd]:text-xs/normal [&>dd]:whitespace-nowrap [&>dd]:wrap-normal'
+                    : '[&>dd]:text-base/normal [&>dd]:wrap-anywhere',
+                )}
               >
                 <dt>{item.label}</dt>
                 <dd dir={item.key === 'lastUpdate' ? 'ltr' : undefined}>{item.value}</dd>

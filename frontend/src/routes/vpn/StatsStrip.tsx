@@ -2,7 +2,6 @@ import { Layers, Monitor, Server, Shield } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Inline, SectionGrid, Skeleton } from '@nasnet/ui';
 import type { VPNClient, VPNProtocol, VPNServer } from '../../api';
-import styles from '../VPNPage.module.scss';
 import { useFormat } from '../../utils/useFormat';
 import { StatCard } from './StatCard';
 
@@ -36,8 +35,8 @@ export function StatsStrip({
           </>
         ) : (
           <>
-            <span className={styles.statValue}>{format.number(activeTunnels)}</span>
-            <span className={styles.statHint}>
+            <span className="text-2xl/normal font-bold">{format.number(activeTunnels)}</span>
+            <span className="text-xs/normal text-muted-foreground">
               {t('stats.configured', {
                 active: format.number(clients.length ? activeTunnels : 0),
                 total: format.number(clients.length),
@@ -59,10 +58,12 @@ export function StatsStrip({
         ) : (
           <>
             <Inline $gap="6px">
-              <span className={styles.statValue}>{format.number(activeServers)}</span>
-              <span className={styles.statAside}>/ {format.number(servers.length)}</span>
+              <span className="text-2xl/normal font-bold">{format.number(activeServers)}</span>
+              <span className="text-base/normal text-muted-foreground">
+                / {format.number(servers.length)}
+              </span>
             </Inline>
-            <span className={styles.statHint}>{t('stats.activeServers')}</span>
+            <span className="text-xs/normal text-muted-foreground">{t('stats.activeServers')}</span>
           </>
         )}
       </StatCard>
@@ -75,8 +76,10 @@ export function StatsStrip({
           </>
         ) : (
           <>
-            <span className={styles.statValue}>{format.number(activeConnections)}</span>
-            <span className={styles.statHint}>{t('stats.activeConnections')}</span>
+            <span className="text-2xl/normal font-bold">{format.number(activeConnections)}</span>
+            <span className="text-xs/normal text-muted-foreground">
+              {t('stats.activeConnections')}
+            </span>
           </>
         )}
       </StatCard>
@@ -93,7 +96,7 @@ export function StatsStrip({
           </>
         ) : (
           <>
-            <span className={styles.statValue}>{format.number(protocols.length)}</span>
+            <span className="text-2xl/normal font-bold">{format.number(protocols.length)}</span>
             <Inline $gap="6px">
               {protocols.map((p) => (
                 <Badge key={p} tone="info">

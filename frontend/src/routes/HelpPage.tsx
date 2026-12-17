@@ -1,7 +1,6 @@
 import { MessagesSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardDescription, CardHeader, CardTitle, Inline, Stack } from '@nasnet/ui';
-import styles from './HelpPage.module.scss';
 import { ChatPanel } from './help/ChatPanel';
 import { SupportLinks } from './help/SupportLinks';
 
@@ -11,7 +10,7 @@ export function HelpPage() {
     <Stack>
       <SupportLinks />
 
-      <Card className={styles.card}>
+      <Card className="w-full">
         <CardHeader>
           <div>
             <CardTitle>

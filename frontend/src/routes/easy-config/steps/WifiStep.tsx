@@ -13,7 +13,7 @@ import {
   Stack,
   Switch,
 } from '@nasnet/ui';
-import wizardStyles from '../../EasyConfigWizard.module.scss';
+import { modeLayout } from '../wizardClasses';
 import type { InterfaceResponse, WifiInterfaceResponse } from '../../../api';
 import type { Action, State } from '../state';
 import { generatePassword, generateSsid } from './wifi/generate';
@@ -122,7 +122,7 @@ export function WifiStep({
           {wifiSupported ? t('wifi.description') : t('wifi.noHardware')}
         </CardDescription>
       </CardHeader>
-      <div className={wizardStyles.modeLayout}>
+      <div className={modeLayout}>
         <Stack>
           <Inline>
             <Switch
@@ -135,8 +135,8 @@ export function WifiStep({
               }
               checked={state.wifiEnabled}
               disabled={!wifiSupported}
-              onChange={(e) =>
-                dispatch({ type: 'setField', field: 'wifiEnabled', value: e.target.checked })
+              onCheckedChange={(checked) =>
+                dispatch({ type: 'setField', field: 'wifiEnabled', value: checked })
               }
             />
           </Inline>
@@ -145,12 +145,12 @@ export function WifiStep({
               <FieldRow>
                 <Label>
                   <span>{t('wifi.ssid')}</span>
-                  <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
+                  <div className="flex gap-1">
                     <Input
                       value={state.ssid}
                       onChange={setText('ssid')}
                       aria-label={t('wifi.ssid')}
-                      style={{ flex: 1 }}
+                      className="min-w-0 flex-1"
                     />
                     <GenerateButton
                       ariaLabel={t('wifi.generateSsid')}
@@ -164,13 +164,15 @@ export function WifiStep({
               <FieldRow>
                 <Label>
                   <span>{t('wifi.password')}</span>
-                  <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
-                    <PasswordInput
-                      value={state.wifiPassword}
-                      onChange={setText('wifiPassword')}
-                      aria-label={t('wifi.passwordAria')}
-                      style={{ flex: 1 }}
-                    />
+                  <div className="flex gap-1">
+                    {/* The field's own wrapper takes the free width, like the SSID input. */}
+                    <div className="min-w-0 flex-1">
+                      <PasswordInput
+                        value={state.wifiPassword}
+                        onChange={setText('wifiPassword')}
+                        aria-label={t('wifi.passwordAria')}
+                      />
+                    </div>
                     <GenerateButton
                       ariaLabel={t('wifi.generatePassword')}
                       onClick={() =>
@@ -189,8 +191,8 @@ export function WifiStep({
                   <Switch
                     label={t('wifi.split', { bands: bandList })}
                     checked={state.wifiSplit}
-                    onChange={(e) =>
-                      dispatch({ type: 'setField', field: 'wifiSplit', value: e.target.checked })
+                    onCheckedChange={(checked) =>
+                      dispatch({ type: 'setField', field: 'wifiSplit', value: checked })
                     }
                   />
                 </Inline>

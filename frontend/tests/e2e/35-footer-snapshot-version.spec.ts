@@ -17,7 +17,7 @@ test.describe('Footer snapshot version', () => {
     });
     await page.goto('/');
 
-    const footer = page.locator('footer');
+    const footer = page.getByRole('contentinfo');
     await expect(footer).toContainText('Nasnet Panel dev-1a2b3c4');
     await expect(footer).not.toContainText(SNAPSHOT_SHA);
   });
@@ -37,7 +37,7 @@ test.describe('Footer snapshot version', () => {
     });
     await page.goto('/');
 
-    const footer = page.locator('footer');
+    const footer = page.getByRole('contentinfo');
     await expect(footer).toContainText('Nasnet Panel');
     await expect(footer).not.toContainText('v0.0.0-dev');
   });
@@ -53,6 +53,6 @@ test.describe('Footer snapshot version', () => {
     });
     await page.goto('/');
 
-    await expect(page.locator('footer')).toContainText('Nasnet Panel v1.4.2');
+    await expect(page.getByRole('contentinfo')).toContainText('Nasnet Panel v1.4.2');
   });
 });

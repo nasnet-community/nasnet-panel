@@ -293,6 +293,19 @@ npm run dev:all
 
 به Node.js نسخه‌ی 20 به بالا و Go نسخه‌ی 1.26 به بالا نیاز دارد.
 
+اجزای رابط کاربری از بسته‌ی `@nasnet-community/ui` در GitHub Packages دریافت می‌شوند. این سرویس حتی برای بسته‌های عمومی به توکن نیاز دارد. پیش از نخستین `npm install`، یک توکن دسترسی شخصی (classic) با دسترسی `read:packages` در GitHub بسازید و یک بار وارد شوید:
+
+</div>
+
+```bash
+npm login --scope=@nasnet-community --registry=https://npm.pkg.github.com
+# Username: نام کاربری GitHub، Password: توکن
+```
+
+<div dir="rtl">
+
+برای ساخت ایمیج Docker به‌صورت محلی، همین توکن را به‌عنوان secret ارسال کنید: `NODE_AUTH_TOKEN=<token> docker build --secret id=npm_token,env=NODE_AUTH_TOKEN .`
+
 <a id="configuration"></a>
 
 ## پیکربندی

@@ -15,7 +15,6 @@ import {
 import { useSession } from '../state/SessionContext';
 import { useRouter } from '../state/RouterStoreContext';
 import { usePolling } from '../utils/usePolling';
-import styles from './wan/WanPage.module.scss';
 import { WanSection } from './wan/sections/WanSection';
 import { mapClientFromBE } from './vpn/adapters';
 import { ClientsSection } from './vpn/sections/ClientsSection';
@@ -174,7 +173,7 @@ export function WanPage() {
   const domesticNames = domestic.map((w) => w.interface);
 
   return (
-    <div className={styles.sectionGrid}>
+    <div className="grid grid-cols-1 gap-3 [&>*]:min-w-0 [&>*>*]:flex-1">
       <WanSection
         variant="foreign"
         routerId={id}

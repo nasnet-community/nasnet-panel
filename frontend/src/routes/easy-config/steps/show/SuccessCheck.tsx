@@ -1,11 +1,9 @@
-import styles from '../../../EasyConfigWizard.module.scss';
-
 export function SuccessCheck() {
   return (
-    <div className={styles.successCheck} aria-hidden="true">
+    <div className="animate-ec-pop-in motion-reduce:animate-none" aria-hidden="true">
       <svg viewBox="0 0 72 72" width="96" height="96">
         <circle
-          className={styles.successCircle}
+          className="animate-ec-draw-circle stroke-[#22c55e] [stroke-dasharray:201] [stroke-dashoffset:201] motion-reduce:animate-none motion-reduce:[stroke-dashoffset:0]"
           cx="36"
           cy="36"
           r="32"
@@ -13,7 +11,7 @@ export function SuccessCheck() {
           strokeWidth="4"
         />
         <path
-          className={styles.successTick}
+          className="animate-ec-draw-tick stroke-[#22c55e] [stroke-dasharray:48] [stroke-dashoffset:48] motion-reduce:animate-none motion-reduce:[stroke-dashoffset:0]"
           d="M22 37 L32 47 L52 27"
           fill="none"
           strokeWidth="5"

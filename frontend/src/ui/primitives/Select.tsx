@@ -1,15 +1,14 @@
-import React, {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { createPortal } from 'react-dom';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import styles from './Select.module.scss';
+import { Check, ChevronDown } from 'lucide-react';
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  cn,
+  fieldClasses,
+  menuItemClasses,
+} from '@nasnet-community/ui';
 
 export interface SelectOption {
   value: string;
@@ -49,7 +48,7 @@ export interface MultipleSelectProps extends BaseSelectProps {
 
 export type SelectProps = SingleSelectProps | MultipleSelectProps;
 
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
+const OPTION_ICON = 'inline-flex shrink-0 [&_img]:block [&_svg]:block';
 
 export const Select: React.FC<SelectProps> = (props) => {
   const { t } = useTranslation('ui');
@@ -91,8 +90,6 @@ export const Select: React.FC<SelectProps> = (props) => {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const [menuPos, setMenuPos] = useState<{ left: number; top: number; width: number } | null>(null);
   const listboxId = useId();
   const triggerId = id ?? `${listboxId}-trigger`;
 
@@ -130,41 +127,6 @@ export const Select: React.FC<SelectProps> = (props) => {
     setOpen(false);
     triggerRef.current?.focus();
   }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDocClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (wrapperRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [open]);
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setMenuPos(null);
-      return;
-    }
-    const reposition = () => {
-      const r = triggerRef.current?.getBoundingClientRect();
-      if (r) {
-        setMenuPos({
-          left: r.left + window.scrollX,
-          top: r.bottom + window.scrollY + 4,
-          width: r.width,
-        });
-      }
-    };
-    reposition();
-    window.addEventListener('scroll', reposition, true);
-    window.addEventListener('resize', reposition);
-    return () => {
-      window.removeEventListener('scroll', reposition, true);
-      window.removeEventListener('resize', reposition);
-    };
-  }, [open]);
 
   const selectAt = (idx: number) => {
     const opt = filteredOptions[idx];
@@ -247,54 +209,63 @@ export const Select: React.FC<SelectProps> = (props) => {
   const onSearchKeyDown = (e: React.KeyboardEvent) => handleNavKey(e, false);
 
   return (
-    <div ref={wrapperRef} className={cx(styles.wrap, className)}>
-      <button
-        ref={triggerRef}
-        type="button"
-        id={triggerId}
-        role="combobox"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listboxId}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
-        disabled={disabled}
-        className={cx(styles.trigger, open && styles.triggerOpen)}
-        onClick={() => !disabled && setOpen((o) => !o)}
-        onKeyDown={onTriggerKeyDown}
-      >
-        <span className={cx(styles.value, selectedOptions.length === 0 && styles.placeholder)}>
-          {!multiple && selectedOptions[0]?.icon ? (
-            <span className={styles.optionIcon} aria-hidden>
-              {selectedOptions[0].icon}
+    <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : setOpen(false))}>
+      <PopoverAnchor asChild>
+        <div ref={wrapperRef} className={cn('relative w-full', className)}>
+          <button
+            ref={triggerRef}
+            type="button"
+            id={triggerId}
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls={listboxId}
+            aria-label={ariaLabel}
+            aria-labelledby={ariaLabelledBy}
+            disabled={disabled}
+            className={cn(
+              fieldClasses,
+              'flex h-9 cursor-pointer items-center justify-between gap-2 px-3 text-start',
+              open && 'border-ring',
+            )}
+            onClick={() => !disabled && setOpen((o) => !o)}
+            onKeyDown={onTriggerKeyDown}
+          >
+            <span
+              className={cn(
+                'flex min-w-0 flex-1 items-center gap-2 truncate',
+                selectedOptions.length === 0 && 'text-muted-foreground',
+              )}
+            >
+              {!multiple && selectedOptions[0]?.icon ? (
+                <span className={OPTION_ICON} aria-hidden>
+                  {selectedOptions[0].icon}
+                </span>
+              ) : null}
+              {triggerLabel}
             </span>
-          ) : null}
-          {triggerLabel}
-        </span>
-        <svg className={styles.chevron} width={14} height={14} viewBox="0 0 20 20" aria-hidden>
-          <path
-            d="M5 7.5l5 5 5-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-      {name ? <input type="hidden" name={name} value={selectedValues.join(',')} /> : null}
-      {open && menuPos
-        ? createPortal(
-            <div
-              ref={menuRef}
-              className={styles.menu}
-              style={{
-                position: 'absolute',
-                left: menuPos.left,
-                top: menuPos.top,
-                width: menuPos.width,
-                right: 'auto',
-                zIndex: 1100,
+            <ChevronDown
+              aria-hidden
+              className={cn(
+                'size-4 shrink-0 text-muted-foreground transition-transform duration-(--dur-fast)',
+                open && 'rotate-180',
+              )}
+            />
+          </button>
+          {name ? <input type="hidden" name={name} value={selectedValues.join(',')} /> : null}
+          {/* A Radix popover, so the menu works inside dialogs: it nests in their
+          focus trap and outside-click handling instead of fighting them. */}
+          {open ? (
+            <PopoverContent
+              // The listbox inside carries the semantics; this is no dialog.
+              role="presentation"
+              align="start"
+              sideOffset={4}
+              className="w-(--radix-popover-trigger-width) p-1 data-[state=closed]:animate-none"
+              onOpenAutoFocus={(e) => e.preventDefault()}
+              onCloseAutoFocus={(e) => e.preventDefault()}
+              onInteractOutside={(e) => {
+                if (wrapperRef.current?.contains(e.target as Node)) e.preventDefault();
               }}
             >
               {searchable ? (
@@ -310,19 +281,19 @@ export const Select: React.FC<SelectProps> = (props) => {
                   placeholder={searchPlaceholder}
                   aria-label={t('select.searchAriaLabel')}
                   aria-controls={listboxId}
-                  className={styles.search}
+                  className={cn(fieldClasses, 'mb-1 h-8 px-2.5')}
                 />
               ) : null}
               <ul
                 id={listboxId}
                 role="listbox"
                 aria-labelledby={triggerId}
-                className={styles.list}
+                className="m-0 max-h-60 list-none overflow-y-auto p-0"
                 style={maxOptionsHeight ? { maxHeight: maxOptionsHeight } : undefined}
                 tabIndex={-1}
               >
                 {filteredOptions.length === 0 ? (
-                  <li className={styles.emptyOption} role="presentation">
+                  <li className="px-2.5 py-2 text-sm text-muted-foreground" role="presentation">
                     {t('select.noMatches')}
                   </li>
                 ) : (
@@ -335,11 +306,11 @@ export const Select: React.FC<SelectProps> = (props) => {
                         role="option"
                         aria-selected={selectedOpt}
                         aria-disabled={opt.disabled || undefined}
-                        className={cx(
-                          styles.option,
-                          active && styles.optionActive,
-                          selectedOpt && styles.optionSelected,
-                          opt.disabled && styles.optionDisabled,
+                        className={cn(
+                          menuItemClasses,
+                          active && 'bg-surface-alt',
+                          selectedOpt && 'font-medium',
+                          opt.disabled && 'pointer-events-none opacity-50',
                         )}
                         onMouseEnter={() => !opt.disabled && setActiveIdx(idx)}
                         onMouseDown={(e) => {
@@ -348,43 +319,28 @@ export const Select: React.FC<SelectProps> = (props) => {
                         }}
                       >
                         {opt.icon ? (
-                          <span className={styles.optionIcon} aria-hidden>
+                          <span className={OPTION_ICON} aria-hidden>
                             {opt.icon}
                           </span>
                         ) : null}
-                        <span className={styles.optionText}>
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span>{opt.label}</span>
                           {opt.description ? (
-                            <span className={styles.optionDescription}>{opt.description}</span>
+                            <span className="text-sm text-muted-foreground">{opt.description}</span>
                           ) : null}
                         </span>
                         {selectedOpt ? (
-                          <svg
-                            className={styles.check}
-                            width={14}
-                            height={14}
-                            viewBox="0 0 20 20"
-                            aria-hidden
-                          >
-                            <path
-                              d="M5 10.5l3.5 3.5L15 6.5"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
+                          <Check aria-hidden className="ms-auto size-3.5 !text-foreground" />
                         ) : null}
                       </li>
                     );
                   })
                 )}
               </ul>
-            </div>,
-            document.body,
-          )
-        : null}
-    </div>
+            </PopoverContent>
+          ) : null}
+        </div>
+      </PopoverAnchor>
+    </Popover>
   );
 };

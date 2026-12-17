@@ -6,7 +6,6 @@ import { ApiError, updateVPNClient, type VPNClient, type VPNCredentials } from '
 import { FailoverRoleDialog } from '../dialogs/FailoverRoleDialog';
 import { useFormat } from '../../../utils/useFormat';
 import { useThemeColors } from '../../../utils/theme-colors';
-import styles from './ClientsTable.module.scss';
 
 const ROLES = ['primary', 'backup1', 'backup2', 'standby'] as const;
 
@@ -55,11 +54,14 @@ export function ClientsTable({
   return (
     <>
       {hasFallback ? (
-        <div className={styles.fallbackAlert} role="alert">
-          <AlertTriangle size={20} className={styles.fallbackAlertIcon} aria-hidden />
+        <div
+          className="mb-3 flex items-start gap-2.5 rounded-md border border-warning bg-[rgba(224,168,46,0.14)] p-3 text-warning"
+          role="alert"
+        >
+          <AlertTriangle size={20} className="mt-0.5 flex-none" aria-hidden />
           <div>
-            <p className={styles.fallbackAlertTitle}>{t('clients.fallback.alertTitle')}</p>
-            <p className={styles.fallbackAlertBody}>{t('clients.fallback.alertBody')}</p>
+            <p className="mb-0.5 font-semibold">{t('clients.fallback.alertTitle')}</p>
+            <p className="leading-normal text-foreground">{t('clients.fallback.alertBody')}</p>
           </div>
         </div>
       ) : null}
@@ -75,13 +77,13 @@ export function ClientsTable({
             key: 'status',
             header: t('shared.status'),
             render: (c: VPNClient) => (
-              <span className={styles.statusCell}>
+              <span className="inline-flex items-center gap-1.5">
                 <Badge tone={c.running ? 'success' : 'neutral'}>
                   {c.running ? t('shared.connected') : t('shared.disconnected')}
                 </Badge>
                 {c.fallback ? (
                   <span
-                    className={styles.fallbackMark}
+                    className="inline-flex size-5 items-center justify-center rounded-full bg-warning font-semibold text-[#2b2100]"
                     role="img"
                     title={t('clients.fallback.badge')}
                     aria-label={t('clients.fallback.badge')}
@@ -187,7 +189,7 @@ export function ClientsTable({
                   aria-label={t('shared.enabled')}
                   checked={checkedFor(c)}
                   disabled={!creds || busy}
-                  onChange={async () => {
+                  onCheckedChange={async () => {
                     if (!creds) return;
                     setOptimistic((m) => ({ ...m, [c.id]: next }));
                     setRowsPending([c.id], true);

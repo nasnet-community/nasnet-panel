@@ -291,7 +291,7 @@ export function AddVpnClientDialog({
                 <Switch
                   label={t('addClient.importExisting')}
                   checked={wgMode === 'import'}
-                  onChange={(e) => setWgMode(e.target.checked ? 'import' : 'create')}
+                  onCheckedChange={(checked) => setWgMode(checked ? 'import' : 'create')}
                 />
               </Label>
             </FieldRow>
@@ -321,7 +321,7 @@ export function AddVpnClientDialog({
               <Switch
                 label={t('shared.enabledOnCreation')}
                 checked={!draft.disabled}
-                onChange={(e) => set('disabled', !e.target.checked)}
+                onCheckedChange={(checked) => set('disabled', !checked)}
               />
             </Label>
             {type === 'l2tp' ? (
@@ -329,8 +329,8 @@ export function AddVpnClientDialog({
                 <Switch
                   label={t('shared.useIpsec')}
                   checked={draft.useIpsec}
-                  onChange={(e) => {
-                    const on = e.target.checked;
+                  onCheckedChange={(checked) => {
+                    const on = checked;
                     setDraft((d) => ({
                       ...d,
                       useIpsec: on,

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Card } from '@nasnet/ui';
-import styles from '../WirelessPage.module.scss';
-import { cx, toneClass, type Tone } from './utils';
+import { cn } from '@nasnet-community/ui';
+import { ICON_TONE, toneClass, type Tone } from './utils';
 
 interface Props {
   icon: React.ReactNode;
@@ -12,9 +12,9 @@ interface Props {
 
 export function StatCard({ icon, tone, label, children }: Props) {
   return (
-    <Card className={styles.statCard}>
-      <span className={styles.statLabel}>
-        <div className={cx(styles.iconTone, toneClass(tone))}>{icon}</div>
+    <Card className="flex flex-col gap-2">
+      <span className="inline-flex items-center gap-1.5 text-xs/normal font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+        <div className={cn(ICON_TONE, toneClass(tone))}>{icon}</div>
         {label}
       </span>
       {children}

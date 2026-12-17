@@ -478,6 +478,7 @@ test.describe('Firewall page domestic addresses', () => {
     await page.getByRole('button', { name: 'Delete 203.0.113.0/24' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).dblclick();
 
+    await expect(page.getByRole('dialog')).toBeHidden();
     await expect(page.getByRole('row', { name: /203\.0\.113\.0\/24/ })).toBeHidden();
     expect(deletes).toBe(1);
     expect(calls).toHaveLength(1);

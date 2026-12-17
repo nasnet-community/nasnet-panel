@@ -1,5 +1,5 @@
 import React from 'react';
-import styles from './Button.module.scss';
+import { Button as UIButton, buttonVariants, cn } from '@nasnet-community/ui';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success';
 type Size = 'sm' | 'md' | 'lg';
@@ -15,34 +15,21 @@ export interface ButtonLinkProps extends React.AnchorHTMLAttributes<HTMLAnchorEl
   size?: Size;
 }
 
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
+// The panel's variant and size names, mapped onto @nasnet-community/ui's.
+const VARIANT = {
+  primary: 'default',
+  secondary: 'secondary',
+  ghost: 'ghost',
+  danger: 'destructive',
+  success: 'success',
+} as const;
+const SIZE = { sm: 'sm', md: 'default', lg: 'lg' } as const;
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'primary', size = 'md', loading, disabled, className, children, type, ...rest },
+  { variant = 'primary', size = 'md', ...rest },
   ref,
 ) {
-  // Default to type="button" so forms don't accidentally submit on click.
-  // Callers can still opt in to "submit" or "reset" via the type prop.
-  return (
-    <button
-      ref={ref}
-      // eslint-disable-next-line react/button-has-type
-      type={type ?? 'button'}
-      className={cx(
-        styles.button,
-        styles[variant],
-        styles[size],
-        loading && styles.loading,
-        className,
-      )}
-      disabled={loading || disabled}
-      aria-busy={loading || undefined}
-      {...rest}
-    >
-      {loading ? <span className={styles.spinner} aria-hidden="true" /> : null}
-      {children}
-    </button>
-  );
+  return <UIButton ref={ref} variant={VARIANT[variant]} size={SIZE[size]} {...rest} />;
 });
 
 // An anchor styled as a Button, for actions that navigate rather than act.
@@ -51,7 +38,15 @@ export const ButtonLink = React.forwardRef<HTMLAnchorElement, ButtonLinkProps>(f
   ref,
 ) {
   return (
-    <a ref={ref} className={cx(styles.button, styles[variant], styles[size], className)} {...rest}>
+    <a
+      ref={ref}
+      className={cn(
+        buttonVariants({ variant: VARIANT[variant], size: SIZE[size] }),
+        'no-underline hover:no-underline',
+        className,
+      )}
+      {...rest}
+    >
       {children}
     </a>
   );

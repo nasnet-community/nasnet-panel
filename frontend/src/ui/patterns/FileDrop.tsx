@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import styles from './FileDrop.module.scss';
+import { cn } from '@nasnet-community/ui';
 
 export interface FileDropProps {
   accept?: string;
@@ -8,8 +8,6 @@ export interface FileDropProps {
   hint?: string;
   onFile: (file: File, text: string) => void;
 }
-
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
 
 export const FileDrop: React.FC<FileDropProps> = ({
   accept = '.rsc,text/plain',
@@ -28,7 +26,10 @@ export const FileDrop: React.FC<FileDropProps> = ({
 
   return (
     <label
-      className={cx(styles.zone, dragging && styles.zoneActive)}
+      className={cn(
+        'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border bg-surface p-8 text-center text-muted-foreground transition-colors duration-(--dur-fast) focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
+        dragging && 'border-ring bg-surface-alt',
+      )}
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -41,12 +42,12 @@ export const FileDrop: React.FC<FileDropProps> = ({
         if (file) void consume(file);
       }}
     >
-      <span className={styles.title}>{label ?? t('fileDrop.label')}</span>
-      {hint ? <span className={styles.hint}>{hint}</span> : null}
+      <span className="font-medium text-foreground">{label ?? t('fileDrop.label')}</span>
+      {hint ? <span className="text-sm">{hint}</span> : null}
       <input
         ref={inputRef}
         type="file"
-        className={styles.hidden}
+        className="hidden"
         accept={accept}
         aria-label={t('fileDrop.uploadAriaLabel')}
         onChange={(e) => {

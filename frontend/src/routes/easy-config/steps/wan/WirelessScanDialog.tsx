@@ -7,7 +7,6 @@ import { useSession } from '../../../../state/SessionContext';
 import { useRouter } from '../../../../state/RouterStoreContext';
 import { messageText, type Message } from '../../state';
 import { verifyWirelessPassword } from './wirelessScanMock';
-import styles from './WirelessScanDialog.module.scss';
 
 interface Props {
   open: boolean;
@@ -144,7 +143,7 @@ export function WirelessScanDialog({ open, interfaceName, onClose, onConnected }
         </>
       }
     >
-      <div className={styles.connect}>
+      <div className="flex flex-col gap-3 pb-[100px]">
         <Label>
           <span>{t('wan.scan.network')}</span>
           <Select
@@ -163,8 +162,11 @@ export function WirelessScanDialog({ open, interfaceName, onClose, onConnected }
           />
         </Label>
         {scanning ? (
-          <div className={styles.scanning} role="status">
-            <span className={styles.spinner} aria-hidden />
+          <div className="flex flex-col items-center gap-2 p-4 text-muted-foreground" role="status">
+            <span
+              className="mx-auto my-3 size-7 animate-ec-scan-spin rounded-full border-3 border-border border-t-success"
+              aria-hidden
+            />
             <span>{t('wan.scan.scanning')}</span>
           </div>
         ) : null}
@@ -178,8 +180,10 @@ export function WirelessScanDialog({ open, interfaceName, onClose, onConnected }
             />
           </Label>
         ) : null}
-        {scanError ? <p className={styles.error}>{messageText(scanError)}</p> : null}
-        {error ? <p className={styles.error}>{error}</p> : null}
+        {scanError ? (
+          <p className="m-0 text-sm/normal text-destructive">{messageText(scanError)}</p>
+        ) : null}
+        {error ? <p className="m-0 text-sm/normal text-destructive">{error}</p> : null}
       </div>
     </Dialog>
   );

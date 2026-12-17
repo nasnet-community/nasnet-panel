@@ -13,7 +13,6 @@ import { Edge } from './internet/Edge';
 import { VpnClientDialog, type VpnClientChange } from './internet/VpnClientDialog';
 import { NodeBubble } from './internet/NodeBubble';
 import { COLUMN_ORDER, computeReachable, type Positioned } from './internet/layout';
-import styles from './InternetPage.module.scss';
 
 const HEADER_BAND = 44;
 
@@ -121,10 +120,13 @@ export function InternetPage() {
           <CardTitle>{t('internet.title')}</CardTitle>
           <CardDescription>{t('internet.description')}</CardDescription>
         </CardHeader>
-        <div className={styles.wrap} aria-busy={!loaded}>
-          <div className={styles.viewport}>
+        <div
+          className="relative w-full rounded-lg border border-border bg-surface p-3 [direction:ltr]"
+          aria-busy={!loaded}
+        >
+          <div className="max-h-[70vh] overflow-auto rounded-md border border-border [direction:ltr] [-webkit-overflow-scrolling:touch] max-[768px]:max-h-[80vh]">
             <div
-              className={styles.canvas}
+              className="relative aspect-[2/1] min-h-[420px] w-full max-[768px]:min-w-[720px]"
               style={
                 layout && layout.height > 0
                   ? { aspectRatio: `${layout.width} / ${layout.height + HEADER_BAND}` }
@@ -133,7 +135,7 @@ export function InternetPage() {
             >
               {hasContent ? (
                 <svg
-                  className={styles.svg}
+                  className="absolute inset-0 size-full overflow-visible"
                   viewBox={`0 ${-HEADER_BAND} ${layout.width} ${layout.height + HEADER_BAND}`}
                   preserveAspectRatio="xMidYMid meet"
                   role="img"
@@ -149,7 +151,7 @@ export function InternetPage() {
                       markerHeight="7"
                       orient="auto"
                     >
-                      <path d="M0,0 L10,5 L0,10 z" className={styles.arrow} />
+                      <path d="M0,0 L10,5 L0,10 z" className="fill-muted-foreground" />
                     </marker>
                     <marker
                       id="arr-active"
@@ -160,7 +162,7 @@ export function InternetPage() {
                       markerHeight="7"
                       orient="auto"
                     >
-                      <path d="M0,0 L10,5 L0,10 z" className={styles.arrowActive} />
+                      <path d="M0,0 L10,5 L0,10 z" className="fill-success" />
                     </marker>
                   </defs>
                   {columns.map((col) => (
@@ -171,7 +173,9 @@ export function InternetPage() {
                       width={160}
                       height={30}
                     >
-                      <div className={styles.columnHeader}>{t(`internet.columns.${col.kind}`)}</div>
+                      <div className="text-center text-xs/normal font-semibold tracking-[0.08em] text-muted-foreground uppercase [unicode-bidi:plaintext] rtl:tracking-normal">
+                        {t(`internet.columns.${col.kind}`)}
+                      </div>
                     </foreignObject>
                   ))}
                   {topology?.hops
@@ -202,7 +206,7 @@ export function InternetPage() {
                   })}
                 </svg>
               ) : (
-                <div className={styles.empty}>
+                <div className="flex h-full items-center justify-center text-sm/normal text-muted-foreground [unicode-bidi:plaintext]">
                   {loaded && (!topology || topology.nodes.length === 0)
                     ? t('internet.empty')
                     : t('internet.loading')}
@@ -210,20 +214,22 @@ export function InternetPage() {
               )}
             </div>
           </div>
-          <div className={styles.legend}>
-            <span className={styles.legendItem}>
-              <span className={`${styles.legendSwatch} ${styles.legendSwatchActive}`} />
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs/normal text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 [unicode-bidi:plaintext]">
+              <span className="h-0.5 w-[18px] bg-success/75" />
               {t('internet.legend.activeLink')}
             </span>
-            <span className={styles.legendItem}>
-              <span className={styles.legendSwatch} />
+            <span className="inline-flex items-center gap-1.5 [unicode-bidi:plaintext]">
+              <span className="h-0.5 w-[18px] bg-muted-foreground/65" />
               {t('internet.legend.configuredIdle')}
             </span>
-            <span className={styles.legendItem}>
-              <span className={styles.legendDot} />
+            <span className="inline-flex items-center gap-1.5 [unicode-bidi:plaintext]">
+              <span className="size-2 rounded-full bg-success shadow-[0_0_6px_color-mix(in_srgb,var(--success)_80%,transparent)]" />
               {t('internet.legend.liveTraffic')}
             </span>
-            <span className={styles.legendItem}>{t('internet.legend.clickToToggle')}</span>
+            <span className="inline-flex items-center gap-1.5 [unicode-bidi:plaintext]">
+              {t('internet.legend.clickToToggle')}
+            </span>
           </div>
         </div>
       </Card>

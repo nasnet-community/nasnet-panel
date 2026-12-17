@@ -18,7 +18,6 @@ import { AppShell } from '../layout/AppShell';
 import { BrandSplash } from './splash/BrandSplash';
 import { RouterCard } from './RouterCard';
 import { useRouterStatusPolling } from './useRouterStatusPolling';
-import styles from './RouterListPage.module.scss';
 
 const SPLASH_FLAG = 'nasnet:splashSeen';
 const CONNECT_DELAY_MS = 2000;
@@ -111,7 +110,7 @@ export function RouterListPage() {
         {phase === 'splash' ? (
           <motion.div
             key="splash"
-            className={styles.splashStage}
+            className="flex min-h-screen items-center justify-center bg-background p-6"
             exit={{ opacity: 0 }}
             transition={{ duration: 0.45, ease: 'easeOut' }}
           >
@@ -139,7 +138,7 @@ export function RouterListPage() {
                   </Card>
                 ) : (
                   <motion.div
-                    className={styles.motionGrid}
+                    className="grid w-full grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4"
                     initial="hidden"
                     animate="visible"
                     variants={listVariants}
@@ -174,15 +173,18 @@ export function RouterListPage() {
                       >
                         <button
                           type="button"
-                          className={styles.newRouterTile}
+                          className="flex size-full cursor-pointer appearance-none flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border-strong bg-transparent p-6 text-muted-foreground transition-[border-color,color] duration-120 ease-out hover:border-primary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           onClick={goScan}
                           aria-label={t('newTile.ariaLabel')}
                         >
-                          <div className={styles.newRouterIcon} aria-hidden>
+                          <div
+                            className="inline-flex size-12 items-center justify-center rounded-full bg-surface-alt text-muted-foreground"
+                            aria-hidden
+                          >
                             <Plus size={22} />
                           </div>
-                          <span className={styles.newRouterLabel}>{t('newTile.label')}</span>
-                          <span className={styles.newRouterHint}>{t('newTile.hint')}</span>
+                          <span className="text-base/normal font-medium">{t('newTile.label')}</span>
+                          <span className="text-xs/normal">{t('newTile.hint')}</span>
                         </button>
                       </motion.div>
                     </AnimatePresence>
@@ -197,7 +199,7 @@ export function RouterListPage() {
         {connecting ? (
           <motion.div
             key="connecting-overlay"
-            className={styles.connectingOverlay}
+            className="fixed inset-0 z-[1000] flex items-center justify-center bg-[rgba(15,23,42,0.45)] p-6 backdrop-blur-[4px]"
             role="status"
             aria-live="polite"
             initial={{ opacity: 0 }}
@@ -206,32 +208,44 @@ export function RouterListPage() {
             transition={{ duration: 0.25, ease: 'easeOut' }}
           >
             <motion.div
-              className={styles.connectingInner}
+              className="flex w-full max-w-[420px] flex-col items-center gap-3 rounded-lg border border-border bg-surface p-6 text-center shadow-lg"
               initial={{ y: 8, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ duration: 0.35, ease: 'easeOut' }}
             >
-              <div className={styles.connectingGraphic} aria-hidden>
-                <div className={`${styles.connectingNode} ${styles.connectingNodeClient}`}>
+              <div className="mb-3 flex items-center gap-3" aria-hidden>
+                <div className="inline-flex size-16 items-center justify-center rounded-full border border-border bg-background text-primary shadow-sm animate-connecting-node">
                   <RouterIcon size={26} />
                 </div>
-                <div className={styles.connectingBeam}>
-                  <span className={styles.connectingPulse} />
-                  <span className={styles.connectingPulse} />
-                  <span className={styles.connectingPulse} />
+                <div className="relative flex h-1 w-[140px] items-center overflow-hidden rounded-pill bg-border">
+                  <span className="absolute -start-6 top-0 h-full w-6 animate-connecting-beam rounded-pill bg-[linear-gradient(90deg,transparent,var(--success),transparent)]" />
+                  <span
+                    className="absolute -start-6 top-0 h-full w-6 animate-connecting-beam rounded-pill bg-[linear-gradient(90deg,transparent,var(--success),transparent)]"
+                    style={{ animationDelay: '0.45s' }}
+                  />
+                  <span
+                    className="absolute -start-6 top-0 h-full w-6 animate-connecting-beam rounded-pill bg-[linear-gradient(90deg,transparent,var(--success),transparent)]"
+                    style={{ animationDelay: '0.9s' }}
+                  />
                 </div>
-                <div className={`${styles.connectingNode} ${styles.connectingNodeServer}`}>
+                <div
+                  className="inline-flex size-16 items-center justify-center rounded-full border border-border bg-background text-primary shadow-sm animate-connecting-node"
+                  style={{ animationDelay: '0.7s' }}
+                >
                   <Server size={26} />
                 </div>
               </div>
-              <div className={styles.connectingTitle}>
+              <div className="text-lg/normal font-semibold text-foreground">
                 {t('connecting.title', { name: connecting.name })}
               </div>
-              <div className={styles.connectingSubtitle}>
+              <div className="text-sm/normal text-muted-foreground">
                 {t('connecting.subtitle', { host: connecting.host })}
               </div>
-              <div className={styles.connectingBar} aria-hidden>
-                <span />
+              <div
+                className="mt-3 h-[3px] w-[200px] overflow-hidden rounded-pill bg-border"
+                aria-hidden
+              >
+                <span className="block h-full w-2/5 animate-connecting-bar rounded-pill bg-[#16a34a]" />
               </div>
             </motion.div>
           </motion.div>

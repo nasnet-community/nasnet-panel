@@ -1,3 +1,4 @@
+import { cn } from '@nasnet-community/ui';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +15,12 @@ import {
   intervalDays,
   toTimeInput,
 } from './schedule';
-import styles from './SettingsPage.module.scss';
+
+const headerActionsClass =
+  'flex shrink-0 items-center gap-2 max-[768px]:shrink max-[768px]:flex-wrap';
+const scheduleActionsClass =
+  'flex gap-2 self-end max-[768px]:flex-[1_1_100%] max-[768px]:justify-end';
+const scheduleFieldClass = 'min-w-[160px] flex-[0_1_200px] max-[768px]:flex-[1_1_100%]';
 
 const CUSTOM = 'custom';
 
@@ -89,11 +95,16 @@ export function DomesticScheduleForm({
   const countryOptions = countryCodes.map((code) => ({
     value: code,
     label: `${countryName(code, intlLocale)} (${code})`,
+    // Flags are not mirrored in RTL; keep the hoist side, where Cuba's and China's stars are.
     icon: (
       <img
         src={countryFlag(code)}
         alt=""
-        className={code === 'IR' ? `${styles.flag} ${styles.flagCentered}` : styles.flag}
+        // Iran's emblem sits in the middle, so its flag is cropped around the centre.
+        className={cn(
+          'h-3.5 w-5 rounded-[2px] object-cover object-left shadow-[0_0_0_1px_var(--border)]',
+          code === 'IR' && 'object-center',
+        )}
       />
     ),
   }));
@@ -139,7 +150,7 @@ export function DomesticScheduleForm({
   };
 
   const actions = (
-    <div className={actionsContainer ? styles.headerActions : styles.scheduleActions}>
+    <div className={actionsContainer ? headerActionsClass : scheduleActionsClass}>
       {dirty ? (
         <Button
           type="button"
@@ -166,14 +177,14 @@ export function DomesticScheduleForm({
   return (
     <form
       id={FORM_ID}
-      className={styles.scheduleForm}
+      className="flex flex-wrap items-start gap-3"
       data-testid="domestic-schedule-form"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <Label as="div" className={styles.scheduleField}>
+      <Label as="div" className={scheduleFieldClass}>
         <span>{t('settings.domestic.country')}</span>
         <Select
           aria-label={t('settings.domestic.country')}
@@ -185,7 +196,7 @@ export function DomesticScheduleForm({
       </Label>
       {scheduler ? (
         <>
-          <Label as="div" className={styles.scheduleField}>
+          <Label as="div" className={scheduleFieldClass}>
             <span>{t('settings.domestic.interval')}</span>
             <Select
               aria-label={t('settings.domestic.interval')}
@@ -196,7 +207,7 @@ export function DomesticScheduleForm({
             />
           </Label>
           {choice === CUSTOM ? (
-            <Label className={styles.scheduleField}>
+            <Label className={scheduleFieldClass}>
               <span>{t('settings.domestic.form.days')}</span>
               <Input
                 type="number"
@@ -213,7 +224,7 @@ export function DomesticScheduleForm({
               {touched && daysError ? <FormError>{daysError}</FormError> : null}
             </Label>
           ) : null}
-          <Label className={styles.scheduleField}>
+          <Label className={scheduleFieldClass}>
             <span>{t('settings.domestic.startTime')}</span>
             <Input
               type="time"

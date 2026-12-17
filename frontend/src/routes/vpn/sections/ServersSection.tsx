@@ -281,7 +281,7 @@ export function ServersSection({ creds, servers, peerCounts, onChanged }: Props)
             label={t('servers.delete.alsoDeleteCertFiles')}
             checked={deleteCertFiles}
             disabled={deleteSubmitting}
-            onChange={(e) => setDeleteCertFiles(e.target.checked)}
+            onCheckedChange={(checked) => setDeleteCertFiles(checked)}
           />
         ) : null}
       </ConfirmDialog>
@@ -326,7 +326,7 @@ export function ServersSection({ creds, servers, peerCounts, onChanged }: Props)
             label={t('servers.disable.alsoDeleteCerts')}
             checked={deleteCertFiles}
             disabled={disableSubmitting}
-            onChange={(e) => setDeleteCertFiles(e.target.checked)}
+            onCheckedChange={(checked) => setDeleteCertFiles(checked)}
           />
         ) : null}
       </ConfirmDialog>

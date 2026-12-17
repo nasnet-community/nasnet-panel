@@ -1,13 +1,15 @@
 import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { cn } from '@nasnet-community/ui';
 import { DomesticListUpdateCard } from './settings/DomesticListUpdateCard';
-import styles from './settings/SettingsPage.module.scss';
 import { useSession } from '../state/SessionContext';
 import { useRouter } from '../state/RouterStoreContext';
 import type { SystemCredentials } from '../api';
 
-const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(' ');
+const tabClass =
+  'flex w-full cursor-pointer appearance-none items-center gap-2 rounded-sm border-none bg-transparent px-3 py-2.5 text-start text-sm font-medium text-muted-foreground transition-colors duration-[120ms] hover:bg-surface-alt hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary max-[768px]:w-auto max-[768px]:whitespace-nowrap [&_svg]:shrink-0';
+const tabActiveClass = 'bg-surface-alt font-semibold text-foreground';
 
 type SectionId = 'domestic';
 
@@ -56,9 +58,9 @@ export function SettingsPage() {
   };
 
   return (
-    <div className={styles.layout}>
+    <div className="grid grid-cols-[220px_minmax(0,1fr)] items-start gap-4 max-[768px]:grid-cols-[minmax(0,1fr)]">
       <div
-        className={styles.tabList}
+        className="flex flex-col gap-0.5 rounded-md border border-border bg-surface p-2 max-[768px]:flex-row max-[768px]:overflow-x-auto"
         role="tablist"
         aria-orientation="vertical"
         aria-label={t('settings.tabs.label')}
@@ -77,7 +79,7 @@ export function SettingsPage() {
               aria-selected={selected}
               aria-controls={`settings-panel-${section.id}`}
               tabIndex={selected ? 0 : -1}
-              className={cx(styles.tab, selected && styles.tabActive)}
+              className={cn(tabClass, selected && tabActiveClass)}
               onClick={() => select(section)}
               onKeyDown={(e) => onKeyDown(e, index)}
             >
@@ -87,7 +89,7 @@ export function SettingsPage() {
         })}
       </div>
       <div
-        className={styles.panel}
+        className="min-w-0"
         role="tabpanel"
         id={`settings-panel-${active.id}`}
         aria-labelledby={`settings-tab-${active.id}`}

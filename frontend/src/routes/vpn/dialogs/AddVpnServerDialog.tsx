@@ -14,7 +14,7 @@ import {
   Switch,
 } from '@nasnet/ui';
 import { VpnTypeTilePicker, type VpnTypeTile } from './VpnTypeTilePicker';
-import styles from './AddVpnServerDialog.module.scss';
+import { cn } from '@nasnet-community/ui';
 import {
   ApiError,
   createL2tpServer,
@@ -30,6 +30,12 @@ import {
 } from '../../../api';
 import { isCIDR, isPort, validateOvpnSecret } from '../../../utils/validators';
 import { pollSstpServerTask } from '../sstpTask';
+
+const ACTIONS = 'mt-6 flex justify-end gap-2';
+const ALERT = 'flex items-start gap-2 rounded-sm border px-3 py-2 text-sm/normal';
+const ALERT_INFO = 'border-info/35 bg-info/10 text-foreground';
+const ALERT_DANGER = 'border-destructive/35 bg-destructive/10 text-destructive';
+const ALERT_ICON = 'mt-0.5 shrink-0';
 
 export type AddVpnServerType = 'openvpn' | 'wireguard' | 'l2tp' | 'sstp';
 
@@ -202,7 +208,7 @@ function OvpnServerForm({ creds, onCancel, onCreated }: FormProps) {
           tone={failed ? 'danger' : 'success'}
         />
         {error ? <FormError role="alert">{error}</FormError> : null}
-        <div className={styles.actions}>
+        <div className={ACTIONS}>
           <Button variant="ghost" onClick={onCancel} disabled={!failed}>
             {t('shared.close')}
           </Button>
@@ -229,7 +235,7 @@ function OvpnServerForm({ creds, onCancel, onCreated }: FormProps) {
         </Label>
       </FieldRow>
       {error ? <FormError role="alert">{error}</FormError> : null}
-      <div className={styles.actions}>
+      <div className={ACTIONS}>
         <Button variant="ghost" onClick={onCancel} disabled={submitting}>
           {t('shared.cancel')}
         </Button>
@@ -254,10 +260,10 @@ function InlineAlert({
   return (
     <div
       id={id}
-      className={`${styles.alert} ${tone === 'danger' ? styles.alertDanger : styles.alertInfo}`}
+      className={cn(ALERT, tone === 'danger' ? ALERT_DANGER : ALERT_INFO)}
       role={tone === 'danger' ? 'alert' : undefined}
     >
-      <Icon size={16} className={styles.alertIcon} aria-hidden />
+      <Icon size={16} className={cn(ALERT_ICON, tone !== 'danger' && 'text-info')} aria-hidden />
       <span>{children}</span>
     </div>
   );
@@ -523,7 +529,7 @@ function WireguardServerForm({ creds, onCancel, onCreated }: FormProps) {
           <Switch
             label={t('shared.advancedMode')}
             checked={advanced}
-            onChange={(e) => setAdvanced(e.target.checked)}
+            onCheckedChange={(checked) => setAdvanced(checked)}
             aria-expanded={advanced}
             aria-controls={ADVANCED_WG_SERVER_FIELDS_ID}
           />
@@ -613,14 +619,14 @@ function WireguardServerForm({ creds, onCancel, onCreated }: FormProps) {
               <Switch
                 label={t('shared.enabledOnCreation')}
                 checked={!disabled}
-                onChange={(e) => setDisabled(!e.target.checked)}
+                onCheckedChange={(checked) => setDisabled(!checked)}
               />
             </Label>
           </FieldRow>
         </FieldStack>
       ) : null}
       {error ? <FormError role="alert">{error}</FormError> : null}
-      <div className={styles.actions}>
+      <div className={ACTIONS}>
         <Button variant="ghost" onClick={onCancel} disabled={submitting}>
           {t('shared.cancel')}
         </Button>

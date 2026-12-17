@@ -11,7 +11,8 @@ import {
   FlowDiagram,
   RadioGroup,
 } from '@nasnet/ui';
-import styles from '../../EasyConfigWizard.module.scss';
+import { cn } from '@nasnet-community/ui';
+import { flowItem, flowStage, modeLayout } from '../wizardClasses';
 import type { Action, Mode, State } from '../state';
 
 const modeOptions = (t: TFunction<'easyConfig'>) => [
@@ -50,8 +51,8 @@ export function ModeStep({ state, dispatch, footer }: Props) {
         <CardTitle>{t('mode.title')}</CardTitle>
         <CardDescription>{t('mode.description')}</CardDescription>
       </CardHeader>
-      <div className={styles.modeLayout}>
-        <div className={styles.modeSelect}>
+      <div className={modeLayout}>
+        <div className="flex flex-col gap-3">
           <RadioGroup
             name="easy-config-mode"
             ariaLabel={t('mode.ariaLabel')}
@@ -63,9 +64,14 @@ export function ModeStep({ state, dispatch, footer }: Props) {
           />
           {footer}
         </div>
-        <div className={styles.flowStage}>
-          <div className={`${styles.flowZoom} ${preview ? styles.flowZoomActive : ''}`}>
-            <div key={activeMode} className={styles.flowItem}>
+        <div className={flowStage}>
+          <div
+            className={cn(
+              'size-full transition-transform duration-[520ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] will-change-transform motion-reduce:transition-none',
+              preview && '[transform:scale(1.15)]',
+            )}
+          >
+            <div key={activeMode} className={flowItem}>
               {activeMode === 'dual-link' ? (
                 <DualLinkFlow />
               ) : (

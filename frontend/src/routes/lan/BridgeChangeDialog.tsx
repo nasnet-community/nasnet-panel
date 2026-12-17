@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, FieldStack, Label, Select, Stack, useToast } from '@nasnet/ui';
-import styles from './BridgeChangeDialog.module.scss';
 import {
   updateInterfaceBridge,
   type BridgePortResponse,
@@ -10,6 +9,9 @@ import {
   type SystemCredentials,
 } from '../../api';
 import { bridgeDescription, bridgeLabel, isForeignBridge } from './bridgeTypes';
+
+const warningClass =
+  'flex items-start gap-1 rounded-sm border border-warning bg-surface-alt p-2 text-sm';
 
 interface BridgeChangeDialogProps {
   open: boolean;
@@ -95,9 +97,13 @@ export function BridgeChangeDialog({
       }
     >
       <Stack $gap="var(--space-md)">
-        <div className={styles.readonlyGrid}>
-          <span className={styles.readonlyLabel}>{t('bridge.dialog.currentBridge')}</span>
-          <span className={styles.readonlyValue}>{bridgeLabel(port.bridge)}</span>
+        <div className="grid grid-cols-[140px_1fr] items-center gap-3 text-sm">
+          <span className="font-medium text-muted-foreground">
+            {t('bridge.dialog.currentBridge')}
+          </span>
+          <span className="justify-self-start rounded-sm bg-surface-alt px-2.5 py-1 font-mono text-xs">
+            {bridgeLabel(port.bridge)}
+          </span>
         </div>
 
         <FieldStack>
@@ -118,14 +124,14 @@ export function BridgeChangeDialog({
           />
         </FieldStack>
 
-        <div className={styles.warning} role="alert">
-          <TriangleAlert size={16} aria-hidden className={styles.warningIcon} />
+        <div className={warningClass} role="alert">
+          <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
           <p>{t('bridge.dialog.restartWarning', { interface: port.interface })}</p>
         </div>
 
         {isForeignBridge(target) ? (
-          <div className={styles.warning} role="alert">
-            <TriangleAlert size={16} aria-hidden className={styles.warningIcon} />
+          <div className={warningClass} role="alert">
+            <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
             <p>{t('bridge.dialog.foreignWarning', { interface: port.interface })}</p>
           </div>
         ) : null}

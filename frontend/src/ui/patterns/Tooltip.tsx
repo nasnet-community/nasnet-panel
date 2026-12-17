@@ -1,5 +1,5 @@
 import React from 'react';
-import styles from './Tooltip.module.scss';
+import { Tooltip as UITooltip, TooltipContent, TooltipTrigger, cn } from '@nasnet-community/ui';
 
 export interface TooltipProps {
   label: string;
@@ -8,19 +8,18 @@ export interface TooltipProps {
   className?: string;
 }
 
+// The trigger is a wrapping span, so the tooltip still shows over disabled
+// buttons, which get no pointer events of their own.
 export const Tooltip: React.FC<TooltipProps> = ({
   label,
   children,
   placement = 'top',
   className,
 }) => (
-  <span
-    className={[styles.wrapper, className].filter(Boolean).join(' ')}
-    data-placement={placement}
-  >
-    {children}
-    <span className={styles.bubble} role="tooltip">
-      {label}
-    </span>
-  </span>
+  <UITooltip>
+    <TooltipTrigger asChild>
+      <span className={cn('inline-flex', className)}>{children}</span>
+    </TooltipTrigger>
+    <TooltipContent side={placement}>{label}</TooltipContent>
+  </UITooltip>
 );

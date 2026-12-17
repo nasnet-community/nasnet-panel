@@ -1,0 +1,62 @@
+/* Animations for the app shell (header menu, notifications bell). */
+@theme {
+  --animate-online-pulse: online-pulse 1.6s ease-out infinite;
+
+  @keyframes online-pulse {
+    0% {
+      transform: scale(1);
+      opacity: 0.6;
+    }
+    100% {
+      transform: scale(2.4);
+      opacity: 0;
+    }
+  }
+}
+
+/* Radar icon while the add-router scan runs. */
+@theme {
+  --animate-scan-spin: scan-spin 1.2s linear infinite;
+
+  @keyframes scan-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+/* Connecting overlay on the router list: pulsing end nodes, pulses running along
+   the beam and the sliding progress bar. */
+@theme {
+  --animate-connecting-node: connecting-node-pulse 1.4s ease-in-out infinite;
+  --animate-connecting-beam: connecting-beam-run 1.4s linear infinite;
+  --animate-connecting-bar: connecting-bar-slide 1.2s ease-in-out infinite;
+
+  @keyframes connecting-node-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.35);
+    }
+    50% {
+      box-shadow: 0 0 0 12px rgba(34, 197, 94, 0);
+    }
+  }
+
+  @keyframes connecting-beam-run {
+    0% {
+      inset-inline-start: -24px;
+    }
+    100% {
+      inset-inline-start: 140px;
+    }
+  }
+
+  @keyframes connecting-bar-slide {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(350%);
+    }
+  }
+}

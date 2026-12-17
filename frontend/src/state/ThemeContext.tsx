@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { ThemeMode } from '@nasnet/ui';
+
+export type ThemeMode = 'light' | 'dark';
 
 export type ThemePreference = ThemeMode | 'system';
 
