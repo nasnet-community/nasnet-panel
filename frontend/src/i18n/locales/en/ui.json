@@ -33,9 +33,9 @@
     "show": "Show password"
   },
   "select": {
+    "clear": "Clear",
     "noMatches": "No matches",
     "placeholder": "Select…",
-    "searchAriaLabel": "Search options",
     "searchPlaceholder": "Search…",
     "selectedCount_one": "{{count}} selected",
     "selectedCount_other": "{{count}} selected"

@@ -165,14 +165,12 @@ export function WifiStep({
                 <Label>
                   <span>{t('wifi.password')}</span>
                   <div className="flex gap-1">
-                    {/* The field's own wrapper takes the free width, like the SSID input. */}
-                    <div className="min-w-0 flex-1">
-                      <PasswordInput
-                        value={state.wifiPassword}
-                        onChange={setText('wifiPassword')}
-                        aria-label={t('wifi.passwordAria')}
-                      />
-                    </div>
+                    <PasswordInput
+                      className="min-w-0 flex-1"
+                      value={state.wifiPassword}
+                      onChange={setText('wifiPassword')}
+                      aria-label={t('wifi.passwordAria')}
+                    />
                     <GenerateButton
                       ariaLabel={t('wifi.generatePassword')}
                       onClick={() =>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown } from 'lucide-react';
 import {
@@ -9,6 +9,7 @@ import {
   fieldClasses,
   menuItemClasses,
 } from '@nasnet-community/ui';
+import { Combobox } from '@nasnet-community/ui/command';
 
 export interface SelectOption {
   value: string;
@@ -26,10 +27,11 @@ interface BaseSelectProps {
   id?: string;
   name?: string;
   className?: string;
+  /** Adds a search box; searchable and multiple selects use @nasnet-community/ui's Combobox. */
   searchable?: boolean;
   searchPlaceholder?: string;
-  /** Max height of the option list in pixels; overrides the 240px default. */
-  maxOptionsHeight?: number;
+  /** Classes for the option list of a searchable select, e.g. a shorter `max-h-32`. */
+  listClassName?: string;
   'aria-label'?: string;
   'aria-labelledby'?: string;
 }
@@ -51,77 +53,102 @@ export type SelectProps = SingleSelectProps | MultipleSelectProps;
 const OPTION_ICON = 'inline-flex shrink-0 [&_img]:block [&_svg]:block';
 
 export const Select: React.FC<SelectProps> = (props) => {
+  const { searchable, multiple } = props;
+  return searchable || multiple ? (
+    <SearchableSelect {...props} />
+  ) : (
+    <ListboxSelect {...(props as ListboxSelectProps)} />
+  );
+};
+
+const SearchableSelect: React.FC<SelectProps> = ({
+  options,
+  value,
+  onChange,
+  multiple,
+  placeholder,
+  searchPlaceholder,
+  disabled,
+  className,
+  listClassName,
+  id,
+  name,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
+}) => {
   const { t } = useTranslation('ui');
-  const {
+  const common = {
     options,
-    value,
-    onChange,
-    placeholder = t('select.placeholder'),
+    placeholder: placeholder ?? t('select.placeholder'),
+    searchPlaceholder: searchPlaceholder ?? t('select.searchPlaceholder'),
+    empty: t('select.noMatches'),
+    clearLabel: t('select.clear'),
     disabled,
+    className,
+    listClassName,
     id,
     name,
-    className,
-    searchable = false,
-    searchPlaceholder = t('select.searchPlaceholder'),
-    maxOptionsHeight,
     'aria-label': ariaLabel,
     'aria-labelledby': ariaLabelledBy,
-    multiple = false,
-  } = props;
-
-  const selectedValues: string[] = Array.isArray(value) ? value : value ? [value] : [];
-
-  const emitChange = (nextValues: string[]) => {
-    if (multiple) {
-      (onChange as (v: string[]) => void)(nextValues);
-    } else {
-      (onChange as (v: string) => void)(nextValues[0] ?? '');
-    }
   };
+  // Destructuring loses the union's narrowing, so the multiple branch casts.
+  return multiple ? (
+    <Combobox
+      {...common}
+      multiple
+      value={value as string[]}
+      onValueChange={onChange as (value: string[]) => void}
+      selectedLabel={(count) => t('select.selectedCount', { count })}
+    />
+  ) : (
+    <Combobox
+      {...common}
+      value={(value as string) || null}
+      // Choosing the selected option again keeps it, as the listbox select does.
+      onValueChange={(next) => {
+        if (next !== null) (onChange as (value: string) => void)(next);
+      }}
+    />
+  );
+};
 
+type ListboxSelectProps = Omit<
+  SingleSelectProps,
+  'multiple' | 'searchable' | 'searchPlaceholder' | 'listClassName'
+>;
+
+const ListboxSelect: React.FC<ListboxSelectProps> = ({
+  options,
+  value,
+  onChange,
+  placeholder,
+  disabled,
+  id,
+  name,
+  className,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
+}) => {
+  const { t } = useTranslation('ui');
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState<number>(() =>
     Math.max(
       0,
-      options.findIndex((o) => selectedValues.includes(o.value)),
+      options.findIndex((o) => o.value === value),
     ),
   );
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const searchRef = useRef<HTMLInputElement | null>(null);
   const listboxId = useId();
   const triggerId = id ?? `${listboxId}-trigger`;
 
-  const selectedOptions = options.filter((o) => selectedValues.includes(o.value));
-  const triggerLabel =
-    selectedOptions.length === 0
-      ? placeholder
-      : multiple && selectedOptions.length > 2
-        ? t('select.selectedCount', { count: selectedOptions.length })
-        : selectedOptions.map((o) => o.label).join(', ');
-
-  const filteredOptions = useMemo(() => {
-    if (!searchable || !query) return options;
-    const q = query.toLowerCase();
-    return options.filter((o) => o.label.toLowerCase().includes(q));
-  }, [options, searchable, query]);
+  const selected = options.find((o) => o.value === value);
 
   useEffect(() => {
-    if (!open) {
-      setQuery('');
-      return;
+    if (activeIdx >= options.length) {
+      setActiveIdx(options.length > 0 ? 0 : -1);
     }
-    if (searchable) {
-      searchRef.current?.focus();
-    }
-  }, [open, searchable]);
-
-  useEffect(() => {
-    if (activeIdx >= filteredOptions.length) {
-      setActiveIdx(filteredOptions.length > 0 ? 0 : -1);
-    }
-  }, [filteredOptions.length, activeIdx]);
+  }, [options.length, activeIdx]);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -129,30 +156,23 @@ export const Select: React.FC<SelectProps> = (props) => {
   }, []);
 
   const selectAt = (idx: number) => {
-    const opt = filteredOptions[idx];
+    const opt = options[idx];
     if (!opt || opt.disabled) return;
-    if (multiple) {
-      const next = selectedValues.includes(opt.value)
-        ? selectedValues.filter((v) => v !== opt.value)
-        : [...selectedValues, opt.value];
-      emitChange(next);
-    } else {
-      emitChange([opt.value]);
-      close();
-    }
+    onChange(opt.value);
+    close();
   };
 
   const move = (delta: number) => {
-    if (filteredOptions.length === 0) return;
+    if (options.length === 0) return;
     let next = activeIdx < 0 ? 0 : activeIdx;
-    for (let i = 0; i < filteredOptions.length; i++) {
-      next = (next + delta + filteredOptions.length) % filteredOptions.length;
-      if (!filteredOptions[next].disabled) break;
+    for (let i = 0; i < options.length; i++) {
+      next = (next + delta + options.length) % options.length;
+      if (!options[next].disabled) break;
     }
     setActiveIdx(next);
   };
 
-  const handleNavKey = (e: React.KeyboardEvent, allowSpaceToSelect: boolean) => {
+  const onKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return;
     switch (e.key) {
       case 'ArrowDown':
@@ -168,14 +188,14 @@ export const Select: React.FC<SelectProps> = (props) => {
       case 'Home':
         if (open) {
           e.preventDefault();
-          setActiveIdx(filteredOptions.findIndex((o) => !o.disabled));
+          setActiveIdx(options.findIndex((o) => !o.disabled));
         }
         break;
       case 'End':
         if (open) {
           e.preventDefault();
-          for (let i = filteredOptions.length - 1; i >= 0; i--) {
-            if (!filteredOptions[i].disabled) {
+          for (let i = options.length - 1; i >= 0; i--) {
+            if (!options[i].disabled) {
               setActiveIdx(i);
               break;
             }
@@ -183,12 +203,7 @@ export const Select: React.FC<SelectProps> = (props) => {
         }
         break;
       case 'Enter':
-        e.preventDefault();
-        if (!open) setOpen(true);
-        else selectAt(activeIdx);
-        break;
       case ' ':
-        if (!allowSpaceToSelect) return;
         e.preventDefault();
         if (!open) setOpen(true);
         else selectAt(activeIdx);
@@ -205,11 +220,8 @@ export const Select: React.FC<SelectProps> = (props) => {
     }
   };
 
-  const onTriggerKeyDown = (e: React.KeyboardEvent) => handleNavKey(e, true);
-  const onSearchKeyDown = (e: React.KeyboardEvent) => handleNavKey(e, false);
-
   return (
-    <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : setOpen(false))}>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
         <div ref={wrapperRef} className={cn('relative w-full', className)}>
           <button
@@ -229,20 +241,20 @@ export const Select: React.FC<SelectProps> = (props) => {
               open && 'border-ring',
             )}
             onClick={() => !disabled && setOpen((o) => !o)}
-            onKeyDown={onTriggerKeyDown}
+            onKeyDown={onKeyDown}
           >
             <span
               className={cn(
                 'flex min-w-0 flex-1 items-center gap-2 truncate',
-                selectedOptions.length === 0 && 'text-muted-foreground',
+                !selected && 'text-muted-foreground',
               )}
             >
-              {!multiple && selectedOptions[0]?.icon ? (
+              {selected?.icon ? (
                 <span className={OPTION_ICON} aria-hidden>
-                  {selectedOptions[0].icon}
+                  {selected.icon}
                 </span>
               ) : null}
-              {triggerLabel}
+              {selected ? selected.label : (placeholder ?? t('select.placeholder'))}
             </span>
             <ChevronDown
               aria-hidden
@@ -252,7 +264,7 @@ export const Select: React.FC<SelectProps> = (props) => {
               )}
             />
           </button>
-          {name ? <input type="hidden" name={name} value={selectedValues.join(',')} /> : null}
+          {name ? <input type="hidden" name={name} value={value} /> : null}
           {/* A Radix popover, so the menu works inside dialogs: it nests in their
           focus trap and outside-click handling instead of fighting them. */}
           {open ? (
@@ -268,74 +280,50 @@ export const Select: React.FC<SelectProps> = (props) => {
                 if (wrapperRef.current?.contains(e.target as Node)) e.preventDefault();
               }}
             >
-              {searchable ? (
-                <input
-                  ref={searchRef}
-                  type="text"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setActiveIdx(0);
-                  }}
-                  onKeyDown={onSearchKeyDown}
-                  placeholder={searchPlaceholder}
-                  aria-label={t('select.searchAriaLabel')}
-                  aria-controls={listboxId}
-                  className={cn(fieldClasses, 'mb-1 h-8 px-2.5')}
-                />
-              ) : null}
               <ul
                 id={listboxId}
                 role="listbox"
                 aria-labelledby={triggerId}
                 className="m-0 max-h-60 list-none overflow-y-auto p-0"
-                style={maxOptionsHeight ? { maxHeight: maxOptionsHeight } : undefined}
                 tabIndex={-1}
               >
-                {filteredOptions.length === 0 ? (
-                  <li className="px-2.5 py-2 text-sm text-muted-foreground" role="presentation">
-                    {t('select.noMatches')}
-                  </li>
-                ) : (
-                  filteredOptions.map((opt, idx) => {
-                    const selectedOpt = selectedValues.includes(opt.value);
-                    const active = idx === activeIdx;
-                    return (
-                      <li
-                        key={opt.value}
-                        role="option"
-                        aria-selected={selectedOpt}
-                        aria-disabled={opt.disabled || undefined}
-                        className={cn(
-                          menuItemClasses,
-                          active && 'bg-surface-alt',
-                          selectedOpt && 'font-medium',
-                          opt.disabled && 'pointer-events-none opacity-50',
-                        )}
-                        onMouseEnter={() => !opt.disabled && setActiveIdx(idx)}
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          selectAt(idx);
-                        }}
-                      >
-                        {opt.icon ? (
-                          <span className={OPTION_ICON} aria-hidden>
-                            {opt.icon}
-                          </span>
-                        ) : null}
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span>{opt.label}</span>
-                          {opt.description ? (
-                            <span className="text-sm text-muted-foreground">{opt.description}</span>
-                          ) : null}
+                {options.map((opt, idx) => {
+                  const isSelected = opt.value === value;
+                  return (
+                    <li
+                      key={opt.value}
+                      role="option"
+                      aria-selected={isSelected}
+                      aria-disabled={opt.disabled || undefined}
+                      className={cn(
+                        menuItemClasses,
+                        idx === activeIdx && 'bg-surface-alt',
+                        isSelected && 'font-medium',
+                        opt.disabled && 'pointer-events-none opacity-50',
+                      )}
+                      onMouseEnter={() => !opt.disabled && setActiveIdx(idx)}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        selectAt(idx);
+                      }}
+                    >
+                      {opt.icon ? (
+                        <span className={OPTION_ICON} aria-hidden>
+                          {opt.icon}
                         </span>
-                        {selectedOpt ? (
-                          <Check aria-hidden className="ms-auto size-3.5 !text-foreground" />
+                      ) : null}
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span>{opt.label}</span>
+                        {opt.description ? (
+                          <span className="text-sm text-muted-foreground">{opt.description}</span>
                         ) : null}
-                      </li>
-                    );
-                  })
-                )}
+                      </span>
+                      {isSelected ? (
+                        <Check aria-hidden className="ms-auto size-3.5 !text-foreground" />
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             </PopoverContent>
           ) : null}

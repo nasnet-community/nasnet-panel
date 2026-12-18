@@ -766,7 +766,7 @@ test.describe('WAN VPN clients section', () => {
 
     await expect.poll(() => state.importBody?.config).toBe(WG_CONFIG);
     await expect(dialog).toBeHidden();
-    const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem').filter({
+    const toast = page.getByRole('status').filter({
       hasText: 'WireGuard client "anais-spiegel-wg-client" is already up to date',
     });
     await expect(toast).toBeVisible();
@@ -801,7 +801,7 @@ test.describe('WAN VPN clients section', () => {
     await dialog.getByRole('button', { name: 'Add client' }).click();
 
     await expect(dialog).toBeHidden();
-    const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem').filter({
+    const toast = page.getByRole('status').filter({
       hasText: 'Added 2 peers to existing WireGuard client "anais-spiegel-wg-client"',
     });
     await expect(toast).toBeVisible();
@@ -831,8 +831,7 @@ test.describe('WAN VPN clients section', () => {
 
     await expect(dialog).toBeHidden();
     const toast = page
-      .getByRole('region', { name: 'Notifications' })
-      .getByRole('listitem')
+      .getByRole('status')
       .filter({ hasText: 'WireGuard client "swift-fox-wg-client" imported' });
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('Created with 1 peer.');
