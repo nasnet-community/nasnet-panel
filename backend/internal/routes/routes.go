@@ -41,10 +41,10 @@ func RegisterRoutes(e *echo.Echo) {
 	appGroup.DELETE("/settings/:key", app.HandleDeleteSetting)
 	appGroup.POST("/update", app.HandleAppUpdate)
 	appGroup.GET("/update/channel", app.HandleAppUpdateChannel)
-	appGroup.GET("/update/status", app.HandleAppUpdateProgress)
 	appGroup.GET("/update/:tag", app.HandleAppUpdateRelease)
 	appGroup.GET("/updates", app.HandleAppUpdates)
-	appGroup.GET("/version", app.HandleAppVersion)
+	e.GET("/api/app/update/status", app.HandleAppUpdateProgress, middleware.RouterOSAuthOrBasic)
+	e.GET("/api/app/version", app.HandleAppVersion, middleware.RouterOSAuthOrBasic)
 
 	configGroup := e.Group("/api/config")
 	configGroup.Use(middleware.RouterOSAuth)

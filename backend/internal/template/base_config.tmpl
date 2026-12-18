@@ -92,6 +92,9 @@ configuration.hide-ssid=no security.authentication-types=wpa2-psk,wpa3-psk \
 .passphrase="{{ .Password }}" security.ft=yes \
 .ft-over-ds=yes
 unset [ find default-name={{ .DefaultName }} ] configuration.country
+{{ if eq .Band "2.4" }}
+set [ find default-name={{ .DefaultName }} ] channel.frequency=2412-2462
+{{ end }}
 {{ end }}
 {{if and (eq .WifiSplit false) (gt (len .WifiAPs) 1) }}
 steering add comment="Steering" disabled=no \
@@ -312,6 +315,7 @@ add fib name="to-VPN" comment="VPN"
 add fib name="to-Foreign-Foreign Link" comment="Foreign-Foreign Link"
 
 /routing rule
+add action=lookup-only-in-table comment="Panel containers reachable from every LAN" disabled=no dst-address=192.168.50.0/24 src-address=192.168.0.0/16 table=main
 {{ if .DomesticEnabled}}
 add action=lookup-only-in-table comment="Router replies on the Domestic LAN" disabled=no src-address=192.168.20.1/32 dst-address=192.168.20.0/24 table=main
 add action=lookup-only-in-table comment="Router replies on the Domestic-Domestic Link LAN" disabled=no src-address=192.168.21.1/32 dst-address=192.168.21.0/24 table=main

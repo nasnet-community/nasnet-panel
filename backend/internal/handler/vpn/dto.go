@@ -672,7 +672,7 @@ type ClaimVPNResponse struct {
 }
 
 // ClaimWireGuardResponse is the account's WireGuard tunnel as the router uses it: the peer's endpoint
-// is the second server, which holds the backup1 role, and Config is the wg-quick file with that endpoint.
+// is the primary server, and Config is the wg-quick file with that endpoint. Every other server uses the same tunnel with itself as the endpoint.
 type ClaimWireGuardResponse struct {
 	PrivateKey     string `json:"privateKey" example:"rywPuiesQLS2q4MRduj0XtdlBFMUuI7wQ2JHUKWfWx4="`
 	PresharedKey   string `json:"presharedKey,omitempty"`

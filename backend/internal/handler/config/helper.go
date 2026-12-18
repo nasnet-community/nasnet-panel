@@ -256,7 +256,11 @@ func reconfigWifiAPs(wifis []db.WiFi) []WiFiAP {
 		if w.Mode != wizardWifiModeAP || w.IsVirtual || w.DefaultName == "" || !strings.HasPrefix(w.Bridge, dbsync.LANBridgeNamePrefix) {
 			continue
 		}
-		aps = append(aps, WiFiAP{Name: w.Name, DefaultName: w.DefaultName, NameToSet: w.Name, SSID: w.SSID, Password: w.Password})
+		band := ""
+		if strings.Contains(w.Name, "2.4") {
+			band = "2.4"
+		}
+		aps = append(aps, WiFiAP{Name: w.Name, DefaultName: w.DefaultName, NameToSet: w.Name, SSID: w.SSID, Password: w.Password, Band: band})
 	}
 	return aps
 }
@@ -1178,7 +1182,7 @@ func fetchVPNClients(ctx context.Context, userID string) []VPNClient {
 	account, err := vpn.FetchAccount(ctx, userID)
 	if err == nil {
 		servers := account.Servers()
-		clients := accountVPNClients(account.Username, account.Password, servers, accountWireGuard(account, servers))
+		clients := accountVPNClients(account.Username, account.Password, servers, account)
 		if strings.TrimSpace(account.Username) != "" && len(clients) > 0 {
 			return clients
 		}
@@ -1189,34 +1193,31 @@ func fetchVPNClients(ctx context.Context, userID string) []VPNClient {
 	return accountVPNClients(failover.FallbackUser, failover.FallbackPassword, failover.FallbackServers[:], nil)
 }
 
-func accountWireGuard(account *nasnetapi.VPNAccount, servers []string) *nasnetapi.WireGuardSetup {
-	if account.WireGuard == nil || len(servers) <= failoverWireGuardSlot {
+func accountWireGuard(account *nasnetapi.VPNAccount, server string) *nasnetapi.WireGuardSetup {
+	if account == nil || account.WireGuard == nil {
 		return nil
 	}
-	setup, err := account.WireGuardSetup(servers[failoverWireGuardSlot])
+	setup, err := account.WireGuardSetup(server)
 	if err != nil {
-		log.Printf("NasNet WireGuard tunnel unusable, using L2TP for %s: %v", failoverRoles[failoverWireGuardSlot], err)
+		log.Printf("NasNet WireGuard tunnel unusable, using L2TP for %s: %v", server, err)
 		return nil
 	}
 	return setup
 }
 
-func accountVPNClients(username, password string, servers []string, wireGuard *nasnetapi.WireGuardSetup) []VPNClient {
+func accountVPNClients(username, password string, servers []string, account *nasnetapi.VPNAccount) []VPNClient {
 	clients := make([]VPNClient, 0, len(servers))
-	l2tpCount, wireGuardCount := 0, 0
 	for _, server := range servers {
 		server = strings.TrimSpace(server)
 		if server == "" {
 			continue
 		}
 		index := len(clients) + 1
-		if wireGuard != nil && index-1 == failoverWireGuardSlot {
-			wireGuardCount++
-			clients = append(clients, newVPNClient(index, failoverClientName(failoverWireGuardPrefix, wireGuardCount), nil, wireGuardTemplateData(wireGuard)))
+		if setup := accountWireGuard(account, server); setup != nil {
+			clients = append(clients, newVPNClient(index, failoverClientName(failoverWireGuardPrefix, index), nil, wireGuardTemplateData(setup)))
 			continue
 		}
-		l2tpCount++
-		clients = append(clients, newVPNClient(index, failoverClientName(failoverL2TPPrefix, l2tpCount), &L2tpClientConfig{
+		clients = append(clients, newVPNClient(index, failoverClientName(failoverL2TPPrefix, index), &L2tpClientConfig{
 			ConnectTo: server, User: username, Password: password,
 		}, nil))
 	}

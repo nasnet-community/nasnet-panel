@@ -18,6 +18,7 @@ import (
 // HandleAppVersion godoc
 // @Summary Get panel version
 // @Description Returns the current running version of nasnet-panel
+// @Description Also accepts the Basic credentials and X-RouterOS-Host header of panel versions that predate the token login.
 // @Tags App
 // @Security BearerAuth
 // @Produce json
@@ -252,6 +253,7 @@ func HandleAppUpdate(c echo.Context) error {
 // @Description When the update was started for a release whose autoReconfigable is true, the response also carries the
 // @Description state, current step and progress of the reconfiguration that runs once the new version is up. The new
 // @Description version starts it the first time this endpoint is called after it came up; until then the state is pending.
+// @Description Also accepts the Basic credentials and X-RouterOS-Host header of panel versions that predate the token login.
 // @Tags App
 // @Security BearerAuth
 // @Produce json

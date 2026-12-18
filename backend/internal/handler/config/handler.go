@@ -161,6 +161,7 @@ func HandleFinalizeWizard(c echo.Context) error {
 					NameToSet:   fmt.Sprintf("wifi-%sGhz", common.GetWifiBandFromRadios(wifiRadios, iface.Name)),
 					SSID:        ssid,
 					Password:    req.WiFiAP.Password,
+					Band:        common.GetWifiBandFromRadios(wifiRadios, iface.Name),
 				})
 			}
 			if defaultName != "" {
