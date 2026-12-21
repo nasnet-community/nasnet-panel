@@ -80,7 +80,7 @@ test.describe('Easy-Mode wizard — wireless WAN scan', () => {
     await expect(page.getByRole('option', { name: /NasNet-Home/ })).toHaveCount(1);
 
     // Typing in the search box narrows the list
-    await page.getByLabel('Search options').fill('coffee');
+    await page.getByPlaceholder('Search networks…').fill('coffee');
     await expect(page.getByRole('option', { name: /Coffee-Guest/ })).toBeVisible();
     await expect(page.getByRole('option', { name: /NasNet-Home/ })).toHaveCount(0);
     await expect(page.getByRole('option', { name: /Neighbor-WiFi/ })).toHaveCount(0);

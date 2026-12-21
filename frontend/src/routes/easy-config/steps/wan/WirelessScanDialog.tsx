@@ -157,7 +157,7 @@ export function WirelessScanDialog({ open, interfaceName, onClose, onConnected }
             options={options}
             searchable
             searchPlaceholder={t('wan.scan.search')}
-            maxOptionsHeight={126}
+            listClassName="max-h-[126px]"
             disabled={scanning}
           />
         </Label>
