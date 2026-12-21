@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
-import { Blocks, Download, ExternalLink, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
+import {
+  Blocks,
+  Download,
+  ExternalLink,
+  RefreshCw,
+  Trash2,
+  TriangleAlert,
+  Wrench,
+} from 'lucide-react';
 import { cn } from '@nasnet-community/ui';
 import {
   Badge,
@@ -20,9 +28,11 @@ import {
   ApiError,
   fetchPlugins,
   fetchPluginInstallStatus,
+  fetchPluginRepairStatus,
   fetchPluginUpdateStatus,
   installPlugin,
   pluginViewUrl,
+  repairPlugin,
   uninstallPlugin,
   updatePlugin,
   type PluginCredentials,
@@ -75,6 +85,7 @@ const PLUGIN_INSTALL_STEPS: Record<string, ProgressState> = {
 };
 
 const PLUGIN_UPDATE_TIMEOUT_MS = 10 * 60 * 1000;
+const PLUGIN_REPAIR_TIMEOUT_MS = 5 * 60 * 1000;
 
 const PLUGIN_UPDATE_STEPS: Record<string, ProgressState> = {
   checking_version: { value: 10, step: 'checkingVersion' },
@@ -194,6 +205,7 @@ export function PluginsPage() {
   const [uninstallingId, setUninstallingId] = useState<string | null>(null);
   const [updates, setUpdates] = useState<Record<string, ProgressState>>({});
   const [confirmingUpdate, setConfirmingUpdate] = useState<PluginInfoResponse | null>(null);
+  const [repairing, setRepairing] = useState<Record<string, boolean>>({});
   const inFlightRef = useRef(false);
   const watchingRef = useRef(new Set<string>());
   const activeRouterRef = useRef(id);
@@ -210,6 +222,7 @@ export function PluginsPage() {
     inFlightRef.current = false;
     setPlugins([]);
     setContainerSupport(null);
+    setRepairing({});
     setLoading(true);
   }, [id]);
 
@@ -297,6 +310,10 @@ export function PluginsPage() {
         (err) => (err instanceof ApiError && err.status === 404 ? ('gone' as const) : null),
       )
       .then((status) => {
+        if (activeRouterRef.current !== id) {
+          watchingRef.current.delete(pluginId);
+          return;
+        }
         if (!watchingRef.current.has(pluginId)) return;
         if (status === 'gone') {
           stopWatching(pluginId);
@@ -426,6 +443,81 @@ export function PluginsPage() {
     }
   };
 
+  const stopRepair = (pluginId: string) => {
+    watchingRef.current.delete(pluginId);
+    setRepairing((prev) => {
+      const next = { ...prev };
+      delete next[pluginId];
+      return next;
+    });
+  };
+
+  const failRepair = (pluginId: string, name: string, message: string) => {
+    stopRepair(pluginId);
+    toast.notify({
+      title: t('plugins.toasts.repairFailed', { name }),
+      description: message,
+      tone: 'danger',
+    });
+    void reload(true);
+  };
+
+  const watchRepair = (pluginId: string, name: string, startedAt: number) => {
+    if (activeRouterRef.current !== id) {
+      watchingRef.current.delete(pluginId);
+      return;
+    }
+    if (!watchingRef.current.has(pluginId) || !creds) return;
+    if (Date.now() - startedAt > PLUGIN_REPAIR_TIMEOUT_MS) {
+      failRepair(pluginId, name, t('plugins.toasts.repairTimeout'));
+      return;
+    }
+    void fetchPluginRepairStatus(creds, pluginId)
+      .then(
+        (status) => status,
+        (err) => (err instanceof ApiError && err.status === 404 ? ('gone' as const) : null),
+      )
+      .then((status) => {
+        if (!watchingRef.current.has(pluginId)) return;
+        if (status === 'gone') {
+          stopRepair(pluginId);
+          void reload(true);
+          return;
+        }
+        if (status?.phase === 'error') {
+          failRepair(
+            pluginId,
+            name,
+            status.errors?.join('\n') || status.message || t('plugins.toasts.repairFailedDetail'),
+          );
+          return;
+        }
+        if (status?.phase === 'done') {
+          stopRepair(pluginId);
+          toast.notify({ title: t('plugins.toasts.repaired', { name }), tone: 'success' });
+          void reload(true);
+          return;
+        }
+        window.setTimeout(() => watchRepair(pluginId, name, startedAt), 2000);
+      });
+  };
+
+  const repair = async (plugin: PluginInfoResponse) => {
+    if (!creds) return;
+    watchingRef.current.add(plugin.id);
+    setRepairing((prev) => ({ ...prev, [plugin.id]: true }));
+    try {
+      await repairPlugin(creds, plugin.id);
+      watchRepair(plugin.id, plugin.name, Date.now());
+    } catch (err) {
+      failRepair(
+        plugin.id,
+        plugin.name,
+        err instanceof Error ? err.message : t('plugins.toasts.repairFailedDetail'),
+      );
+    }
+  };
+
   const closeUninstallDialog = () => {
     setConfirmingUninstall(null);
     setDeletePluginData(false);
@@ -499,6 +591,7 @@ export function PluginsPage() {
             const badge = statusBadge(plugin, Boolean(localInstall));
             const installing = Boolean(localInstall) || plugin.installing;
             const updating = Boolean(localUpdate);
+            const repairingNow = Boolean(repairing[plugin.id]);
             const progress = localInstall ?? localUpdate;
             // The registry list lags a just-finished install until the next reload,
             // so the installed-plugins store also counts.
@@ -567,9 +660,17 @@ export function PluginsPage() {
                     <Button variant="primary" size="sm" loading>
                       {t('plugins.updating')}
                     </Button>
+                  ) : repairingNow ? (
+                    <Button variant="primary" size="sm" loading>
+                      {t('plugins.repairing')}
+                    </Button>
                   ) : installed ? (
                     <div className="flex shrink-0 items-center gap-1">
-                      {plugin.failed ? null : (
+                      {plugin.failed ? null : plugin.needsRepair ? (
+                        <Button variant="primary" size="sm" onClick={() => repair(plugin)}>
+                          <Wrench size={14} aria-hidden /> {t('plugins.repair')}
+                        </Button>
+                      ) : (
                         <ButtonLink
                           variant="primary"
                           size="sm"

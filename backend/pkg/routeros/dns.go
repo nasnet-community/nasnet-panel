@@ -473,6 +473,24 @@ func parseStaticDNSEntry(result map[string]string) StaticDNSEntry {
 	}
 }
 
+// ListStaticDNSForwardTargets returns the set of DNS forwarder names that at least one
+// /ip/dns/static FWD entry forwards to.
+func (c *Client) ListStaticDNSForwardTargets() (map[string]bool, error) {
+	results, err := c.GetAll("/ip/dns/static", "?type=FWD")
+	if err != nil {
+		return nil, fmt.Errorf("failed to list forwarding static DNS entries: %w", err)
+	}
+
+	targets := make(map[string]bool, len(results))
+	for _, result := range results {
+		if name := strings.TrimSpace(result["forward-to"]); name != "" {
+			targets[name] = true
+		}
+	}
+
+	return targets, nil
+}
+
 // ListUserStaticDNS returns the static DNS entries created through the API.
 func (c *Client) ListUserStaticDNS() ([]StaticDNSEntry, error) {
 	results, err := c.GetAll("/ip/dns/static", "?=comment="+UserDefinedStaticDNSComment)

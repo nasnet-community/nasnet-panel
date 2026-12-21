@@ -470,6 +470,7 @@ func HandleChangeDNS(c echo.Context) error {
 	}
 
 	defer persistDNSServers(c, client)
+	defer syncFailoverResolvers(c, client)
 
 	result, err := changeDNSIP(client, req.OldIP, req.NewIP)
 	if err != nil {
@@ -605,6 +606,7 @@ func applyFamilyDNS(c echo.Context, enable bool) error {
 	}
 
 	defer persistDNSServers(c, client)
+	defer syncFailoverResolvers(c, client)
 
 	for i := range swaps {
 		result, err := changeDNSIPOrNoop(client, swaps[i].oldIP, swaps[i].newIP)
@@ -634,8 +636,9 @@ func applyFamilyDNS(c echo.Context, enable bool) error {
 // @Description /ip/dns/forwarders entries by name, updating each one's dns-servers to its
 // @Description default: VPN-Primary (1.0.0.1), VPN-Backup1 (9.9.9.9), VPN-Backup2 (8.8.8.8),
 // @Description Domestic (217.218.127.127), Foreign (1.1.1.1) and General (all of them). A
-// @Description forwarder that doesn't already exist is left uncreated and skipped, rather than
-// @Description being treated as an error.
+// @Description forwarder that doesn't already exist is created with verify-doh-cert=no (Domestic
+// @Description only when a domestic link exists). Every other forwarder that no /ip/dns/static
+// @Description FWD entry forwards to is removed; "removedForwarders" lists their names.
 // @Description Also resets the gateway of every /ip/route entry commented CheckIP-Route-to-
 // @Description Domestic-Domestic Link to 217.218.127.127, CheckIP-Route-to-Foreign-Foreign Link
 // @Description to 1.1.1.1. And, unless its
@@ -687,6 +690,7 @@ func HandleResetDNS(c echo.Context) error {
 	}
 
 	defer persistDNSServers(c, client)
+	defer syncFailoverResolvers(c, client)
 
 	existingForwarders, err := client.ListDNSForwarders()
 	if err != nil {
@@ -709,19 +713,47 @@ func HandleResetDNS(c echo.Context) error {
 				break
 			}
 		}
+		forwarderID := ""
 		if existing == nil {
-			continue
-		}
-
-		if err := client.SetDNSForwarderServers(existing.ID, forwarder.DNSServers); err != nil {
-			return common.ErrorResponse(c, http.StatusInternalServerError,
-				fmt.Sprintf("Failed to update DNS forwarder %q", forwarder.Name), err)
+			id, err := client.AddDNSForwarder(forwarder.Name, forwarder.DNSServers, false)
+			if err != nil {
+				return common.ErrorResponse(c, http.StatusInternalServerError,
+					fmt.Sprintf("Failed to create DNS forwarder %q", forwarder.Name), err)
+			}
+			forwarderID = id
+		} else {
+			if err := client.SetDNSForwarderServers(existing.ID, forwarder.DNSServers); err != nil {
+				return common.ErrorResponse(c, http.StatusInternalServerError,
+					fmt.Sprintf("Failed to update DNS forwarder %q", forwarder.Name), err)
+			}
+			forwarderID = existing.ID
 		}
 		updatedForwarders = append(updatedForwarders, ForwarderResult{
-			ID:         existing.ID,
+			ID:         forwarderID,
 			Name:       forwarder.Name,
 			DNSServers: strings.Split(forwarder.DNSServers, ","),
 		})
+	}
+
+	forwardTargets, err := client.ListStaticDNSForwardTargets()
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to list static DNS forward targets", err)
+	}
+	defaultForwarderNames := make(map[string]bool, len(resetForwarders))
+	for _, forwarder := range resetForwarders {
+		defaultForwarderNames[forwarder.Name] = true
+	}
+	removedForwarders := make([]string, 0)
+	for i := range existingForwarders {
+		name := strings.TrimSpace(existingForwarders[i].Name)
+		if defaultForwarderNames[name] || forwardTargets[name] {
+			continue
+		}
+		if err := client.RemoveDNSForwarder(existingForwarders[i].ID); err != nil {
+			return common.ErrorResponse(c, http.StatusInternalServerError,
+				fmt.Sprintf("Failed to remove unused DNS forwarder %q", name), err)
+		}
+		removedForwarders = append(removedForwarders, name)
 	}
 
 	updatedCheckIPRoutes := make([]string, 0, len(dnsResetCheckIPRoutes))
@@ -848,6 +880,7 @@ func HandleResetDNS(c echo.Context) error {
 	return common.SuccessResponse(c, http.StatusOK, "DNS settings reset successfully", ResetResponse{
 		Servers:                  strings.Split(dnsResetServers, ","),
 		Forwarders:               updatedForwarders,
+		RemovedForwarders:        removedForwarders,
 		UpdatedCheckIPRoutes:     updatedCheckIPRoutes,
 		UpdatedRouteDstAddresses: updatedRouteDstAddresses,
 		UpdatedNetwatchProbes:    updatedNetwatchProbes,

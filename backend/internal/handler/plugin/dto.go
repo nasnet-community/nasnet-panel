@@ -65,6 +65,28 @@ type pluginUpdatePool struct {
 	tasks map[string]*pluginUpdateTask
 }
 
+// pluginRepairPhase enumerates the stages of an async plugin repair, tracked
+// in-process so GET /api/plugin/repair/status/{pluginId} has something to
+// report while the background goroutine runs.
+type pluginRepairPhase string
+
+// pluginRepairTask tracks one in-flight (or completed) async repair,
+// identified by the id of the plugin being repaired.
+type pluginRepairTask struct {
+	mu        sync.RWMutex
+	pluginID  string
+	phase     pluginRepairPhase
+	message   string
+	startedAt time.Time
+	errors    []string
+}
+
+// pluginRepairPool tracks every plugin repair task, keyed by plugin id.
+type pluginRepairPool struct {
+	mu    sync.RWMutex
+	tasks map[string]*pluginRepairTask
+}
+
 // pluginLifecycleOp names one of the three operations pluginLifecycles
 // serializes: an install, update or uninstall in progress for a plugin id.
 type pluginLifecycleOp string
@@ -101,6 +123,7 @@ type Info struct {
 	Running          bool   `json:"running"`
 	Installing       bool   `json:"installing"`
 	Failed           bool   `json:"failed"`
+	NeedsRepair      bool   `json:"needsRepair,omitempty"`
 	Note             string `json:"note,omitempty"`
 	// KeepDataOnUninstall is read from the manifest of installed plugins only,
 	// so the uninstall dialog knows whether to offer deleting the data.
@@ -192,6 +215,9 @@ type ManifestScripts struct {
 	// install scripts set up. The panel keeps a copy on the router from install
 	// on, so running it needs no network.
 	PostWizard string `json:"postWizard"`
+	// Repair brings the router side of an installed plugin back. A repair runs it in place
+	// of the pre-install and post-wizard scripts when the manifest has one.
+	Repair string `json:"repair"`
 }
 
 // Manifest is the per-plugin manifest.json fetched from the community
@@ -288,6 +314,28 @@ type UpdateStatusResponse struct {
 	Message   string `json:"message,omitempty"`
 	StartedAt string `json:"startedAt,omitempty"`
 	Version   string `json:"version,omitempty"`
+}
+
+// RepairPluginRequest is the body of POST /api/plugin/repair. Without a
+// pluginId every installed plugin is repaired.
+type RepairPluginRequest struct {
+	PluginID string `json:"pluginId,omitempty"`
+}
+
+// RepairPluginResponse is the response for POST /api/plugin/repair. Repairing
+// runs asynchronously; poll GET /api/plugin/repair/status/{pluginId} for each
+// plugin id.
+type RepairPluginResponse struct {
+	PluginIDs []string `json:"pluginIds"`
+}
+
+// RepairStatusResponse is the response for GET /api/plugin/repair/status/{pluginId}.
+type RepairStatusResponse struct {
+	PluginID  string   `json:"pluginId"`
+	Phase     string   `json:"phase"` // running_pre_install_script, repairing_network, running_post_wizard_script, done, error
+	Message   string   `json:"message,omitempty"`
+	StartedAt string   `json:"startedAt,omitempty"`
+	Errors    []string `json:"errors,omitempty"`
 }
 
 // EnvVar is one entry in the GET /api/plugin/envs/{pluginId} response.

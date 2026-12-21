@@ -34,6 +34,7 @@ const wizardScriptFile = common.NasnetPanelDir + "/wizard.rsc"
 
 const (
 	settingKeyPendingReconfig = "pending_reconfig"
+	settingKeyPluginsRepaired = "plugins_repaired_version"
 	reconfigBaseStart         = 2
 	reconfigBaseEnd           = 80
 	reconfigExtrasEnd         = 98
@@ -47,19 +48,15 @@ const (
 
 var (
 	reconfigJobs     sync.Map
+	pluginRepairs    sync.Map
 	reconfigGuard    sync.Mutex
 	reconfigResumeMu sync.Mutex
 )
 
 const (
 	failoverMaxClients      = 3
-	failoverWireGuardSlot   = 1
 	failoverL2TPPrefix      = "L2TP-VPN-"
 	failoverWireGuardPrefix = "WG-VPN-"
-	failoverBridgePrefix    = "LANBridge-"
-	failoverTablePrefix     = "to-"
-	failoverListSuffix      = "-LAN"
-	failoverSubnetFormat    = "192.168.6%d"
 	failoverPeerSuffix      = "-peer"
 	failoverCommentPrefix   = "Failover "
 

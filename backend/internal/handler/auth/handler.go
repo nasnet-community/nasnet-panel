@@ -47,6 +47,8 @@ func HandleLogin(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to issue token", err)
 	}
 
+	go resumePendingReconfig(creds)
+
 	return common.SuccessResponse(c, http.StatusOK, "Login successful", LoginResponse{
 		Token:     token,
 		TokenType: tokenType,

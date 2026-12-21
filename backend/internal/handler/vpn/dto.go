@@ -102,12 +102,12 @@ type VPNClientResponse struct {
 }
 
 // UpdateVPNClientRequest represents a request to update VPN client settings. FailoverRole
-// is primary, backup1 or backup2 and moves the client's failover routes to that position.
+// is primary, backup1, backup2 or, for a client without a role, standby, and moves the client's failover routes to that position.
 type UpdateVPNClientRequest struct {
 	Disabled *bool   `json:"disabled" example:"false"`
 	Comment  *string `json:"comment" example:"Updated comment"`
 
-	FailoverRole *string `json:"failoverRole" example:"primary" enums:"primary,backup1,backup2"`
+	FailoverRole *string `json:"failoverRole" example:"primary" enums:"primary,backup1,backup2,standby"`
 }
 
 // AddL2TPClientRequest represents a request to add an L2TP client. If Name
@@ -369,6 +369,7 @@ type WireGuardClientCreateResponse struct {
 	EndpointIP            string `json:"endpointIP"`
 	EndpointPort          int    `json:"endpointPort"`
 	AllowedAddress        string `json:"allowedAddress"`
+	Warning               string `json:"warning,omitempty" example:"The VPN client was added, but its failover setup failed."`
 }
 
 // CreateWireGuardServerRequest represents a request to create a WireGuard server interface.
@@ -512,9 +513,11 @@ type WireGuardServerPeerCreateResponse struct {
 
 // ImportWireGuardConfigRequest represents a request to import a WireGuard
 // client configuration. If InterfaceName is empty, a random two-word
-// lowercase name is generated for it.
+// lowercase name is generated for it. Comment, when given, is the comment of the interface;
+// otherwise the comment is the interface name.
 type ImportWireGuardConfigRequest struct {
 	InterfaceName string `json:"interfaceName" example:"wg-client"`
+	Comment       string `json:"comment" example:"Office VPN"`
 	Config        string `json:"config" binding:"required" example:"[Interface]\nListenPort = 51820\n..."`
 }
 
@@ -526,6 +529,7 @@ type ImportWireGuardConfigResponse struct {
 	ImportedPeerCount       int      `json:"importedPeerCount"`
 	ReusedExistingInterface bool     `json:"reusedExistingInterface"`
 	SkippedDuplicatePeers   []string `json:"skippedDuplicatePeers"`
+	Warning                 string   `json:"warning,omitempty" example:"The VPN client was added, but its failover setup failed."`
 }
 
 // CreateOvpnServerRequest represents a request to create an OpenVPN server with client certificate.
@@ -672,7 +676,7 @@ type ClaimVPNResponse struct {
 }
 
 // ClaimWireGuardResponse is the account's WireGuard tunnel as the router uses it: the peer's endpoint
-// is the second server, which holds the backup1 role, and Config is the wg-quick file with that endpoint.
+// is the primary server, and Config is the wg-quick file with that endpoint. Every other server uses the same tunnel with itself as the endpoint.
 type ClaimWireGuardResponse struct {
 	PrivateKey     string `json:"privateKey" example:"rywPuiesQLS2q4MRduj0XtdlBFMUuI7wQ2JHUKWfWx4="`
 	PresharedKey   string `json:"presharedKey,omitempty"`

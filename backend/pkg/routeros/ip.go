@@ -306,6 +306,14 @@ func (c *Client) SetIPRouteDistance(id string, distance int) error {
 	return nil
 }
 
+// SetIPRouteGateway changes only the gateway of a route.
+func (c *Client) SetIPRouteGateway(id, gateway string) error {
+	if _, err := c.Set("/ip/route", "=.id="+id, "=gateway="+gateway); err != nil {
+		return fmt.Errorf("failed to set the gateway of IP route %s: %w", id, err)
+	}
+	return nil
+}
+
 // SetIPRouteComment sets the comment of an IP route.
 func (c *Client) SetIPRouteComment(id, comment string) error {
 	if _, err := c.Set("/ip/route", "=.id="+id, "=comment="+comment); err != nil {

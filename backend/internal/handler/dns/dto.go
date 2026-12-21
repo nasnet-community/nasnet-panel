@@ -150,6 +150,7 @@ type ForwarderResult struct {
 type ResetResponse struct {
 	Servers                  []string          `json:"servers"`
 	Forwarders               []ForwarderResult `json:"forwarders"`
+	RemovedForwarders        []string          `json:"removedForwarders"`
 	UpdatedCheckIPRoutes     []string          `json:"updatedCheckIpRoutes"`
 	UpdatedRouteDstAddresses []string          `json:"updatedRouteDstAddresses"`
 	UpdatedNetwatchProbes    []string          `json:"updatedNetwatchProbes"`

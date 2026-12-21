@@ -85,7 +85,8 @@
       "hint": {
         "primary": "Carries all traffic while it is connected. Use your fastest and most reliable VPN.",
         "backup1": "Takes over automatically when the primary is down.",
-        "backup2": "Last resort. Takes over when both the primary and Backup 1 are down."
+        "backup2": "Last resort. Takes over when both the primary and Backup 1 are down.",
+        "standby": "Takes over only when the primary, Backup 1 and Backup 2 are all down. Only one client can be standby, and the client that was standby loses its role."
       }
     },
     "fallback": {

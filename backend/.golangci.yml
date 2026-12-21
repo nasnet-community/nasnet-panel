@@ -101,6 +101,9 @@ linters:
       - path: internal/failover
         linters:
           - misspell
+      - path: internal/middleware
+        linters:
+          - misspell
       - path: internal/preinit
         linters:
           - misspell

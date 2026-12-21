@@ -52,6 +52,7 @@ var (
 const (
 	pluginInstallPollInterval = 3 * time.Second
 	pluginInstallTimeout      = 5 * time.Minute
+	pluginRepairFetchTimeout  = time.Minute
 
 	// Grace period between stopping a plugin's container and removing it, so
 	// RouterOS has finished the stop before the remove is issued.
@@ -112,12 +113,24 @@ const (
 
 var pluginUpdates = &pluginUpdatePool{tasks: make(map[string]*pluginUpdateTask)}
 
+// pluginNeedsRepairEnv is set on a plugin container while the router side of the plugin needs a repair.
+const pluginNeedsRepairEnv = "NEEDS_REPAIR"
+
+const (
+	pluginRepairPhaseRunning pluginRepairPhase = "running"
+	pluginRepairPhaseDone    pluginRepairPhase = "done"
+	pluginRepairPhaseError   pluginRepairPhase = "error"
+)
+
+var pluginRepairs = &pluginRepairPool{tasks: make(map[string]*pluginRepairTask)}
+
 const (
 	pluginLifecycleOpInstall   pluginLifecycleOp = "installed"
 	pluginLifecycleOpUpdate    pluginLifecycleOp = "updated"
 	pluginLifecycleOpUninstall pluginLifecycleOp = "uninstalled"
 	// Held by the wizard while it runs the plugin's post-wizard script.
 	pluginLifecycleOpPostWizard pluginLifecycleOp = "restored after the wizard"
+	pluginLifecycleOpRepair     pluginLifecycleOp = "repaired"
 )
 
 var pluginLifecycles = &pluginLifecycle{busy: make(map[string]pluginLifecycleOp)}

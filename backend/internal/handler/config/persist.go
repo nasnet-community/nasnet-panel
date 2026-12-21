@@ -47,6 +47,15 @@ func saveWizardConfigWhenDone(client *routeros.Client, release func(), data *Wiz
 			for _, err := range plugin.RunPostWizard(client) {
 				log.Printf("[plugin-post-wizard] %v", err)
 			}
+			marked := plugin.MarkNeedsRepair(client)
+			for _, err := range marked {
+				log.Printf("[plugin-needs-repair] %v", err)
+			}
+			if len(marked) == 0 {
+				if conn, err := common.DatabaseForClient(ctx, client); err == nil {
+					recordPluginsRepaired(ctx, conn)
+				}
+			}
 			if wizardUsesFallbackAccount(data.VPNClients) {
 				vpn.StartClaimRetry(client)
 			}

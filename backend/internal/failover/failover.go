@@ -3,6 +3,7 @@ package failover
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,6 +20,12 @@ type Entry struct {
 	Routes    []routeros.IPRouteInfo
 }
 
+// resolverTarget is one /32 the VPN resolver routes lead to, with the name of the DNS forwarder it belongs to.
+type resolverTarget struct {
+	Dst  string
+	Name string
+}
+
 // RoleIndex returns the position of a role name, or -1 when it is not one.
 func RoleIndex(role string) int {
 	for i, name := range roleNames {
@@ -27,6 +34,12 @@ func RoleIndex(role string) int {
 		}
 	}
 	return -1
+}
+
+// ValidRole reports whether the name is one of the roles a client can be set to: primary, backup1,
+// backup2, or standby for a client that has no role yet.
+func ValidRole(role string) bool {
+	return role == StandbyRole || RoleIndex(role) >= 0
 }
 
 // RoleNames returns the valid role names in failover order.
@@ -57,8 +70,8 @@ func LoadEntries(client *routeros.Client) ([]Entry, error) {
 		return nil, err
 	}
 	var resolvers []routeros.IPRouteInfo
-	for _, dst := range resolverDsts {
-		found, err := client.ListIPRoutesWithFilters(routeros.IPRouteFilter{RoutingTable: "main", DstAddress: dst})
+	for _, target := range resolverDsts {
+		found, err := client.ListIPRoutesWithFilters(routeros.IPRouteFilter{RoutingTable: "main", DstAddress: target.Dst})
 		if err != nil {
 			return nil, err
 		}
@@ -149,15 +162,44 @@ func Records(client *routeros.Client) ([]db.FailoverInterface, error) {
 
 // Assign gives the interface the failover role. The client that held the role takes the
 // interface's previous position, or goes behind every failover client when the interface is
-// new. An interface that is not in the failover yet gets its routes created.
+// new. An interface that is not in the failover yet gets its routes created, and the pinned segments
+// when the router lacks any; when every probe address is taken, the client at the back of the failover
+// leaves it to make room. The pinned segments follow the new order.
 func Assign(client *routeros.Client, interfaceName, role string) error {
 	if err := applyRole(client, interfaceName, role); err != nil {
 		return err
 	}
-	return Relabel(client)
+	if err := EnsureSegments(client); err != nil {
+		return fmt.Errorf("failed to create the pinned segments for %s: %w", interfaceName, err)
+	}
+	errs := append(SyncResolvers(client), Renumber(client), SyncSegments(client))
+	return errors.Join(errs...)
+}
+
+// Renumber gives the failover clients the distances 1 to n in their current order, closing the gaps that
+// deleted clients and role swaps leave. Only a client whose distance is wrong is written, from the first
+// to the last: each moves to a value no later client holds, so the order never inverts or ties on the way.
+func Renumber(client *routeros.Client) error {
+	entries, err := LoadEntries(client)
+	if err != nil {
+		return err
+	}
+	for i := range entries {
+		want := i + 1
+		if entries[i].Distance == want {
+			continue
+		}
+		if err := setDistance(client, &entries[i], want); err != nil {
+			return fmt.Errorf("failover interface %s: %w", entries[i].Interface, err)
+		}
+	}
+	return nil
 }
 
 func applyRole(client *routeros.Client, interfaceName, role string) error {
+	if role == StandbyRole {
+		return applyStandby(client, interfaceName)
+	}
 	slot := RoleIndex(role)
 	if slot < 0 {
 		return fmt.Errorf("failoverRole must be one of %s", strings.Join(roleNames[:], ", "))
@@ -183,13 +225,20 @@ func applyRole(client *routeros.Client, interfaceName, role string) error {
 	}
 
 	if target < 0 {
+		probe, err := freeProbe(entries)
+		if errors.Is(err, ErrNoFreeProbe) {
+			entries, probe, err = evictForProbe(client, entries)
+			highest = len(roleNames)
+			for i := range entries {
+				highest = max(highest, entries[i].Distance)
+			}
+		}
+		if err != nil {
+			return err
+		}
 		slotDistance := slot + 1
 		if slot < len(entries) {
 			slotDistance = entries[slot].Distance
-		}
-		probe, err := freeProbe(entries)
-		if err != nil {
-			return err
 		}
 		if err := addRoutes(client, interfaceName, probe, roleLabels[slot], slotDistance); err != nil {
 			return err
@@ -201,6 +250,74 @@ func applyRole(client *routeros.Client, interfaceName, role string) error {
 	}
 
 	return applyDistances(client, entries, planDistances(entries, target, slot))
+}
+
+// applyStandby gives a client that has no role the standby position, behind every other failover client.
+// The client that held it loses its role: its failover routes are removed. A client that already has a
+// role cannot be set to standby.
+func applyStandby(client *routeros.Client, interfaceName string) error {
+	entries, err := LoadEntries(client)
+	if err != nil {
+		return err
+	}
+	for i := range entries {
+		if entries[i].Interface == interfaceName {
+			return ErrHasRole
+		}
+	}
+
+	if len(entries) > len(roleNames) {
+		for i := len(roleNames); i < len(entries); i++ {
+			if err := removeRoutes(client, entries[i].Interface); err != nil {
+				return fmt.Errorf("failed to remove the failover routes of %s: %w", entries[i].Interface, err)
+			}
+		}
+		if entries, err = LoadEntries(client); err != nil {
+			return err
+		}
+	}
+
+	probe, err := freeProbe(entries)
+	if errors.Is(err, ErrNoFreeProbe) {
+		entries, probe, err = evictForProbe(client, entries)
+	}
+	if err != nil {
+		return err
+	}
+
+	highest := 0
+	for i := range entries {
+		highest = max(highest, entries[i].Distance)
+	}
+	label := standbyLabel
+	if len(entries) < len(roleLabels) {
+		label = roleLabels[len(entries)]
+	}
+	return addRoutes(client, interfaceName, probe, label, highest+1)
+}
+
+// evictForProbe takes the failover clients from the back, one at a time, until a probe address is free,
+// and returns the clients that are left with the free probe. A client taken out only loses its failover
+// routes: it stays a VPN client, and the pinned segments stay.
+func evictForProbe(client *routeros.Client, entries []Entry) ([]Entry, string, error) {
+	for len(entries) > 0 {
+		last := entries[len(entries)-1].Interface
+		if err := removeRoutes(client, last); err != nil {
+			return nil, "", fmt.Errorf("failed to remove the failover routes of %s: %w", last, err)
+		}
+		before := len(entries)
+		var err error
+		if entries, err = LoadEntries(client); err != nil {
+			return nil, "", err
+		}
+		if len(entries) >= before {
+			return nil, "", fmt.Errorf("the failover routes of %s are still there", last)
+		}
+		if probe, err := freeProbe(entries); err == nil {
+			return entries, probe, nil
+		}
+	}
+	return nil, "", ErrNoFreeProbe
 }
 
 // planDistances returns the distance each entry should have once the target holds the slot.
@@ -280,8 +397,9 @@ func applyDistances(client *routeros.Client, entries []Entry, planned []int) err
 
 // Restore makes the router's failover routes match the stored failover interfaces. An
 // interface that already has failover routes only gets its distance set; one that has none
-// gets them created. Each interface also gets its pinned LAN segment when the router has none
-// for it. Problems are returned per interface and do not stop the others.
+// gets them created, with its stored probe address or a free one when that is taken. The pinned
+// segments the router lacks are created and pointed at their clients. Problems are returned per
+// interface and do not stop the others.
 func Restore(client *routeros.Client, rows []db.FailoverInterface) []error {
 	if len(rows) == 0 {
 		return nil
@@ -292,57 +410,66 @@ func Restore(client *routeros.Client, rows []db.FailoverInterface) []error {
 		return []error{err}
 	}
 	byInterface := make(map[string]*Entry, len(entries))
-	usedProbes := make(map[string]string, len(entries))
 	for i := range entries {
 		byInterface[entries[i].Interface] = &entries[i]
-		usedProbes[entries[i].Gateway] = entries[i].Interface
-	}
-
-	segments, err := SegmentBridges(client)
-	if err != nil {
-		return []error{err}
 	}
 
 	var errs []error
 	for i := range rows {
 		row := &rows[i]
-		probe := row.ProbeIP
 		if entry, ok := byInterface[row.Interface]; ok {
-			probe = entry.Gateway
 			if entry.Distance != row.Distance {
 				if err := setDistance(client, entry, row.Distance); err != nil {
 					errs = append(errs, fmt.Errorf("failover interface %s: %w", row.Interface, err))
 				}
 			}
-		} else {
-			if owner, taken := usedProbes[row.ProbeIP]; taken {
-				errs = append(errs, fmt.Errorf("failover interface %s: probe address %s already belongs to %s", row.Interface, row.ProbeIP, owner))
-				continue
-			}
-			if _, err := client.GetVPNClient(row.Interface); err != nil {
-				errs = append(errs, fmt.Errorf("failover interface %s: the VPN client does not exist: %w", row.Interface, err))
-				continue
-			}
-
-			label := standbyLabel
-			if i < len(roleLabels) {
-				label = roleLabels[i]
-			}
-			if err := addRoutes(client, row.Interface, row.ProbeIP, label, row.Distance); err != nil {
-				errs = append(errs, fmt.Errorf("failover interface %s: %w", row.Interface, err))
-				continue
-			}
-			usedProbes[row.ProbeIP] = row.Interface
+			continue
+		}
+		if _, err := client.GetVPNClient(row.Interface); err != nil {
+			errs = append(errs, fmt.Errorf("failover interface %s: the VPN client does not exist: %w", row.Interface, err))
+			continue
 		}
 
-		if err := EnsureSegment(client, segments, row.Interface, probe); err != nil {
+		probe, err := restoreProbe(entries, row.ProbeIP)
+		if err != nil {
 			errs = append(errs, fmt.Errorf("failover interface %s: %w", row.Interface, err))
+			continue
 		}
+		label := standbyLabel
+		if len(entries) < len(roleLabels) {
+			label = roleLabels[len(entries)]
+		}
+		if err := addRoutes(client, row.Interface, probe, label, row.Distance); err != nil {
+			errs = append(errs, fmt.Errorf("failover interface %s: %w", row.Interface, err))
+			continue
+		}
+		entries = append(entries, Entry{Interface: row.Interface, Gateway: probe, Distance: row.Distance})
+		byInterface[row.Interface] = &entries[len(entries)-1]
 	}
-	if err := Relabel(client); err != nil {
-		errs = append(errs, fmt.Errorf("failover route comments: %w", err))
+
+	if err := EnsureSegments(client); err != nil {
+		errs = append(errs, err)
+	}
+	errs = append(errs, SyncResolvers(client)...)
+	if err := Renumber(client); err != nil {
+		errs = append(errs, err)
+	}
+	if err := SyncSegments(client); err != nil {
+		errs = append(errs, err)
 	}
 	return errs
+}
+
+func restoreProbe(entries []Entry, preferred string) (string, error) {
+	for i := range entries {
+		if entries[i].Gateway == preferred {
+			return freeProbe(entries)
+		}
+	}
+	if preferred != "" && slices.Contains(ProbePool[:], preferred) {
+		return preferred, nil
+	}
+	return freeProbe(entries)
 }
 
 // Relabel rewrites the comments of every failover route so each names the role its client
@@ -370,9 +497,9 @@ func Relabel(client *routeros.Client) error {
 			comment := failoverCommentPrefix + label + suffix
 			if j > 0 {
 				name := ""
-				for k, dst := range resolverDsts {
-					if dst == route.DstAddress {
-						name = ResolverNames[k]
+				for _, target := range resolverDsts {
+					if target.Dst == route.DstAddress {
+						name = target.Name
 						break
 					}
 				}
@@ -438,26 +565,90 @@ func freeProbe(entries []Entry) (string, error) {
 	return "", ErrNoFreeProbe
 }
 
-// resolverRoutes returns the /32 destinations of the VPN resolvers, which are the first
-// address of the VPN-Primary, VPN-Backup1 and VPN-Backup2 DNS forwarders. A forwarder that is
-// missing or empty falls back to its default address.
-func resolverRoutes(client *routeros.Client) ([]string, error) {
+// resolverRoutes returns the /32 destinations of the VPN resolvers: the default address of each of the
+// VPN-Primary, VPN-Backup1 and VPN-Backup2 DNS forwarders, which the failover DNS probes, the General
+// forwarder and the segments' DNS redirect still use, and the first address the forwarder holds now when it
+// differs from the default, as it does with ad-block on. A forwarder that is missing or empty has its default only.
+func resolverRoutes(client *routeros.Client) ([]resolverTarget, error) {
 	forwarders, err := client.ListDNSForwarders()
 	if err != nil {
 		return nil, err
 	}
 
-	routes := make([]string, len(ResolverNames))
+	targets := make([]resolverTarget, 0, 2*len(ResolverNames))
+	seen := make(map[string]bool, 2*len(ResolverNames))
+	add := func(address, name string) {
+		dst := address + "/32"
+		if seen[dst] {
+			return
+		}
+		seen[dst] = true
+		targets = append(targets, resolverTarget{Dst: dst, Name: name})
+	}
 	for i, name := range ResolverNames {
-		routes[i] = defaultResolverIPs[i] + "/32"
+		add(defaultResolverIPs[i], name)
+	}
+	for _, name := range ResolverNames {
 		for j := range forwarders {
 			if strings.TrimSpace(forwarders[j].Name) == name && len(forwarders[j].DNSServers) > 0 {
-				routes[i] = forwarders[j].DNSServers[0] + "/32"
+				add(strings.TrimSpace(forwarders[j].DNSServers[0]), name)
 				break
 			}
 		}
 	}
-	return routes, nil
+	return targets, nil
+}
+
+// SyncResolvers gives every failover client a resolver route for each VPN resolver address, at the
+// distance of its default route, and moves the resolver routes it has to that distance. Routes made
+// before the DNS forwarders changed their addresses, or kept at an old distance by a role change that
+// did not see them, are brought in line. It removes nothing.
+func SyncResolvers(client *routeros.Client) []error {
+	entries, err := LoadEntries(client)
+	if err != nil {
+		return []error{err}
+	}
+	targets, err := resolverRoutes(client)
+	if err != nil {
+		return []error{err}
+	}
+
+	var errs []error
+	for i := range entries {
+		entry := &entries[i]
+		label := standbyLabel
+		if i < len(roleLabels) {
+			label = roleLabels[i]
+		}
+
+		have := make(map[string]bool, len(targets))
+		for j := 1; j < len(entry.Routes); j++ {
+			route := &entry.Routes[j]
+			have[route.DstAddress] = true
+			if route.Distance == entry.Distance {
+				continue
+			}
+			if err := client.SetIPRouteDistance(route.ID, entry.Distance); err != nil {
+				errs = append(errs, fmt.Errorf("failover interface %s: resolver route %s: %w", entry.Interface, route.DstAddress, err))
+			}
+		}
+		for _, target := range targets {
+			if have[target.Dst] {
+				continue
+			}
+			if _, err := client.AddRoute(routeros.RouteConfig{
+				DstAddress: target.Dst, Gateway: entry.Gateway, RoutingTable: "main", Distance: entry.Distance,
+				TargetScope: targetScope, CheckGateway: "ping",
+				Comment: failoverCommentPrefix + "resolver " + target.Name + " " + label + " (" + entry.Interface + ")",
+			}); err != nil {
+				errs = append(errs, fmt.Errorf("failover interface %s: resolver route %s: %w", entry.Interface, target.Dst, err))
+			}
+		}
+	}
+	if err := Relabel(client); err != nil {
+		errs = append(errs, fmt.Errorf("failover route comments: %w", err))
+	}
+	return errs
 }
 
 func addRoutes(client *routeros.Client, interfaceName, probe, label string, distance int) error {
@@ -496,11 +687,11 @@ func addRoutes(client *routeros.Client, interfaceName, probe, label string, dist
 		}); err != nil {
 			return err
 		}
-		for i, dst := range resolverDsts {
+		for _, target := range resolverDsts {
 			if err := add(routeros.RouteConfig{
-				DstAddress: dst, Gateway: probe, RoutingTable: "main", Distance: distance,
+				DstAddress: target.Dst, Gateway: probe, RoutingTable: "main", Distance: distance,
 				TargetScope: targetScope, CheckGateway: "ping",
-				Comment: "Failover resolver " + ResolverNames[i] + " " + label + " (" + interfaceName + ")",
+				Comment: "Failover resolver " + target.Name + " " + label + " (" + interfaceName + ")",
 			}); err != nil {
 				return err
 			}

@@ -179,6 +179,64 @@ func (p *pluginUpdatePool) start(pluginID string) (*pluginUpdateTask, error) {
 	return task, nil
 }
 
+func (t *pluginRepairTask) finish(phase pluginRepairPhase, message string, errs []string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.phase = phase
+	t.message = message
+	t.errors = errs
+}
+
+func (t *pluginRepairTask) snapshot() RepairStatusResponse {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	return RepairStatusResponse{
+		PluginID:  t.pluginID,
+		Phase:     string(t.phase),
+		Message:   t.message,
+		StartedAt: t.startedAt.Format(time.RFC3339),
+		Errors:    append([]string(nil), t.errors...),
+	}
+}
+
+// start registers a new task for pluginID, rejecting it if pluginID already
+// has a repair in flight.
+func (p *pluginRepairPool) start(pluginID string) (*pluginRepairTask, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if task := p.tasks[pluginID]; task != nil && task.snapshot().Phase == string(pluginRepairPhaseRunning) {
+		return nil, fmt.Errorf("plugin %s is already being repaired", pluginID)
+	}
+
+	task := &pluginRepairTask{
+		pluginID:  pluginID,
+		phase:     pluginRepairPhaseRunning,
+		message:   "repairing the plugin",
+		startedAt: time.Now(),
+	}
+	p.tasks[pluginID] = task
+	return task, nil
+}
+
+// repairPluginAsync repairs one installed plugin and records how it went in
+// task. Runs detached from the HTTP request that triggered it.
+func repairPluginAsync(client *routeros.Client, task *pluginRepairTask) {
+	errs := repairPlugin(context.Background(), client, task.pluginID)
+	if len(errs) == 0 {
+		task.finish(pluginRepairPhaseDone, "plugin repaired", nil)
+		return
+	}
+
+	messages := make([]string, len(errs))
+	for i := range errs {
+		messages[i] = errs[i].Error()
+		log.Printf("[plugin-repair %s] %v", task.pluginID, errs[i])
+	}
+	task.finish(pluginRepairPhaseError, "plugin repaired with errors", messages)
+}
+
 // acquire reserves pluginID for op, rejecting the reservation if another
 // lifecycle operation already holds it. The returned release func must be
 // called exactly once, when op reaches a terminal state, to free pluginID
@@ -877,6 +935,7 @@ func finalizePlugins(plugins []Info, containers []routeros.ContainerInfo) []Info
 			result[i].Running = container.Running || container.Healthy
 			result[i].Installing = container.DownloadingExtracting
 			result[i].Failed = container.DownloadExtractFailed
+			result[i].NeedsRepair = envKeySet(container.Env)[pluginNeedsRepairEnv]
 			if container.About != "" {
 				result[i].Note = container.About
 			}

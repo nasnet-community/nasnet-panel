@@ -45,6 +45,7 @@ type reconfigPlan struct {
 	managementWifi WiFiAP
 	warnings       []string
 	livePorts      map[string]int
+	vpnClients     []VPNClient
 }
 
 type reconfigExtra struct {
@@ -83,23 +84,17 @@ type WireGuardClientTemplateData struct {
 }
 
 // VPNClient is one failover VPN client as the templates see it: its tunnel, its
-// place in the failover order and its pinned LAN segment. Index starts at 1 and
-// decides the role, the probe address and the segment subnet.
+// place in the failover order and the pinned segment of its role. Index starts at 1
+// and decides the role, the probe address and the segment.
 type VPNClient struct {
-	Index     int
-	Name      string
-	Role      string
-	ProbeIP   string
-	Bridge    string
-	ListName  string
-	Table     string
-	Subnet    string
-	Network   string
-	Gateway   string
-	Address   string
-	PoolRange string
-	L2tp      *L2tpClientConfig
-	WireGuard *WireGuardClientTemplateData
+	Index        int
+	Name         string
+	Role         string
+	ProbeIP      string
+	SegmentName  string
+	SegmentTable string
+	L2tp         *L2tpClientConfig
+	WireGuard    *WireGuardClientTemplateData
 }
 
 // WizardStatus represents the current status of a setup wizard.

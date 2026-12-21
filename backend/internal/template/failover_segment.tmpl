@@ -15,7 +15,6 @@ add action=lookup-only-in-table src-address={{ .Subnet }} table={{ .Table }} com
 add action=lookup-only-in-table routing-mark={{ .Table }} table={{ .Table }} comment="Failover pinned {{ .Name }} mark"
 /ip firewall mangle add chain=prerouting action=mark-routing new-routing-mark={{ .Table }} passthrough=no src-address-list={{ .ListName }} comment="Failover pinned {{ .Name }} routing"
 /ip route
-add dst-address=0.0.0.0/0 gateway={{ .ProbeIP }}@main distance=1 target-scope=11 check-gateway=ping routing-table={{ .Table }} comment="Failover pinned {{ .Name }} default"
 add blackhole dst-address=0.0.0.0/0 distance=99 routing-table={{ .Table }} comment="Failover pinned {{ .Name }} blackhole"
 /ip nat-pmp interfaces add interface={{ .Bridge }} type=internal
 /ip firewall nat
