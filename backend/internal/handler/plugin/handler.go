@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -517,6 +518,96 @@ func HandleGetPluginUpdateStatus(c echo.Context) error {
 	}
 
 	return common.SuccessResponse(c, http.StatusOK, "Update status retrieved", task.snapshot())
+}
+
+// HandleRepairPlugin godoc
+// @Summary Repair installed plugins
+// @Description Repairs the router side of an installed plugin, or of every installed plugin when no
+// @Description pluginId is given. Nothing is installed: a plugin whose container is gone is not
+// @Description repaired. For each plugin it puts the container's veth back on the containers bridge
+// @Description and puts the containers' exit classes on the router when the veth has an address in
+// @Description 192.168.150.0/24. Then, when the plugin's manifest has a scripts.repair script, it runs
+// @Description that script, fetched from the registry, with the settings' defaults. Without one it runs
+// @Description the manifest's pre-install script the same way, then the post-wizard script kept on the
+// @Description router. Poll GET /api/plugin/repair/status/{pluginId} for each plugin id returned.
+// @Tags Plugin
+// @Security BearerAuth
+// @Param request body RepairPluginRequest false "Plugin to repair"
+// @Accept json
+// @Produce json
+// @Success 200 {object} common.Response{data=RepairPluginResponse}
+// @Failure 400 {object} common.Response
+// @Failure 404 {object} common.Response
+// @Failure 409 {object} common.Response
+// @Failure 500 {object} common.Response
+// @Router /api/plugin/repair [post].
+func HandleRepairPlugin(c echo.Context) error {
+	var req RepairPluginRequest
+	if err := c.Bind(&req); err != nil {
+		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid request body", err)
+	}
+
+	client, err := common.GetRouterOSClient(c)
+	if err != nil {
+		return err
+	}
+
+	installed, err := installedPluginNames(client)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to list the installed plugins", err)
+	}
+
+	names := installed
+	if req.PluginID != "" {
+		if !slices.Contains(installed, req.PluginID) {
+			return common.ErrorResponse(c, http.StatusNotFound, "Plugin is not installed", fmt.Errorf("no container named %s", req.PluginID))
+		}
+		names = []string{req.PluginID}
+	}
+
+	started := make([]string, 0, len(names))
+	for _, name := range names {
+		task, err := pluginRepairs.start(name)
+		if err != nil {
+			if req.PluginID != "" {
+				return common.ErrorResponse(c, http.StatusConflict, "Plugin repair already in progress", err)
+			}
+			continue
+		}
+		started = append(started, name)
+		go repairPluginAsync(client, task)
+	}
+	if len(started) == 0 && len(names) > 0 {
+		return common.ErrorResponse(c, http.StatusConflict, "Plugin repair already in progress", nil)
+	}
+
+	return common.SuccessResponse(c, http.StatusOK, "Plugin repair started", RepairPluginResponse{PluginIDs: started})
+}
+
+// HandleGetPluginRepairStatus godoc
+// @Summary Get plugin repair status
+// @Description Returns the state of the latest repair of a plugin: running, done, or error with
+// @Description the steps that failed.
+// @Tags Plugin
+// @Security BearerAuth
+// @Param pluginId path string true "Plugin id returned by POST /api/plugin/repair"
+// @Produce json
+// @Success 200 {object} common.Response{data=RepairStatusResponse}
+// @Failure 404 {object} common.Response
+// @Router /api/plugin/repair/status/{pluginId} [get].
+func HandleGetPluginRepairStatus(c echo.Context) error {
+	pluginID := c.Param("pluginId")
+
+	pluginRepairs.mu.RLock()
+	task, ok := pluginRepairs.tasks[pluginID]
+	pluginRepairs.mu.RUnlock()
+
+	if !ok {
+		return common.ErrorResponse(c, http.StatusNotFound, "Unknown repair task",
+			fmt.Errorf("no repair task for plugin %s", pluginID))
+	}
+
+	return common.SuccessResponse(c, http.StatusOK, "Repair status retrieved", task.snapshot())
 }
 
 // HandleUninstallPlugin godoc

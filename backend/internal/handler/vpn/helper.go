@@ -1568,6 +1568,10 @@ func applyClaimWireGuard(c echo.Context, client *routeros.Client, setup *nasneta
 			persistWireGuardInterface(c, client, name)
 			*changes = append(*changes, ClaimVPNChange{Name: name, Action: claimActionUpdated})
 		}
+		if wireguard, err := client.GetWireGuard(name); err != nil || wireguard.Disabled || peer.Disabled {
+			*changes = append(*changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Message: "The WireGuard client or its peer is disabled, so the L2TP client is kept"})
+			return name, false
+		}
 		return name, true
 	}
 

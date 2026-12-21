@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"time"
 
+	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/pkg/routeros"
 )
 
@@ -31,7 +32,7 @@ const (
 	releaseListCacheTTL         = 5 * time.Minute
 	releaseFetchTimeout         = 30 * time.Second
 	appContainerImage           = "ghcr.io/nasnet-community/nasnet-panel"
-	appUpdateContainerName      = "nasnet-panel-update"
+	appUpdateContainerName      = common.AppUpdateContainerName
 	appDatabaseMountList        = "nasnet-panel-database"
 	appDatabaseDir              = routeros.NasnetPanelDir + "/database"
 	updateWatchInterval         = 3 * time.Second

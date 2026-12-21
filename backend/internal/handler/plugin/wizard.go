@@ -1,10 +1,12 @@
 package plugin
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
 
+	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/pkg/routeros"
 )
 
@@ -36,6 +38,12 @@ func ExitClassesScript(domesticEnabled bool) string {
 	return script.String()
 }
 
+// isPanelContainer reports whether name is the panel's own container or its update container, which are
+// no plugins: setting a property on the panel's container restarts the panel.
+func isPanelContainer(name string) bool {
+	return name == common.AppContainerName || name == common.AppUpdateContainerName
+}
+
 // installedPluginNames lists the containers on the router, a plugin being
 // installed as a container named after its id. A router without the container
 // package, or with containers switched off, has none.
@@ -55,7 +63,7 @@ func installedPluginNames(client *routeros.Client) ([]string, error) {
 
 	names := make([]string, 0, len(containers))
 	for i := range containers {
-		if pluginIDPattern.MatchString(containers[i].Name) {
+		if pluginIDPattern.MatchString(containers[i].Name) && !isPanelContainer(containers[i].Name) {
 			names = append(names, containers[i].Name)
 		}
 	}
@@ -109,4 +117,176 @@ func runPluginPostWizard(client *routeros.Client, name string) error {
 		return nil
 	}
 	return client.ExecuteScriptString(script)
+}
+
+// RepairInstalled brings the router side of every plugin that is installed
+// back: its veth's place on the containers bridge, the exit classes and, when the plugin's manifest has a repair
+// script, that script, otherwise its pre-install script and the post-wizard script it keeps on the router. It installs nothing: a plugin whose container is gone is left alone. A
+// failing plugin does not stop the rest; what failed is returned.
+func RepairInstalled(ctx context.Context, client *routeros.Client) []error {
+	names, err := installedPluginNames(client)
+	if err != nil {
+		return []error{fmt.Errorf("failed to list the installed plugins: %w", err)}
+	}
+
+	var errs []error
+	for _, name := range names {
+		errs = append(errs, repairPlugin(ctx, client, name)...)
+	}
+	return errs
+}
+
+func repairPlugin(ctx context.Context, client *routeros.Client, name string) []error {
+	var errs []error
+	manifest, err := fetchRepairManifest(ctx, name)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("manifest of %s: %w", name, err))
+	}
+
+	if manifest != nil && manifest.Scripts.Repair != "" {
+		if err := repairPluginNetwork(client, name); err != nil {
+			errs = append(errs, fmt.Errorf("network of %s: %w", name, err))
+		}
+		if err := runManifestScript(ctx, client, name, manifest, manifest.Scripts.Repair); err != nil {
+			errs = append(errs, fmt.Errorf("repair script of %s: %w", name, err))
+		}
+	} else {
+		if manifest != nil && manifest.Scripts.PreInstall != "" {
+			if err := runManifestScript(ctx, client, name, manifest, manifest.Scripts.PreInstall); err != nil {
+				errs = append(errs, fmt.Errorf("pre-install script of %s: %w", name, err))
+			}
+		}
+		if err := repairPluginNetwork(client, name); err != nil {
+			errs = append(errs, fmt.Errorf("network of %s: %w", name, err))
+		}
+		if err := runPluginPostWizard(client, name); err != nil {
+			errs = append(errs, fmt.Errorf("post-wizard script of %s: %w", name, err))
+		}
+	}
+
+	if len(errs) == 0 {
+		if err := setNeedsRepair(client, name, false); err != nil {
+			errs = append(errs, fmt.Errorf("repair flag of %s: %w", name, err))
+		}
+	}
+	return errs
+}
+
+// MarkNeedsRepair sets the NEEDS_REPAIR variable on the container of every
+// installed plugin, for the wizard and a reconfiguration to say that what the
+// plugins keep on the router is gone. A successful repair removes it. Setting
+// a property of a running container restarts it. A failing plugin does not
+// stop the rest; what failed is returned.
+func MarkNeedsRepair(client *routeros.Client) []error {
+	names, err := installedPluginNames(client)
+	if err != nil {
+		return []error{fmt.Errorf("failed to list the installed plugins: %w", err)}
+	}
+
+	var errs []error
+	for _, name := range names {
+		if err := setNeedsRepair(client, name, true); err != nil {
+			errs = append(errs, fmt.Errorf("repair flag of %s: %w", name, err))
+		}
+	}
+	return errs
+}
+
+func setNeedsRepair(client *routeros.Client, name string, needed bool) error {
+	if isPanelContainer(name) {
+		return fmt.Errorf("%s is the panel, not a plugin", name)
+	}
+	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpRepair)
+	if err != nil {
+		return fmt.Errorf("skipped: %w", err)
+	}
+	defer release()
+
+	container, err := client.GetContainer(name)
+	if err != nil {
+		return err
+	}
+	env := envToMap(container.Env)
+	if _, set := env[pluginNeedsRepairEnv]; set == needed {
+		return nil
+	}
+	if needed {
+		env[pluginNeedsRepairEnv] = "true"
+	} else {
+		delete(env, pluginNeedsRepairEnv)
+	}
+	return client.EditContainer(name, map[string]string{"env": joinEnvPairs(env)})
+}
+
+// repairPluginNetwork puts the container's veth back on the containers bridge
+// and sets up the exit classes when the veth is in their network. The veth
+// itself must be there: what it was made with is in the plugin's manifest, and
+// repairing does not fetch one.
+func repairPluginNetwork(client *routeros.Client, name string) error {
+	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpRepair)
+	if err != nil {
+		return fmt.Errorf("skipped: %w", err)
+	}
+	defer release()
+
+	container, err := client.GetContainer(name)
+	if err != nil {
+		return err
+	}
+	if container.Interface == "" {
+		return nil
+	}
+	veth, err := client.GetVethInterface(container.Interface)
+	if err != nil {
+		return fmt.Errorf("%w; install the plugin again", err)
+	}
+
+	onBridge, err := client.BridgeMemberExists(pluginContainersBridge, veth.Name)
+	if err != nil {
+		return fmt.Errorf("failed to check %s bridge membership: %w", pluginContainersBridge, err)
+	}
+	if !onBridge {
+		if err := client.AddBridgeMember(pluginContainersBridge, veth.Name, name); err != nil {
+			return fmt.Errorf("failed to add %s to the %s bridge: %w", veth.Name, pluginContainersBridge, err)
+		}
+	}
+
+	if splitAddresses(strings.Split(veth.Address, ",")).usesExitClasses() {
+		if err := ensureExitClasses(client); err != nil {
+			return fmt.Errorf("failed to set up the containers' exit classes: %w", err)
+		}
+	}
+	return nil
+}
+
+func fetchRepairManifest(parent context.Context, name string) (*Manifest, error) {
+	ctx, cancel := context.WithTimeout(parent, pluginRepairFetchTimeout)
+	defer cancel()
+	return fetchInstallManifest(ctx, name)
+}
+
+// runManifestScript runs one of the plugin's scripts as the registry has it now, with the settings'
+// defaults, as an update does with the manifest. The router does not keep these scripts, so the
+// registry must be reachable.
+func runManifestScript(parent context.Context, client *routeros.Client, name string, manifest *Manifest, scriptPath string) error {
+	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpRepair)
+	if err != nil {
+		return fmt.Errorf("skipped: %w", err)
+	}
+	defer release()
+
+	ctx, cancel := context.WithTimeout(parent, pluginRepairFetchTimeout)
+	defer cancel()
+
+	settings := map[string]string{}
+	if manifest.SettingsSchema != "" {
+		schema, err := fetchPluginSettings(ctx, name, manifest.SettingsSchema)
+		if err != nil {
+			return fmt.Errorf("failed to fetch the settings schema: %w", err)
+		}
+		if settings, err = settingsDefaults(schema); err != nil {
+			return fmt.Errorf("failed to resolve the settings defaults: %w", err)
+		}
+	}
+	return runPluginScript(ctx, client, name, scriptPath, settings)
 }

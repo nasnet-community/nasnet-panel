@@ -11,6 +11,8 @@ import (
 // AppContainerName is the name of the application container.
 const (
 	AppContainerName = "nasnet-panel" // matches CONTAINER_NAME in scripts/install.sh
+	// AppUpdateContainerName is the container the panel updates itself with.
+	AppUpdateContainerName = AppContainerName + "-update"
 )
 
 // The release channel names.

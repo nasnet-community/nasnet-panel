@@ -194,6 +194,8 @@ export {
   fetchPluginInstallStatus,
   updatePlugin,
   fetchPluginUpdateStatus,
+  repairPlugin,
+  fetchPluginRepairStatus,
   uninstallPlugin,
   type PluginCredentials,
   type PluginInfoResponse,
@@ -205,6 +207,9 @@ export {
   type PluginUpdatePhase,
   type UpdatePluginResponse,
   type PluginUpdateStatusResponse,
+  type PluginRepairPhase,
+  type RepairPluginResponse,
+  type PluginRepairStatusResponse,
   type UninstallPluginResponse,
 } from './plugins';
 export {

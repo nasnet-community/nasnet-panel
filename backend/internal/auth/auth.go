@@ -12,6 +12,12 @@ type Credentials struct {
 	SessionID    string
 }
 
+// IsBasicAuth reports whether the Authorization header uses the Basic scheme, whatever its case.
+func IsBasicAuth(authHeader string) bool {
+	scheme, _, found := strings.Cut(authHeader, " ")
+	return found && strings.EqualFold(scheme, BasicScheme)
+}
+
 // ExtractBasicAuth returns the credentials of a Basic Authorization header, without a router host.
 func ExtractBasicAuth(authHeader string) (*Credentials, error) {
 	if authHeader == "" {
@@ -19,7 +25,7 @@ func ExtractBasicAuth(authHeader string) (*Credentials, error) {
 	}
 
 	parts := strings.SplitN(authHeader, " ", 2)
-	if len(parts) != 2 || parts[0] != BasicScheme {
+	if len(parts) != 2 || !strings.EqualFold(parts[0], BasicScheme) {
 		return nil, ErrInvalidAuthFormat
 	}
 

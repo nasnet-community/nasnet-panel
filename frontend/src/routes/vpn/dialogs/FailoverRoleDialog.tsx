@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { Button, Dialog, FieldStack, FormError, RadioGroup } from '@nasnet/ui';
 import { ApiError, updateVPNClient, type VPNClient, type VPNCredentials } from '../../../api';
 
-type Role = Exclude<NonNullable<VPNClient['failoverRole']>, 'standby'>;
+type Role = NonNullable<VPNClient['failoverRole']>;
 
 const ROLES: readonly Role[] = ['primary', 'backup1', 'backup2'];
+const ROLES_WITHOUT_ROLE: readonly Role[] = [...ROLES, 'standby'];
 
 interface Props {
   creds: VPNCredentials | null;
@@ -19,6 +20,7 @@ export function FailoverRoleDialog({ creds, client, onClose, onSaved }: Props) {
   const [role, setRole] = useState<Role | null>(
     client.failoverRole && client.failoverRole !== 'standby' ? client.failoverRole : null,
   );
+  const roles = client.failoverRole ? ROLES : ROLES_WITHOUT_ROLE;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +66,7 @@ export function FailoverRoleDialog({ creds, client, onClose, onSaved }: Props) {
           name="failover-role"
           ariaLabel={t('clients.table.failoverRole')}
           value={role ?? ''}
-          options={ROLES.map((value) => ({
+          options={roles.map((value) => ({
             value,
             label: t(`clients.table.role.${value}`),
             description: t(`clients.roleDialog.hint.${value}`),

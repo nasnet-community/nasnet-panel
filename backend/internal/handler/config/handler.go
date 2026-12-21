@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"nasnet-panel/internal/failover"
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/internal/handler/firewall"
 	"nasnet-panel/internal/handler/iface"
@@ -304,6 +305,7 @@ func HandleFinalizeWizard(c echo.Context) error {
 
 	vpnClients := fetchVPNClients(c.Request().Context(), randomUserID)
 	templateData["VPNClients"] = vpnClients
+	templateData["FailoverSegments"] = failover.Segments()
 
 	rendered, err := utils.RenderTemplate("base_config.tmpl", escapeWizardTemplateData(templateData))
 	if err != nil {

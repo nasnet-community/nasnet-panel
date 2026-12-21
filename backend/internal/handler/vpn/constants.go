@@ -43,7 +43,7 @@ var claimRetries = struct {
 	clients map[string]*routeros.Client
 }{clients: make(map[string]*routeros.Client)}
 
-const failoverEnrollFailedMessage = "The VPN client was added, but its failover setup (routes, pinned LAN segment) failed: %v"
+const failoverEnrollFailedMessage = "The VPN client was added, but its failover setup (routes, pinned LAN segments) failed: %v"
 
 const fallbackAccountWarning = "This VPN client uses the shared fallback account because NasNet could not provide your own. Replace its credentials immediately."
 

@@ -3,12 +3,12 @@ package middleware
 import (
 	"log"
 	"net/http"
-	"strings"
 	"time"
 
 	"nasnet-panel/internal/auth"
 	ctxpkg "nasnet-panel/internal/context"
 	"nasnet-panel/internal/graph"
+	"nasnet-panel/pkg/routeros"
 
 	"github.com/labstack/echo/v4"
 )
@@ -41,7 +41,7 @@ func RouterOSAuthOrBasic(next echo.HandlerFunc) echo.HandlerFunc {
 	bearer := RouterOSAuth(next)
 	return func(c echo.Context) error {
 		authHeader := c.Request().Header.Get("Authorization")
-		if !strings.HasPrefix(authHeader, auth.BasicScheme+" ") {
+		if !auth.IsBasicAuth(authHeader) {
 			return bearer(c)
 		}
 
@@ -51,6 +51,12 @@ func RouterOSAuthOrBasic(next echo.HandlerFunc) echo.HandlerFunc {
 		}
 		credentials.RouterOSHost, err = auth.ExtractRouterOSHost(c.Request().Header.Get(auth.RouterOSHostHeader))
 		if err != nil {
+			return unauthorized(c, err)
+		}
+
+		if _, err := routeros.GetOrCreateClient(routeros.ConnectionConfig{
+			Address: credentials.RouterOSHost, Username: credentials.Username, Password: credentials.Password,
+		}); err != nil {
 			return unauthorized(c, err)
 		}
 

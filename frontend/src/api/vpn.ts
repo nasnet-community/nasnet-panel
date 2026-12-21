@@ -34,7 +34,7 @@ export interface VPNClientResponse {
 export interface UpdateVPNClientRequest {
   disabled?: boolean;
   comment?: string;
-  failoverRole?: 'primary' | 'backup1' | 'backup2';
+  failoverRole?: 'primary' | 'backup1' | 'backup2' | 'standby';
 }
 
 export interface AddL2TPClientRequest {

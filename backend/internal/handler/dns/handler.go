@@ -470,6 +470,7 @@ func HandleChangeDNS(c echo.Context) error {
 	}
 
 	defer persistDNSServers(c, client)
+	defer syncFailoverResolvers(c, client)
 
 	result, err := changeDNSIP(client, req.OldIP, req.NewIP)
 	if err != nil {
@@ -605,6 +606,7 @@ func applyFamilyDNS(c echo.Context, enable bool) error {
 	}
 
 	defer persistDNSServers(c, client)
+	defer syncFailoverResolvers(c, client)
 
 	for i := range swaps {
 		result, err := changeDNSIPOrNoop(client, swaps[i].oldIP, swaps[i].newIP)
@@ -688,6 +690,7 @@ func HandleResetDNS(c echo.Context) error {
 	}
 
 	defer persistDNSServers(c, client)
+	defer syncFailoverResolvers(c, client)
 
 	existingForwarders, err := client.ListDNSForwarders()
 	if err != nil {

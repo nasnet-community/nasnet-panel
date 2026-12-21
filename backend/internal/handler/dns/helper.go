@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"nasnet-panel/internal/failover"
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/pkg/routeros"
 
@@ -527,5 +528,11 @@ func ToStaticDNSResponse(entry *routeros.StaticDNSEntry) StaticDNSResponse {
 		Type:     entry.Type,
 		TTL:      entry.TTL,
 		Disabled: entry.Disabled,
+	}
+}
+
+func syncFailoverResolvers(c echo.Context, client *routeros.Client) {
+	for _, err := range failover.SyncResolvers(client) {
+		c.Logger().Errorf("Failed to sync the failover resolver routes: %v", err)
 	}
 }

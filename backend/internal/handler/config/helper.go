@@ -5,10 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"math"
 	"net/http"
 	"net/netip"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -114,7 +113,7 @@ func startReconfig(ctx context.Context, client *routeros.Client, creds *auth.Cre
 		return nil, &reconfigError{Status: http.StatusInternalServerError, Message: "Failed to read the stored configuration", Err: err}
 	}
 
-	plan, err := buildReconfigPlan(client, creds, stored)
+	plan, err := buildReconfigPlan(ctx, client, creds, stored)
 	switch {
 	case errors.Is(err, errReconfigNoConfig):
 		return nil, &reconfigError{Status: http.StatusBadRequest, Message: err.Error()}
@@ -156,7 +155,7 @@ func beginReconfig(host string) (*reconfigJob, bool) {
 	return job, true
 }
 
-func buildReconfigPlan(client *routeros.Client, creds *auth.Credentials, stored *db.StoredConfig) (*reconfigPlan, error) {
+func buildReconfigPlan(ctx context.Context, client *routeros.Client, creds *auth.Credentials, stored *db.StoredConfig) (*reconfigPlan, error) {
 	var foreign, domestic *db.WAN
 	for i := range stored.WANs {
 		switch stored.WANs[i].Type {
@@ -215,9 +214,10 @@ func buildReconfigPlan(client *routeros.Client, creds *auth.Credentials, stored 
 		"DomesticUserEntryComment": firewall.DomesticUserEntryComment,
 	}
 	templateData["DomesticInterface"] = reconfigInterface(domestic, stored.WiFis)
-	if clients := reconfigVPNClients(stored); len(clients) > 0 {
-		templateData["VPNClients"] = clients
-	}
+	vpnClients := fetchVPNClients(ctx, randomUserID)
+	templateData["VPNClients"] = vpnClients
+	templateData["FailoverSegments"] = failover.Segments()
+	plan.vpnClients = vpnClients
 
 	// the base configuration removes every routing rule, the containers' exit classes too
 	templateData["ContainerExitClasses"] = plugin.ExitClassesScript(domesticEnabled)
@@ -382,7 +382,6 @@ func waitForBaseConfig(parent context.Context, job *reconfigJob, client *routero
 func reconfigExtras(ctx context.Context, client *routeros.Client, conn *sqlx.DB, plan *reconfigPlan) []reconfigExtra {
 	stored := plan.stored
 	return []reconfigExtra{
-		{"Running the plugins' post-wizard scripts", func() []error { return plugin.RunPostWizard(client) }},
 		{"Restoring domestic addresses", func() []error { return restoreDomesticAddresses(ctx, client, conn, stored.DomesticAddresses) }},
 		{"Restoring the domestic block setting", func() []error {
 			return restoreDomesticBlock(client, stored.Settings[dbsync.SettingKeyDomesticBlockEnabled])
@@ -398,8 +397,20 @@ func reconfigExtras(ctx context.Context, client *routeros.Client, conn *sqlx.DB,
 		{"Restoring the OpenVPN users", func() []error { return restoreOvpnUsers(client, stored.VPNUsers) }},
 		{"Restoring VPN users", func() []error { return restoreVPNUsers(client, stored.VPNUsers) }},
 		{"Restoring WireGuard interfaces", func() []error { return restoreWireGuardInterfaces(client, stored.WireGuards, plan.livePorts) }},
-		{"Restoring failover routes", func() []error { return failover.Restore(client, stored.FailoverInterfaces) }},
+		{"Restoring failover routes", func() []error { return failover.Restore(client, userFailoverRows(stored.FailoverInterfaces)) }},
+		{"Saving the failover VPN clients", func() []error {
+			errs := saveFailoverClients(ctx, client, conn, stored, plan.vpnClients)
+			retryFallbackClaim(client, plan.vpnClients) //nolint:contextcheck // the retry outlives the reconfiguration
+			return errs
+		}},
 		{"Restoring bridge ports and virtual WiFi interfaces", func() []error { return restoreBridgeAssignments(client, stored.WiFis, stored.BridgePorts) }},
+		{"Marking the installed plugins for repair", func() []error {
+			errs := plugin.MarkNeedsRepair(client)
+			if len(errs) == 0 {
+				recordPluginsRepaired(ctx, conn)
+			}
+			return errs
+		}},
 	}
 }
 
@@ -1009,6 +1020,7 @@ func ReconfigStatusAfterUpdate(ctx context.Context, client *routeros.Client, cre
 	}
 	setting, err := db.GetSetting(ctx, conn, settingKeyPendingReconfig)
 	if err != nil {
+		repairPluginsAfterUpdate(ctx, client, conn)
 		return nil
 	}
 	if !runningVersionIs(setting.Value) {
@@ -1032,6 +1044,44 @@ func ReconfigStatusAfterUpdate(ctx context.Context, client *routeros.Client, cre
 		return &status
 	}
 	return nil
+}
+
+func recordPluginsRepaired(ctx context.Context, conn *sqlx.DB) {
+	if err := db.UpsertSetting(ctx, conn, settingKeyPluginsRepaired, buildinfo.Version); err != nil {
+		log.Printf("[plugin-repair] failed to record the repaired version: %v", err)
+	}
+}
+
+// repairPluginsAfterUpdate repairs the installed plugins once for each version of the panel: the first
+// time a version talks to the router it has not repaired them yet. The repair runs in the background.
+func repairPluginsAfterUpdate(ctx context.Context, client *routeros.Client, conn *sqlx.DB) {
+	host := client.Endpoint()
+	if _, running := pluginRepairs.LoadOrStore(host, struct{}{}); running {
+		return
+	}
+
+	setting, err := db.GetSetting(ctx, conn, settingKeyPluginsRepaired)
+	if (err == nil && setting.Value == buildinfo.Version) || (err != nil && !errors.Is(err, db.ErrSettingNotFound)) {
+		pluginRepairs.Delete(host)
+		return
+	}
+	go runPluginRepair(context.WithoutCancel(ctx), client, conn, host)
+}
+
+func runPluginRepair(parent context.Context, client *routeros.Client, conn *sqlx.DB, host string) {
+	defer pluginRepairs.Delete(host)
+
+	errs := plugin.RepairInstalled(parent, client)
+	for _, err := range errs {
+		log.Printf("[plugin-repair] %s: %v", host, err)
+	}
+	if len(errs) > 0 {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(parent, reconfigSaveTimeout)
+	defer cancel()
+	recordPluginsRepaired(ctx, conn)
 }
 
 func (e *reconfigError) Error() string {
@@ -1159,22 +1209,16 @@ func isFailoverClientName(name string) bool {
 }
 
 func newVPNClient(index int, name string, l2tp *L2tpClientConfig, wg *WireGuardClientTemplateData) VPNClient {
-	subnet := fmt.Sprintf(failoverSubnetFormat, index)
+	segment := failover.Segments()[index-1]
 	return VPNClient{
-		Index:     index,
-		Name:      name,
-		Role:      failoverRoles[index-1],
-		ProbeIP:   failover.ProbePool[index-1],
-		Bridge:    failoverBridgePrefix + name,
-		ListName:  name + failoverListSuffix,
-		Table:     failoverTablePrefix + name,
-		Subnet:    subnet + ".0/24",
-		Network:   subnet + ".0",
-		Gateway:   subnet + ".1",
-		Address:   subnet + ".1/24",
-		PoolRange: subnet + ".2-" + subnet + ".254",
-		L2tp:      l2tp,
-		WireGuard: wg,
+		Index:        index,
+		Name:         name,
+		Role:         failoverRoles[index-1],
+		ProbeIP:      failover.ProbePool[index-1],
+		SegmentName:  segment.Name,
+		SegmentTable: segment.Table,
+		L2tp:         l2tp,
+		WireGuard:    wg,
 	}
 }
 
@@ -1241,81 +1285,6 @@ func wireGuardTemplateData(setup *nasnetapi.WireGuardSetup) *WireGuardClientTemp
 		MTU:                 setup.MTU,
 		Peers:               []WireGuardPeerTemplateData{peer},
 	}
-}
-
-func reconfigVPNClients(stored *db.StoredConfig) []VPNClient {
-	type member struct {
-		name  string
-		build func(index int) VPNClient
-	}
-
-	var members []member
-
-	for i := range stored.L2TPClients {
-		l2tp := &stored.L2TPClients[i]
-		if !strings.HasPrefix(l2tp.Name, failoverL2TPPrefix) || !isFailoverClientName(l2tp.Name) {
-			continue
-		}
-		members = append(members, member{name: l2tp.Name, build: func(index int) VPNClient {
-			return newVPNClient(index, l2tp.Name, &L2tpClientConfig{
-				ConnectTo: l2tp.ConnectTo, User: l2tp.User, Password: l2tp.Password, IPsecSecret: l2tp.IPsecSecret,
-			}, nil)
-		}})
-	}
-
-	for i := range stored.WireGuards {
-		wg := &stored.WireGuards[i]
-		if !strings.HasPrefix(wg.Name, failoverWireGuardPrefix) || !isFailoverClientName(wg.Name) {
-			continue
-		}
-		members = append(members, member{name: wg.Name, build: func(index int) VPNClient {
-			data := &WireGuardClientTemplateData{InterfacePrivateKey: wg.PrivateKey, InterfaceAddress: wg.Address, MTU: wg.MTU}
-			for j := range wg.Peers {
-				peer := &wg.Peers[j]
-				p := WireGuardPeerTemplateData{
-					PublicKey: peer.PublicKey, EndpointAddress: peer.EndpointAddress, PreSharedKey: peer.PresharedKey,
-					AllowedAddress: peer.AllowedAddress,
-				}
-				if peer.EndpointPort > 0 {
-					p.EndpointPort = strconv.Itoa(peer.EndpointPort)
-				}
-				if peer.PersistentKeepalive > 0 {
-					p.PersistentKeepalive = strconv.Itoa(peer.PersistentKeepalive)
-				}
-				data.Peers = append(data.Peers, p)
-			}
-			return newVPNClient(index, wg.Name, nil, data)
-		}})
-	}
-
-	distances := make(map[string]int, len(stored.FailoverInterfaces))
-	for i := range stored.FailoverInterfaces {
-		distances[stored.FailoverInterfaces[i].Interface] = stored.FailoverInterfaces[i].Distance
-	}
-	distanceOf := func(name string) int {
-		if distance, ok := distances[name]; ok {
-			return distance
-		}
-		return math.MaxInt
-	}
-	sort.SliceStable(members, func(i, j int) bool {
-		di, dj := distanceOf(members[i].name), distanceOf(members[j].name)
-		if di != dj {
-			return di < dj
-		}
-		ni, _ := failoverClientIndex(members[i].name)
-		nj, _ := failoverClientIndex(members[j].name)
-		return ni < nj
-	})
-
-	if len(members) > failoverMaxClients {
-		members = members[:failoverMaxClients]
-	}
-	clients := make([]VPNClient, len(members))
-	for i := range members {
-		clients[i] = members[i].build(i + 1)
-	}
-	return clients
 }
 
 func escapeWiFiAP(ap WiFiAP) WiFiAP {
@@ -1634,4 +1603,60 @@ func restoreWireGuardPeer(client *routeros.Client, interfaceName string, peer *d
 		return fmt.Errorf("WireGuard interface %s peer %s: %w", interfaceName, peer.PublicKey, err)
 	}
 	return nil
+}
+
+func userFailoverRows(rows []db.FailoverInterface) []db.FailoverInterface {
+	return slices.DeleteFunc(slices.Clone(rows), func(row db.FailoverInterface) bool {
+		return isFailoverClientName(row.Interface)
+	})
+}
+
+func saveFailoverClients(ctx context.Context, client *routeros.Client, conn *sqlx.DB, stored *db.StoredConfig, clients []VPNClient) []error {
+	fresh := make(map[string]bool, len(clients))
+	for i := range clients {
+		fresh[clients[i].Name] = true
+	}
+
+	var errs []error
+	for i := range stored.L2TPClients {
+		if name := stored.L2TPClients[i].Name; isFailoverClientName(name) && !fresh[name] {
+			errs = append(errs, db.DeleteL2TPClient(ctx, conn, name))
+		}
+	}
+	for i := range stored.WireGuards {
+		if name := stored.WireGuards[i].Name; isFailoverClientName(name) && !fresh[name] {
+			errs = append(errs, db.DeleteWireGuardInterface(ctx, conn, name))
+		}
+	}
+
+	for i := range clients {
+		c := &clients[i]
+		if c.L2tp != nil {
+			errs = append(errs, db.UpsertL2TPClient(ctx, conn, &db.L2TPClient{
+				Name: c.Name, Comment: c.Name, ConnectTo: c.L2tp.ConnectTo, User: c.L2tp.User,
+				Password: c.L2tp.Password, IPsecSecret: c.L2tp.IPsecSecret, Enabled: true,
+			}))
+		}
+		if c.WireGuard != nil {
+			wg := wizardWireGuardClient(c)
+			errs = append(errs, db.PersistWireGuardInterface(ctx, conn, &wg))
+		}
+	}
+
+	rows, err := failover.Records(client)
+	if err == nil {
+		for _, row := range userFailoverRows(stored.FailoverInterfaces) {
+			if !slices.ContainsFunc(rows, func(r db.FailoverInterface) bool { return r.Interface == row.Interface }) {
+				rows = append(rows, row)
+			}
+		}
+		err = db.ReplaceFailoverInterfaces(ctx, conn, rows)
+	}
+	return append(errs, err)
+}
+
+func retryFallbackClaim(client *routeros.Client, clients []VPNClient) {
+	if wizardUsesFallbackAccount(clients) {
+		vpn.StartClaimRetry(client)
+	}
 }

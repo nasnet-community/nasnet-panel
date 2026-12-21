@@ -144,6 +144,8 @@ func RegisterRoutes(e *echo.Echo) {
 	pluginGroup.GET("/plugins", plugin.HandleListPlugins)
 	pluginGroup.GET("/update/status/:pluginId", plugin.HandleGetPluginUpdateStatus)
 	pluginGroup.POST("/update/:pluginId", plugin.HandleUpdatePlugin)
+	pluginGroup.POST("/repair", plugin.HandleRepairPlugin)
+	pluginGroup.GET("/repair/status/:pluginId", plugin.HandleGetPluginRepairStatus)
 
 	scanGroup := e.Group("/api/scan")
 	scanGroup.POST("", scan.HandleStartScan)

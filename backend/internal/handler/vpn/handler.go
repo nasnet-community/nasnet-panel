@@ -199,10 +199,13 @@ func HandleGetVPNClient(c echo.Context) error {
 
 // HandleUpdateVPNClient updates a VPN client
 // @Summary Update VPN Client
-// @Description Update VPN client settings: enable/disable, comment, and failoverRole (primary, backup1 or backup2).
+// @Description Update VPN client settings: enable/disable, comment, and failoverRole (primary, backup1, backup2 or, for a client without a role, standby).
 // @Description Setting failoverRole gives the client the distance of that position on its failover routes,
 // @Description and the client that held the position is moved above all failover clients. A client
-// @Description that is not in the failover yet gets its failover routes created first.
+// @Description that is not in the failover yet gets its failover routes created first. The failover holds
+// @Description four clients at most; when it is full, the client at its back leaves it to make room.
+// @Description failoverRole standby is only for a client that has no role: it goes behind the other failover
+// @Description clients, and the client that was standby loses its role. A client that has a role gets 409.
 // @Tags VPN
 // @Security BearerAuth
 // @Param name path string true "VPN client name or ID"
@@ -234,8 +237,8 @@ func HandleUpdateVPNClient(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusBadRequest, "At least one field (disabled, comment or failoverRole) must be provided for update", nil)
 	}
 
-	if req.FailoverRole != nil && failover.RoleIndex(*req.FailoverRole) < 0 {
-		return common.ErrorResponse(c, http.StatusBadRequest, "failoverRole must be one of primary, backup1, backup2", nil)
+	if req.FailoverRole != nil && !failover.ValidRole(*req.FailoverRole) {
+		return common.ErrorResponse(c, http.StatusBadRequest, "failoverRole must be one of primary, backup1, backup2, standby", nil)
 	}
 
 	if req.FailoverRole != nil {
@@ -246,6 +249,9 @@ func HandleUpdateVPNClient(c echo.Context) error {
 		if err := failover.Assign(client, current.Name, *req.FailoverRole); err != nil {
 			if errors.Is(err, failover.ErrNoFreeProbe) {
 				return common.ErrorResponse(c, http.StatusConflict, "No free failover probe address is left", err)
+			}
+			if errors.Is(err, failover.ErrHasRole) {
+				return common.ErrorResponse(c, http.StatusConflict, err.Error(), err)
 			}
 			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to set the failover role", err)
 		}
@@ -294,7 +300,7 @@ func HandleUpdateVPNClient(c echo.Context) error {
 
 // HandleAddL2TPClient adds a new L2TP client
 // @Summary Add L2TP Client
-// @Description The client gets the same failover setup as the wizard's VPN clients: probe, to-VPN and resolver routes, and a pinned LAN segment (bridge, interface list, DHCP server, routing table, rules and DNS redirect). If that setup fails the client is still added and the response carries a warning.
+// @Description The client gets the same failover setup as the wizard's VPN clients: probe, to-VPN and resolver routes, and, when the router lacks them, the four pinned LAN segments LANBridgeVPN-Primary, LANBridgeVPN-Backup1, LANBridgeVPN-Backup2 and LANBridgeVPN-Standby (192.168.61.0/24 to 192.168.64.0/24, each with an interface list, DHCP server, routing table, rules and DNS redirect). The segment of a role routes through the client that holds the role. Only the first four failover clients are set up; a later client is added without failover or a segment. If that setup fails the client is still added and the response carries a warning.
 // @Description Add a new L2TP client connection with automatic profile creation if needed
 // @Tags VPN
 // @Security BearerAuth
@@ -397,7 +403,7 @@ func HandleAddL2TPClient(c echo.Context) error {
 
 // HandleAddSSTPClient adds a new SSTP client
 // @Summary Add SSTP Client
-// @Description The client gets the same failover setup as the wizard's VPN clients: probe, to-VPN and resolver routes, and a pinned LAN segment (bridge, interface list, DHCP server, routing table, rules and DNS redirect). If that setup fails the client is still added and the response carries a warning.
+// @Description The client gets the same failover setup as the wizard's VPN clients: probe, to-VPN and resolver routes, and, when the router lacks them, the four pinned LAN segments LANBridgeVPN-Primary, LANBridgeVPN-Backup1, LANBridgeVPN-Backup2 and LANBridgeVPN-Standby (192.168.61.0/24 to 192.168.64.0/24, each with an interface list, DHCP server, routing table, rules and DNS redirect). The segment of a role routes through the client that holds the role. Only the first four failover clients are set up; a later client is added without failover or a segment. If that setup fails the client is still added and the response carries a warning.
 // @Description Add a new SSTP client connection (TLS any, no certificate verification, no PFS,
 // @Description aes256-sha and aes256-gcm-sha384 ciphers, default profile, keepalive 60, all
 // @Description authentication methods). Port defaults to 443.
@@ -604,7 +610,7 @@ func HandleUpdateSSTPClient(c echo.Context) error {
 
 // HandleDeleteSSTPClient deletes an SSTP client
 // @Summary Delete SSTP Client
-// @Description Also removes the client's failover routes and pinned LAN segment.
+// @Description Also removes the client's failover routes. The pinned LAN segments stay and follow the clients that remain.
 // @Description Remove an SSTP client connection
 // @Tags VPN
 // @Security BearerAuth
@@ -762,7 +768,7 @@ func HandleUpdateL2TPClient(c echo.Context) error {
 
 // HandleDeleteL2TPClient deletes an L2TP client
 // @Summary Delete L2TP Client
-// @Description Also removes the client's failover routes and pinned LAN segment.
+// @Description Also removes the client's failover routes. The pinned LAN segments stay and follow the clients that remain.
 // @Description Remove an L2TP client connection
 // @Tags VPN
 // @Security BearerAuth
@@ -1288,7 +1294,7 @@ func HandleGetSstpServerDetails(c echo.Context) error {
 
 // HandleCreateWireGuardClient creates a new WireGuard client interface.
 // @Summary Create WireGuard Client Interface
-// @Description The client gets the same failover setup as the wizard's VPN clients: probe, to-VPN and resolver routes, and a pinned LAN segment (bridge, interface list, DHCP server, routing table, rules and DNS redirect). If that setup fails the client is still added and the response carries a warning.
+// @Description The client gets the same failover setup as the wizard's VPN clients: probe, to-VPN and resolver routes, and, when the router lacks them, the four pinned LAN segments LANBridgeVPN-Primary, LANBridgeVPN-Backup1, LANBridgeVPN-Backup2 and LANBridgeVPN-Standby (192.168.61.0/24 to 192.168.64.0/24, each with an interface list, DHCP server, routing table, rules and DNS redirect). The segment of a role routes through the client that holds the role. Only the first four failover clients are set up; a later client is added without failover or a segment. If that setup fails the client is still added and the response carries a warning.
 // @Description Create a new WireGuard client interface with the specified configuration. Returns 409 if any WireGuard interface with the same private key and IP address already exists.
 // @Tags VPN
 // @Security BearerAuth
@@ -1450,7 +1456,7 @@ func HandleCreateWireGuardClient(c echo.Context) error {
 		AllowedAddress:        req.AllowedAddress,
 	}
 
-	enrollFailover(c, client, wireguard.Name)
+	response.Warning = enrollFailover(c, client, wireguard.Name)
 
 	persistWireGuardInterface(c, client, wireguard.Name)
 
@@ -2299,7 +2305,7 @@ func HandleDeleteWireGuardPeer(c echo.Context) error {
 
 // HandleDeleteWireGuardInterface deletes a WireGuard interface along with all its peers and IP addresses.
 // @Summary Delete WireGuard Interface
-// @Description Also removes the client's failover routes and pinned LAN segment.
+// @Description Also removes the client's failover routes. The pinned LAN segments stay and follow the clients that remain.
 // @Description Delete a WireGuard interface by name or ID, including all associated peers and IP addresses
 // @Tags VPN
 // @Security BearerAuth
@@ -2364,12 +2370,13 @@ func HandleDeleteWireGuardInterface(c echo.Context) error {
 
 // HandleImportWireGuardConfig imports a WireGuard configuration from a config string.
 // @Summary Import WireGuard Configuration
-// @Description The client gets the same failover setup as the wizard's VPN clients: probe, to-VPN and resolver routes, and a pinned LAN segment (bridge, interface list, DHCP server, routing table, rules and DNS redirect). If that setup fails the client is still added and the response carries a warning.
+// @Description The client gets the same failover setup as the wizard's VPN clients: probe, to-VPN and resolver routes, and, when the router lacks them, the four pinned LAN segments LANBridgeVPN-Primary, LANBridgeVPN-Backup1, LANBridgeVPN-Backup2 and LANBridgeVPN-Standby (192.168.61.0/24 to 192.168.64.0/24, each with an interface list, DHCP server, routing table, rules and DNS redirect). The segment of a role routes through the client that holds the role. Only the first four failover clients are set up; a later client is added without failover or a segment. If that setup fails the client is still added and the response carries a warning.
 // @Description Import a WireGuard interface and peers from a configuration file format. If any
 // @Description existing WireGuard interface already has the exact same private key and IP address,
 // @Description its peers are added to that interface instead of creating a new one. A peer whose
 // @Description public key already exists on the target interface is skipped and reported in
-// @Description skippedDuplicatePeers instead of failing the import.
+// @Description skippedDuplicatePeers instead of failing the import. The optional comment becomes the
+// @Description interface comment, also on a reused interface; without it a new interface gets its name.
 // @Tags VPN
 // @Security BearerAuth
 // @Param body body ImportWireGuardConfigRequest true "WireGuard configuration"
@@ -2389,6 +2396,7 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid request payload", err)
 	}
 
+	comment := strings.TrimSpace(req.Comment)
 	cfg, err := wgcfg.FromWgQuick(req.Config, "import")
 	if err != nil {
 		return common.ErrorResponse(c, http.StatusBadRequest, "Failed to parse configuration", err)
@@ -2449,8 +2457,13 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 		}
 
 		vrf := "VRF-TunnelEnds"
+		interfaceComment := comment
+		if interfaceComment == "" {
+			interfaceComment = interfaceName
+		}
 		interfaceConfig2 := routeros.WireGuardClientConfig{
 			Name:       interfaceName,
+			Comment:    &interfaceComment,
 			ListenPort: listenPort,
 			VRF:        &vrf,
 		}
@@ -2473,6 +2486,7 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 			ipConfig := routeros.IPAddressConfig{
 				Interface: wg.Name,
 				Address:   address,
+				Comment:   wg.Name,
 			}
 			if _, err := client.AddIPAddress(ipConfig); err != nil {
 				return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to add IP address to interface", err)
@@ -2486,6 +2500,12 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to update WireGuard interface MTU", err)
 		}
 		persistWireGuardInterface(c, client, wg.Name)
+	}
+
+	if reusedExistingInterface && comment != "" && comment != wg.Comment {
+		if err := client.UpdateWireGuardInterface(wg.Name, routeros.WireGuardClientConfig{Comment: &comment}); err != nil {
+			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to update WireGuard interface comment", err)
+		}
 	}
 
 	existingPeers, err := client.GetWireGuardPeers(wg.Name)
@@ -2556,6 +2576,7 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 			EndpointPort:        endpointPort,
 			AllowedAddresses:    []string{allowedIPs},
 			PersistentKeepalive: nil,
+			Comment:             &peerName,
 		}
 
 		if !peer.PresharedKey.IsZero() {
@@ -2598,7 +2619,7 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 		SkippedDuplicatePeers:   skippedDuplicatePeers,
 	}
 
-	enrollFailover(c, client, wg.Name)
+	response.Warning = enrollFailover(c, client, wg.Name)
 
 	persistWireGuardInterface(c, client, wg.Name)
 

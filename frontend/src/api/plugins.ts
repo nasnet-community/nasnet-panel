@@ -20,6 +20,7 @@ export interface PluginInfoResponse {
   failed: boolean;
   installedVersion?: string;
   updateAvailable: boolean;
+  needsRepair?: boolean;
   note?: string;
   // Set for installed plugins whose manifest keeps their data on uninstall.
   keepDataOnUninstall?: boolean;
@@ -81,6 +82,20 @@ export interface PluginUpdateStatusResponse {
   message?: string;
   startedAt?: string;
   version?: string;
+}
+
+export type PluginRepairPhase = 'running' | 'done' | 'error';
+
+export interface RepairPluginResponse {
+  pluginIds: string[];
+}
+
+export interface PluginRepairStatusResponse {
+  pluginId: string;
+  phase: PluginRepairPhase;
+  message?: string;
+  startedAt?: string;
+  errors?: string[];
 }
 
 export interface UninstallPluginResponse {
@@ -162,6 +177,33 @@ export async function fetchPluginUpdateStatus(
 ): Promise<PluginUpdateStatusResponse> {
   return apiRequest<PluginUpdateStatusResponse>(
     `/api/plugin/update/status/${encodeURIComponent(pluginId)}`,
+    {
+      method: 'GET',
+      auth: creds,
+      cache: 'no-store',
+      signal,
+    },
+  );
+}
+
+export async function repairPlugin(
+  creds: PluginCredentials,
+  pluginId: string,
+): Promise<RepairPluginResponse> {
+  return apiRequest<RepairPluginResponse>('/api/plugin/repair', {
+    method: 'POST',
+    auth: creds,
+    body: JSON.stringify({ pluginId }),
+  });
+}
+
+export async function fetchPluginRepairStatus(
+  creds: PluginCredentials,
+  pluginId: string,
+  signal?: AbortSignal,
+): Promise<PluginRepairStatusResponse> {
+  return apiRequest<PluginRepairStatusResponse>(
+    `/api/plugin/repair/status/${encodeURIComponent(pluginId)}`,
     {
       method: 'GET',
       auth: creds,
