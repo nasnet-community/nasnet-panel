@@ -650,7 +650,7 @@ func SyncResolvers(client *routeros.Client) []error {
 // SyncResolverGuards gives every VPN resolver address a blackhole route that is only used when no VPN
 // route to it works, so queries to it can't leave through the WAN. It covers the default address of each
 // VPN DNS forwarder and the address the forwarder holds now, which differs from the default with ad-block
-// on. An address that already has a blackhole, whatever its comment, is left as it is.
+// on. An address that already has an enabled blackhole, whatever its comment, is left as it is.
 func SyncResolverGuards(client *routeros.Client) error {
 	targets, err := resolverRoutes(client)
 	if err != nil {
@@ -667,7 +667,7 @@ func ensureResolverGuards(client *routeros.Client, targets []resolverTarget) []e
 
 	guarded := make(map[string]bool, len(targets))
 	for i := range routes {
-		if routes[i].Gateway == "" {
+		if routes[i].Gateway == "" && !routes[i].Disabled {
 			guarded[routes[i].DstAddress] = true
 		}
 	}

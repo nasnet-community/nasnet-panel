@@ -28,11 +28,12 @@ import (
 )
 
 func enrollFailover(c echo.Context, client *routeros.Client, name string) string {
-	if err := failover.Enroll(client, name); err != nil {
+	err := failover.Enroll(client, name)
+	persistFailover(c, client)
+	if err != nil {
 		c.Logger().Errorf("Failed to set up the failover of %s: %v", name, err)
 		return fmt.Sprintf(failoverEnrollFailedMessage, err)
 	}
-	persistFailover(c, client)
 	return ""
 }
 
@@ -1476,7 +1477,7 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 	for i, server := range servers {
 		if setup := setups[i]; setup != nil {
 			name, ready := applyClaimWireGuard(c, client, setup, i, wgNames[i], wgPeers[i], taken, &changes)
-			if ready && len(replaced[i]) > 0 && !waitWireGuardHandshake(c.Request().Context(), client, name) {
+			if ready && len(replaced[i]) > 0 && !waitWireGuardHandshake(c.Request().Context(), client, name, setup.PeerPublicKey) {
 				changes = append(changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Message: "The WireGuard tunnel did not connect, so the L2TP client is kept"})
 				ready = false
 			}
@@ -1562,17 +1563,37 @@ func applyClaim(c echo.Context, client *routeros.Client, account *nasnetapi.VPNA
 	return changes, nil
 }
 
-func waitWireGuardHandshake(ctx context.Context, client *routeros.Client, name string) bool {
-	deadline := time.Now().Add(claimHandshakeTimeout)
+func waitWireGuardHandshake(ctx context.Context, client *routeros.Client, name, publicKey string) bool {
+	ctx, cancel := context.WithTimeout(ctx, claimHandshakeTimeout)
+	defer cancel()
 	ticker := time.NewTicker(claimHandshakePoll)
 	defer ticker.Stop()
+
+	var bound *routeros.Client
+	release := func() {}
+	releaseCurrent := func() { release() }
+	defer releaseCurrent()
+
+	connected := func(peer routeros.WireGuardPeerInfo) bool {
+		return peer.PublicKey == publicKey && recentHandshake(peer)
+	}
 	for {
-		peers, err := client.GetWireGuardPeers(name)
-		if err == nil && slices.ContainsFunc(peers, recentHandshake) {
-			return true
+		if bound == nil {
+			if opened, closeBound, err := client.Bound(ctx); err == nil {
+				bound, release = opened, closeBound
+			}
 		}
-		if time.Now().After(deadline) {
-			return false
+		if bound != nil {
+			peers, err := bound.GetWireGuardPeers(name)
+			switch {
+			case ctx.Err() != nil:
+				return false
+			case err != nil:
+				release()
+				bound, release = nil, func() {}
+			case slices.ContainsFunc(peers, connected):
+				return true
+			}
 		}
 		select {
 		case <-ctx.Done():

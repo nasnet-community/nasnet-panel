@@ -57,6 +57,7 @@ const (
 	pluginScriptTimeout      = 5 * time.Minute
 	pluginScriptStartTimeout = 30 * time.Second
 	pluginScriptPollInterval = time.Second
+	pluginScriptCleanupLimit = 10 * time.Second
 
 	pluginScriptStateRunning = "running"
 	pluginScriptStateDone    = "done"
