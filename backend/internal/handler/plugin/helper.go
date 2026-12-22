@@ -804,6 +804,56 @@ func runPluginScript(ctx context.Context, client *routeros.Client, pluginID, scr
 	return client.ExecuteScriptString(resolveSettingsPlaceholders(script, settingsValues))
 }
 
+// runScriptAndWait sends a script to the router and waits until it has run to its end. The router starts
+// a script and answers at once, so the script is wrapped to record in a variable whether it is running,
+// done or failed, and that variable is polled. A script that never records anything did not start, which
+// is what a syntax error looks like. A script that ends the whole script early with :return counts as
+// failed.
+func runScriptAndWait(ctx context.Context, client *routeros.Client, pluginID, script string) error {
+	variable := scriptStateVariable(pluginID)
+	wrapped := fmt.Sprintf(":global %[1]s %[2]q\n:do {\n%[3]s\n} on-error={ :set %[1]s %[4]q }\n:if ($%[1]s = %[2]q) do={ :set %[1]s %[5]q }",
+		variable, pluginScriptStateRunning, script, pluginScriptStateFailed, pluginScriptStateDone)
+	defer func() { _ = client.DeleteEnvironmentVariable(variable) }()
+
+	if err := client.ExecuteScriptString(wrapped); err != nil {
+		return err
+	}
+
+	started := time.Now()
+	deadline := started.Add(pluginScriptTimeout)
+	ticker := time.NewTicker(pluginScriptPollInterval)
+	defer ticker.Stop()
+	for {
+		state, err := client.GetEnvironmentVariable(variable)
+		switch {
+		case err == nil && state == pluginScriptStateDone:
+			return nil
+		case err == nil && state == pluginScriptStateFailed:
+			return errors.New("the script failed on the router, its log says why")
+		case err != nil && time.Since(started) > pluginScriptStartTimeout:
+			return fmt.Errorf("the script did not start, it may have a syntax error: %w", err)
+		case time.Now().After(deadline):
+			return fmt.Errorf("the script did not finish within %s", pluginScriptTimeout)
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
+func scriptStateVariable(pluginID string) string {
+	letters := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, pluginID)
+	return "NasnetScript" + letters + strconv.FormatInt(time.Now().UnixNano(), 36)
+}
+
 // fetchPluginScript fetches the raw text of a RouterOS script file (e.g. a
 // preInstall/postInstall entry from a plugin's manifest.json), named relative
 // to the plugin's directory in the registry repository.

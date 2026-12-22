@@ -84,7 +84,7 @@ func RunPostWizard(client *routeros.Client) []error {
 
 	var errs []error
 	for _, name := range names {
-		if err := runPluginPostWizard(client, name); err != nil {
+		if err := runPluginPostWizard(context.Background(), client, name, false); err != nil {
 			errs = append(errs, fmt.Errorf("post-wizard script of %s: %w", name, err))
 		}
 	}
@@ -93,8 +93,9 @@ func RunPostWizard(client *routeros.Client) []error {
 
 // runPluginPostWizard holds the plugin while it reads and sends its script, so
 // an uninstall can't remove the script in between and have it run for a plugin
-// that is gone. A plugin busy installing, updating or uninstalling is skipped.
-func runPluginPostWizard(client *routeros.Client, name string) error {
+// that is gone. A plugin busy installing, updating or uninstalling is skipped. With wait the script is
+// waited for until it has run to its end; without it, it is left running on the router.
+func runPluginPostWizard(ctx context.Context, client *routeros.Client, name string, wait bool) error {
 	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpPostWizard)
 	if err != nil {
 		return fmt.Errorf("skipped: %w", err)
@@ -115,6 +116,9 @@ func runPluginPostWizard(client *routeros.Client, name string) error {
 	}
 	if strings.TrimSpace(script) == "" {
 		return nil
+	}
+	if wait {
+		return runScriptAndWait(ctx, client, name, script)
 	}
 	return client.ExecuteScriptString(script)
 }
@@ -159,7 +163,7 @@ func repairPlugin(ctx context.Context, client *routeros.Client, name string) []e
 		if err := repairPluginNetwork(client, name); err != nil {
 			errs = append(errs, fmt.Errorf("network of %s: %w", name, err))
 		}
-		if err := runPluginPostWizard(client, name); err != nil {
+		if err := runPluginPostWizard(ctx, client, name, true); err != nil {
 			errs = append(errs, fmt.Errorf("post-wizard script of %s: %w", name, err))
 		}
 	}
@@ -266,8 +270,8 @@ func fetchRepairManifest(parent context.Context, name string) (*Manifest, error)
 }
 
 // runManifestScript runs one of the plugin's scripts as the registry has it now, with the settings'
-// defaults, as an update does with the manifest. The router does not keep these scripts, so the
-// registry must be reachable.
+// defaults, as an update does with the manifest, and waits for it to end. The router does not keep
+// these scripts, so the registry must be reachable.
 func runManifestScript(parent context.Context, client *routeros.Client, name string, manifest *Manifest, scriptPath string) error {
 	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpRepair)
 	if err != nil {
@@ -275,6 +279,14 @@ func runManifestScript(parent context.Context, client *routeros.Client, name str
 	}
 	defer release()
 
+	script, err := fetchManifestScript(parent, name, manifest, scriptPath)
+	if err != nil || strings.TrimSpace(script) == "" {
+		return err
+	}
+	return runScriptAndWait(parent, client, name, script)
+}
+
+func fetchManifestScript(parent context.Context, name string, manifest *Manifest, scriptPath string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, pluginRepairFetchTimeout)
 	defer cancel()
 
@@ -282,11 +294,16 @@ func runManifestScript(parent context.Context, client *routeros.Client, name str
 	if manifest.SettingsSchema != "" {
 		schema, err := fetchPluginSettings(ctx, name, manifest.SettingsSchema)
 		if err != nil {
-			return fmt.Errorf("failed to fetch the settings schema: %w", err)
+			return "", fmt.Errorf("failed to fetch the settings schema: %w", err)
 		}
 		if settings, err = settingsDefaults(schema); err != nil {
-			return fmt.Errorf("failed to resolve the settings defaults: %w", err)
+			return "", fmt.Errorf("failed to resolve the settings defaults: %w", err)
 		}
 	}
-	return runPluginScript(ctx, client, name, scriptPath, settings)
+
+	script, err := fetchPluginScript(ctx, name, scriptPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch %s: %w", scriptPath, err)
+	}
+	return resolveSettingsPlaceholders(script, settings), nil
 }
