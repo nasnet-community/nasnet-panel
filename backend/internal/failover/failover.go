@@ -401,10 +401,6 @@ func applyDistances(client *routeros.Client, entries []Entry, planned []int) err
 // segments the router lacks are created and pointed at their clients. Problems are returned per
 // interface and do not stop the others.
 func Restore(client *routeros.Client, rows []db.FailoverInterface) []error {
-	if len(rows) == 0 {
-		return nil
-	}
-
 	entries, err := LoadEntries(client)
 	if err != nil {
 		return []error{err}
@@ -613,7 +609,7 @@ func SyncResolvers(client *routeros.Client) []error {
 		return []error{err}
 	}
 
-	var errs []error
+	errs := ensureResolverGuards(client, targets)
 	for i := range entries {
 		entry := &entries[i]
 		label := standbyLabel
@@ -647,6 +643,48 @@ func SyncResolvers(client *routeros.Client) []error {
 	}
 	if err := Relabel(client); err != nil {
 		errs = append(errs, fmt.Errorf("failover route comments: %w", err))
+	}
+	return errs
+}
+
+// SyncResolverGuards gives every VPN resolver address a blackhole route that is only used when no VPN
+// route to it works, so queries to it can't leave through the WAN. It covers the default address of each
+// VPN DNS forwarder and the address the forwarder holds now, which differs from the default with ad-block
+// on. An address that already has an enabled blackhole, whatever its comment, is left as it is.
+func SyncResolverGuards(client *routeros.Client) error {
+	targets, err := resolverRoutes(client)
+	if err != nil {
+		return err
+	}
+	return errors.Join(ensureResolverGuards(client, targets)...)
+}
+
+func ensureResolverGuards(client *routeros.Client, targets []resolverTarget) []error {
+	routes, err := client.ListIPRoutesWithFilters(routeros.IPRouteFilter{RoutingTable: "main", Dynamic: "false"})
+	if err != nil {
+		return []error{err}
+	}
+
+	guarded := make(map[string]bool, len(targets))
+	for i := range routes {
+		if routes[i].Gateway == "" && !routes[i].Disabled {
+			guarded[routes[i].DstAddress] = true
+		}
+	}
+
+	var errs []error
+	for _, target := range targets {
+		if guarded[target.Dst] {
+			continue
+		}
+		if _, err := client.AddRoute(routeros.RouteConfig{
+			DstAddress: target.Dst, Blackhole: true, RoutingTable: "main", Distance: guardDistance, Scope: guardScope,
+			Comment: failoverCommentPrefix + "resolver guard " + target.Name,
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("resolver guard %s: %w", target.Dst, err))
+			continue
+		}
+		guarded[target.Dst] = true
 	}
 	return errs
 }

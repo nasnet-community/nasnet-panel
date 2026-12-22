@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -802,6 +803,98 @@ func runPluginScript(ctx context.Context, client *routeros.Client, pluginID, scr
 	}
 
 	return client.ExecuteScriptString(resolveSettingsPlaceholders(script, settingsValues))
+}
+
+// runScriptAndWait sends a script to the router and waits until it has run to its end. The router starts
+// a script and answers at once, so the script is wrapped to record in a variable whether it is running,
+// done or failed, and that variable is polled. A script that never records anything did not start, which
+// is what a syntax error looks like. A script that ends the whole script early with :return counts as
+// failed.
+func runScriptAndWait(ctx context.Context, client *routeros.Client, pluginID, script string) error {
+	ctx, cancel := context.WithTimeout(ctx, pluginScriptTimeout)
+	defer cancel()
+
+	variable := scriptStateVariable(pluginID)
+	wrapped := fmt.Sprintf(":global %[1]s %[2]q\n:do {\n%[3]s\n} on-error={ :set %[1]s %[4]q }\n:if ($%[1]s = %[2]q) do={ :set %[1]s %[5]q }",
+		variable, pluginScriptStateRunning, script, pluginScriptStateFailed, pluginScriptStateDone)
+
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		return err
+	}
+	releaseCurrent := func() { release() }
+	defer releaseCurrent()
+	defer deleteScriptVariable(ctx, client, variable)
+
+	if err := bound.ExecuteScriptString(wrapped); err != nil {
+		return cmp.Or(scriptWaitError(ctx), err)
+	}
+
+	started := time.Now()
+	ticker := time.NewTicker(pluginScriptPollInterval)
+	defer ticker.Stop()
+	for {
+		if bound == nil {
+			if opened, closeBound, err := client.Bound(ctx); err == nil {
+				bound, release = opened, closeBound
+			}
+		}
+		if bound != nil {
+			variables, err := bound.GetEnvironmentVariables()
+			if waitErr := scriptWaitError(ctx); waitErr != nil {
+				return waitErr
+			}
+			state, found := variables[variable]
+			switch {
+			case err != nil:
+				release()
+				bound, release = nil, func() {}
+			case state == pluginScriptStateDone:
+				return nil
+			case state == pluginScriptStateFailed:
+				return errors.New("the script failed on the router, its log says why")
+			case !found && time.Since(started) > pluginScriptStartTimeout:
+				return errors.New("the script did not start, it may have a syntax error")
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return scriptWaitError(ctx)
+		case <-ticker.C:
+		}
+	}
+}
+
+func scriptWaitError(ctx context.Context) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("the script did not finish within %s", pluginScriptTimeout)
+	}
+	return ctx.Err()
+}
+
+func deleteScriptVariable(parent context.Context, client *routeros.Client, variable string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), pluginScriptCleanupLimit)
+	defer cancel()
+
+	bound, release, err := client.Bound(ctx)
+	if err == nil {
+		defer release()
+		err = bound.DeleteEnvironmentVariable(variable)
+	}
+	if err != nil {
+		log.Printf("[plugin-repair] failed to delete the script variable %s: %v", variable, err)
+	}
+}
+
+func scriptStateVariable(pluginID string) string {
+	letters := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, pluginID)
+	return "NasnetScript" + letters + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
 // fetchPluginScript fetches the raw text of a RouterOS script file (e.g. a

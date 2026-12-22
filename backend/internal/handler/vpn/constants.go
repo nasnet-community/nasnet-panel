@@ -2,6 +2,7 @@
 package vpn
 
 import (
+	"regexp"
 	"sync"
 	"time"
 
@@ -35,8 +36,13 @@ const vpnAccountTimeout = 30 * time.Second
 const (
 	claimRetryFirstDelay     = 20 * time.Second
 	claimRetryInterval       = 2 * time.Minute
+	claimHandshakeTimeout    = 20 * time.Second
+	claimHandshakePoll       = 2 * time.Second
+	claimHandshakeMaxAge     = 3 * time.Minute
 	claimRetryAttemptTimeout = 90 * time.Second
 )
+
+var claimHandshakeAgePattern = regexp.MustCompile(`^(\d+(ms|w|d|h|m|s))+$`)
 
 var claimRetries = struct {
 	sync.Mutex

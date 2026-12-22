@@ -54,6 +54,15 @@ const (
 	pluginInstallTimeout      = 5 * time.Minute
 	pluginRepairFetchTimeout  = time.Minute
 
+	pluginScriptTimeout      = 5 * time.Minute
+	pluginScriptStartTimeout = 30 * time.Second
+	pluginScriptPollInterval = time.Second
+	pluginScriptCleanupLimit = 10 * time.Second
+
+	pluginScriptStateRunning = "running"
+	pluginScriptStateDone    = "done"
+	pluginScriptStateFailed  = "failed"
+
 	// Grace period between stopping a plugin's container and removing it, so
 	// RouterOS has finished the stop before the remove is issued.
 	pluginUninstallStopDelay = 2 * time.Second

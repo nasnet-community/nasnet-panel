@@ -102,7 +102,7 @@ func Enroll(client *routeros.Client, interfaceName string) error {
 	if err := EnsureSegments(client); err != nil {
 		return fmt.Errorf("failed to create the pinned segments for %s: %w", interfaceName, err)
 	}
-	return errors.Join(Renumber(client), SyncSegments(client))
+	return errors.Join(Renumber(client), SyncSegments(client), SyncResolverGuards(client))
 }
 
 // Withdraw removes the failover routes of a VPN client. The pinned segments stay: the clients

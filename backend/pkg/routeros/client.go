@@ -1,6 +1,7 @@
 package routeros
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 
 const (
 	clientCacheIdleTimeout = 20 * time.Minute
+	boundDialTimeout       = 3 * time.Second
 )
 
 type Client struct {
@@ -27,6 +29,7 @@ type Client struct {
 	cacheKey      string
 	config        ConnectionConfig
 	needReconnect bool
+	singleAttempt bool
 }
 
 type ConnectionConfig struct {
@@ -94,6 +97,31 @@ func NewClient(config ConnectionConfig) (*Client, error) {
 	return &Client{conn: conn, config: config}, nil
 }
 
+// Bound opens a connection of its own to the same router, for calls that ctx has to be able to end.
+// Its commands are never retried or reconnected, and it closes when ctx ends, which fails the command
+// in progress. The caller calls the returned function when it is done with the connection.
+func (c *Client) Bound(ctx context.Context) (*Client, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	timeout := boundDialTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		timeout = min(timeout, time.Until(deadline))
+	}
+
+	conn, err := dialRouterOS(c.Endpoint(), c.config.Username, c.config.Password, timeout)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to connect to RouterOS: %w", err)
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+
+	release := func() {
+		stop()
+		_ = conn.Close()
+	}
+	return &Client{conn: conn, config: c.config, singleAttempt: true}, release, nil
+}
+
 // Close closes the connection. Callers must hold c.mu unless the client is not shared.
 func (c *Client) Close() error {
 	if c.conn != nil {
@@ -125,6 +153,10 @@ func (c *Client) reconnectLocked() error {
 func (c *Client) Run(sentence []string) (*ros.Reply, error) {
 	const maxRetries = 10
 	const retryDelay = 100 * time.Millisecond
+
+	if c.singleAttempt {
+		return c.conn.Run(sentence...)
+	}
 
 	var lastErr error
 
