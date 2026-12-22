@@ -116,7 +116,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}},suffix=-${{ matrix.suffix }},value=${{ needs.meta.outputs.release == 'true' && needs.meta.outputs.tag || '' }}
             type=semver,pattern={{major}}.{{minor}},suffix=-${{ matrix.suffix }},value=${{ needs.meta.outputs.release == 'true' && needs.meta.outputs.tag || '' }}
-            type=raw,value=${{ inputs.tag }}-${{ matrix.suffix }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=raw,value=${{ inputs.tag }}-${{ matrix.suffix }},enable=${{ needs.meta.outputs.release != 'true' }}
 
       - id: router-key
         name: Check router key secret
@@ -215,13 +215,13 @@ jobs:
             type=semver,pattern={{version}},value=${{ needs.meta.outputs.release == 'true' && needs.meta.outputs.tag || '' }}
             type=semver,pattern={{major}}.{{minor}},value=${{ needs.meta.outputs.release == 'true' && needs.meta.outputs.tag || '' }}
             type=raw,value=latest,enable=${{ needs.meta.outputs.release == 'true' && !contains(needs.meta.outputs.tag, '-') && steps.gate.outputs.is_tip == 'true' }}
-            type=raw,value=${{ inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=raw,value=${{ inputs.tag }},enable=${{ needs.meta.outputs.release != 'true' }}
 
       - name: Create multi-arch manifests
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            BASE="${TAG}"
+          if [ "${{ needs.meta.outputs.release }}" != "true" ]; then
+            BASE="$(printf '%s' "${TAG}" | sed -E 's/[^a-zA-Z0-9._-]+/-/g')"
           else
             BASE="${TAG#v}"
           fi
