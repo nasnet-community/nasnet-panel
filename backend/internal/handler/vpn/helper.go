@@ -1721,8 +1721,7 @@ func claimWireGuardName(number int, taken map[string]bool) string {
 }
 
 func addWireGuardClient(c echo.Context, client *routeros.Client, name string, setup *nasnetapi.WireGuardSetup) error {
-	vrf := vrfTunnelEndsName
-	config := routeros.WireGuardClientConfig{Name: name, PrivateKey: &setup.PrivateKey, Comment: &name, VRF: &vrf}
+	config := routeros.WireGuardClientConfig{Name: name, PrivateKey: &setup.PrivateKey, Comment: &name}
 	if setup.MTU > 0 {
 		config.MTU = &setup.MTU
 	}
@@ -1835,4 +1834,28 @@ func wireGuardPublicKey(privateKey string) string {
 		return ""
 	}
 	return key.Public().Base64()
+}
+
+// SyncEndpointRoutes keeps the routes to the VPN servers matching the VPN clients after a request
+// that may have removed a client or changed its server. It runs after the response, and skips the
+// request that only enables, renames or assigns a role to a client.
+func SyncEndpointRoutes(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		err := next(c)
+		method := c.Request().Method
+		if method == http.MethodGet || (method == http.MethodPut && c.Path() == vpnClientSettingsPath) {
+			return err
+		}
+		client, clientErr := common.GetRouterOSClient(c)
+		if clientErr != nil {
+			return err
+		}
+		logger := c.Logger()
+		go func() {
+			if syncErr := client.SyncVPNEndpointRoutes(); syncErr != nil {
+				logger.Errorf("Failed to sync the VPN endpoint routes: %v", syncErr)
+			}
+		}()
+		return err
+	}
 }

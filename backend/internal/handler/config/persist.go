@@ -44,6 +44,9 @@ func saveWizardConfigWhenDone(client *routeros.Client, release func(), data *Wiz
 			release()
 			// The save first, so it doesn't share what's left of ctx with the scripts.
 			saveWizardConfig(ctx, client, data)
+			if err := client.SyncVPNEndpointRoutes(); err != nil {
+				log.Printf("[vpn-endpoints] %v", err)
+			}
 			for _, err := range plugin.RunPostWizard(client) {
 				log.Printf("[plugin-post-wizard] %v", err)
 			}

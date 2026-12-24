@@ -416,9 +416,6 @@ func loadWANData(client *routeros.Client) (*wanData, error) {
 	if data.wifis, err = client.ListWifiInterfaces(); err != nil && !strings.Contains(err.Error(), "no WiFi package") {
 		return nil, err
 	}
-	if data.macvlans, err = client.ListMacvlanInterfaces(); err != nil {
-		return nil, err
-	}
 	if data.dhcpClients, err = client.ListDHCPClients(); err != nil {
 		return nil, err
 	}
@@ -487,7 +484,7 @@ func buildWAN(client *routeros.Client, iface *routeros.InterfaceInfo, wanType st
 		}
 	}
 	wan.Status = wanInterfaceStatus(client, iface)
-	fillWANAddress(&wan, data.macvlans, data.dhcpClients, data.addresses, data.routes)
+	fillWANAddress(&wan, data.dhcpClients, data.addresses, data.routes)
 	return wan
 }
 
@@ -522,27 +519,13 @@ func newWANResponse(iface *routeros.InterfaceInfo, wanType string) WANResponse {
 	return wan
 }
 
-func fillWANAddress(wan *WANResponse, macvlans []routeros.MacvlanInfo, dhcpClients []routeros.DHCPClientInfo,
+func fillWANAddress(wan *WANResponse, dhcpClients []routeros.DHCPClientInfo,
 	addresses []routeros.IPAddressInfo, routes []routeros.IPRouteInfo,
 ) {
 	link := strings.ToUpper(wan.WANType[:1]) + wan.WANType[1:]
 
-	macvlan := ""
-	for i := range macvlans {
-		if macvlans[i].Interface != wan.Interface {
-			continue
-		}
-		if macvlan == "" || strings.HasSuffix(macvlans[i].Name, "-"+link+" Link") {
-			macvlan = macvlans[i].Name
-		}
-	}
-	if macvlan == "" {
-		return
-	}
-	wan.Macvlan = macvlan
-
 	for i := range dhcpClients {
-		if dhcpClients[i].Interface == macvlan {
+		if dhcpClients[i].Interface == wan.Interface {
 			wan.AddressType = wanIPModeDHCP
 			wan.IP = stripPrefix(dhcpClients[i].Address)
 			break
@@ -550,7 +533,7 @@ func fillWANAddress(wan *WANResponse, macvlans []routeros.MacvlanInfo, dhcpClien
 	}
 	if wan.AddressType == "" {
 		for i := range addresses {
-			if addresses[i].Interface == macvlan && !addresses[i].Dynamic {
+			if addresses[i].Interface == wan.Interface && !addresses[i].Dynamic {
 				wan.AddressType = wanAddressTypeStatic
 				wan.IP = addresses[i].Address
 				break

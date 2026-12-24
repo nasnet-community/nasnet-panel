@@ -20,6 +20,7 @@ const (
 	claimWireGuardPrefix  = "WG-VPN-"
 	claimWireGuardPeerSuf = "-peer"
 	claimProfileName      = "default"
+	vpnClientSettingsPath = "/api/vpn/clients/:name"
 	vrfTunnelEndsName     = "VRF-TunnelEnds"
 	vrfTunnelEnds         = "@" + vrfTunnelEndsName
 

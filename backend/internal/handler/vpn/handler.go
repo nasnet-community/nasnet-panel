@@ -1370,7 +1370,6 @@ func HandleCreateWireGuardClient(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to count WireGuard peers", err)
 	}
 
-	vrf := "VRF-TunnelEnds"
 	config := routeros.WireGuardClientConfig{
 		Name:       interfaceName,
 		PrivateKey: req.InterfacePrivateKey,
@@ -1378,7 +1377,6 @@ func HandleCreateWireGuardClient(c echo.Context) error {
 		MTU:        req.MTU,
 		Disabled:   req.Disabled,
 		Comment:    req.Comment,
-		VRF:        &vrf,
 	}
 
 	wireguard, err := client.CreateWireGuardInterface(config)
@@ -2456,7 +2454,6 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 			interfaceName += "-wg-client"
 		}
 
-		vrf := "VRF-TunnelEnds"
 		interfaceComment := comment
 		if interfaceComment == "" {
 			interfaceComment = interfaceName
@@ -2465,7 +2462,6 @@ func HandleImportWireGuardConfig(c echo.Context) error {
 			Name:       interfaceName,
 			Comment:    &interfaceComment,
 			ListenPort: listenPort,
-			VRF:        &vrf,
 		}
 		if cfg.MTU != 0 {
 			mtu := int(cfg.MTU)

@@ -272,6 +272,7 @@ func WANTypeFromComment(comment *string) (string, bool) {
 // RouterNetworkConfig reads the WANs, WiFi interfaces and LAN bridge ports from the router.
 func RouterNetworkConfig(client *routeros.Client) (*db.NetworkConfig, error) {
 	cfg := &db.NetworkConfig{}
+	wanInterfaces := make(map[string]string)
 
 	ethernets, err := client.GetEthernetInterfaces()
 	if err != nil {
@@ -282,6 +283,7 @@ func RouterNetworkConfig(client *routeros.Client) (*db.NetworkConfig, error) {
 		if !ok {
 			continue
 		}
+		wanInterfaces[wanType] = ethernets[i].Name
 		name := ethernets[i].Name
 		if ethernets[i].DefaultName != nil && *ethernets[i].DefaultName != "" {
 			name = *ethernets[i].DefaultName
@@ -320,6 +322,7 @@ func RouterNetworkConfig(client *routeros.Client) (*db.NetworkConfig, error) {
 		w := &wifis[i]
 		comment := w.Comment
 		if wanType, ok := WANTypeFromComment(&comment); ok {
+			wanInterfaces[wanType] = w.Name
 			cfg.WANs = append(cfg.WANs, db.WAN{Type: wanType, InterfaceType: string(routeros.InterfaceTypeWiFi), Interface: w.DefaultName})
 		}
 		if !StorableWiFi(w) {
@@ -329,14 +332,14 @@ func RouterNetworkConfig(client *routeros.Client) (*db.NetworkConfig, error) {
 		cfg.WiFis = append(cfg.WiFis, *WiFiRecord(w, masters[w.Interface], bridges[w.Name]))
 	}
 
-	if err := fillWANStaticAddresses(client, cfg.WANs); err != nil {
+	if err := fillWANStaticAddresses(client, cfg.WANs, wanInterfaces); err != nil {
 		return nil, err
 	}
 
 	return cfg, nil
 }
 
-func fillWANStaticAddresses(client *routeros.Client, wans []db.WAN) error {
+func fillWANStaticAddresses(client *routeros.Client, wans []db.WAN, interfaces map[string]string) error {
 	if len(wans) == 0 {
 		return nil
 	}
@@ -350,18 +353,19 @@ func fillWANStaticAddresses(client *routeros.Client, wans []db.WAN) error {
 	}
 
 	for i := range wans {
-		wans[i].IP, wans[i].Gateway = wanStaticAddress(wans[i].Type, addresses, routes)
+		wans[i].IP, wans[i].Gateway = wanStaticAddress(wans[i].Type, interfaces[wans[i].Type], addresses, routes)
 	}
 	return nil
 }
 
-func wanStaticAddress(wanType string, addresses []routeros.IPAddressInfo, routes []routeros.IPRouteInfo) (ip, gateway string) {
+func wanStaticAddress(wanType, iface string, addresses []routeros.IPAddressInfo, routes []routeros.IPRouteInfo) (ip, gateway string) {
 	link := strings.ToUpper(wanType[:1]) + wanType[1:]
 	suffix := "-" + link + " Link"
 
 	for i := range addresses {
 		a := &addresses[i]
-		if strings.HasPrefix(a.Interface, wanMacvlanPrefix) && strings.HasSuffix(a.Interface, suffix) && !a.Dynamic {
+		legacy := strings.HasPrefix(a.Interface, wanMacvlanPrefix) && strings.HasSuffix(a.Interface, suffix)
+		if (a.Interface == iface || legacy) && !a.Dynamic {
 			ip = a.Address
 			break
 		}

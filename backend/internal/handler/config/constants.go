@@ -42,7 +42,6 @@ const (
 	reconfigSaveTimeout       = time.Minute
 	reconfigSSTPDefault       = 443
 	reconfigSSTPServerPort    = 4433
-	reconfigTunnelVRF         = "VRF-TunnelEnds"
 	reconfigVPNUserSecret     = "any"
 )
 

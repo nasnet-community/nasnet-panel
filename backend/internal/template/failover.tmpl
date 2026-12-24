@@ -1,3 +1,50 @@
+:global NasnetVpnRoute do={
+    :local server $host
+    :local ips [:toarray ""]
+    :if ([:typeof [:toip $server]] = "ip") do={
+        :set ips {$server}
+    } else={
+        :if ([:len [/ip dns static find where name=$server]] = 0) do={
+            /ip dns static add name=$server type=FWD forward-to=Foreign comment=("VPN endpoint " . $server)
+        }
+        /ip firewall address-list remove [find where list="VPNE-Lookup" and !dynamic]
+        /ip firewall address-list add list=VPNE-Lookup address=$server
+        :local tries 0
+        :while ([:len [/ip firewall address-list find where list="VPNE-Lookup" and dynamic]] = 0 && $tries < 20) do={
+            :delay 500ms
+            :set tries ($tries + 1)
+        }
+        :delay 1s
+        :foreach entry in=[/ip firewall address-list find where list="VPNE-Lookup" and dynamic] do={
+            :set ips ($ips, [:tostr [/ip firewall address-list get $entry address]])
+        }
+        /ip firewall address-list remove [find where list="VPNE-Lookup" and !dynamic]
+    }
+    :local gateway ""
+    :foreach wan in=[/ip route find where comment="Route-to-Foreign-Foreign Link" and routing-table="to-Foreign" and dst-address="0.0.0.0/0"] do={
+        :set gateway [:tostr [/ip route get $wan gateway]]
+    }
+    :foreach ip in=$ips do={
+        :local destination ($ip . "/32")
+        :if ([:len [/ip route find where comment~"^VPN endpoint guard " and dst-address=$destination]] = 0) do={
+            /ip route add dst-address=$destination blackhole distance=254 scope=30 comment=("VPN endpoint guard " . $server)
+        }
+        :if ([:len $gateway] > 0 && [:len [/ip route find where comment~"^VPN endpoint " and dst-address=$destination and gateway~"%"]] = 0) do={
+            /ip route add dst-address=$destination gateway=$gateway comment=("VPN endpoint " . $server)
+        }
+        :if ([:len [/ip firewall address-list find where list="VPNE" and address=$ip]] = 0) do={
+            /ip firewall address-list add list=VPNE address=$ip comment=("VPN endpoint " . $server)
+        }
+    }
+    :if ([:len $ips] = 0) do={
+        :log warning ("VPN server " . $server . " did not resolve, its VPN client stays disabled")
+    }
+    :if ([:len $gateway] = 0) do={
+        :log warning ("No Foreign default route, VPN server " . $server . " is not routed and its VPN client stays disabled")
+        :return 0
+    }
+    :return [:len $ips]
+}
 {{ range .VPNClients }}{{ template "failover_tunnel.tmpl" . }}{{ end }}
 
 /ip route

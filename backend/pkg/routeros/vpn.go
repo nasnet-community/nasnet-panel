@@ -649,6 +649,12 @@ func (c *Client) UpdateVPNClientSettings(nameOrID string, disabled *bool, commen
 		return err
 	}
 
+	if disabled != nil && !*disabled {
+		if err := c.ensureVPNClientEndpointRoutes(vpnClient.Name); err != nil {
+			return err
+		}
+	}
+
 	args := []string{"=.id=" + vpnClient.ID}
 
 	if disabled != nil {
@@ -1549,9 +1555,13 @@ func (c *Client) CreateVPNProfile(profileName string) error {
 
 // AddL2TPClient adds a new L2TP client with the given configuration.
 func (c *Client) AddL2TPClient(config AddL2TPClientConfig) error {
+	if err := c.EnsureVPNEndpointRoutes(config.ConnectTo); err != nil {
+		return err
+	}
+
 	args := []string{
 		"=name=" + config.Name,
-		"=connect-to=" + config.ConnectTo + "@VRF-TunnelEnds",
+		"=connect-to=" + config.ConnectTo,
 		"=user=" + config.User,
 		"=password=" + config.Password,
 		"=profile=" + config.ProfileName,
@@ -1590,9 +1600,13 @@ func (c *Client) AddL2TPClient(config AddL2TPClientConfig) error {
 // server certificate and address verification, and offers every cipher and
 // authentication method.
 func (c *Client) AddSSTPClient(config AddSSTPClientConfig) error {
+	if err := c.EnsureVPNEndpointRoutes(config.ConnectTo); err != nil {
+		return err
+	}
+
 	args := []string{
 		"=name=" + config.Name,
-		"=connect-to=" + config.ConnectTo + "@VRF-TunnelEnds",
+		"=connect-to=" + config.ConnectTo,
 		"=port=" + strconv.Itoa(config.Port),
 		"=user=" + config.User,
 		"=password=" + config.Password,
@@ -1630,7 +1644,10 @@ func (c *Client) UpdateL2TPClient(nameOrID string, config UpdateL2TPClientConfig
 	args := []string{"=.id=" + vpnClient.ID}
 
 	if config.ConnectTo != nil && *config.ConnectTo != "" {
-		args = append(args, "=connect-to="+*config.ConnectTo+"@VRF-TunnelEnds")
+		if err := c.EnsureVPNEndpointRoutes(*config.ConnectTo); err != nil {
+			return err
+		}
+		args = append(args, "=connect-to="+*config.ConnectTo)
 	}
 
 	if config.User != nil && *config.User != "" {
@@ -1696,7 +1713,10 @@ func (c *Client) UpdateSSTPClient(nameOrID string, config UpdateSSTPClientConfig
 	args := []string{"=.id=" + sstpClient.ID}
 
 	if config.ConnectTo != nil && *config.ConnectTo != "" {
-		args = append(args, "=connect-to="+*config.ConnectTo+"@VRF-TunnelEnds")
+		if err := c.EnsureVPNEndpointRoutes(*config.ConnectTo); err != nil {
+			return err
+		}
+		args = append(args, "=connect-to="+*config.ConnectTo)
 	}
 
 	if config.Port != nil {
@@ -1920,6 +1940,10 @@ func (c *Client) CreateWireGuardInterface(config WireGuardClientConfig) (*WireGu
 
 // AddWireGuardPeer creates a WireGuard peer in the RouterOS device.
 func (c *Client) AddWireGuardPeer(config WireGuardPeerConfig) (string, error) {
+	if err := c.EnsureVPNEndpointRoutes(config.EndpointAddress); err != nil {
+		return "", err
+	}
+
 	args := []string{
 		"=name=" + config.PeerName,
 		"=interface=" + config.InterfaceName,
@@ -2220,6 +2244,9 @@ func (c *Client) UpdateWireGuardPeer(peerID string, config UpdateWireGuardPeerCo
 		args = append(args, "=private-key="+*config.PrivateKey)
 	}
 	if config.EndpointAddress != nil && *config.EndpointAddress != "" {
+		if err := c.EnsureVPNEndpointRoutes(*config.EndpointAddress); err != nil {
+			return err
+		}
 		args = append(args, "=endpoint-address="+*config.EndpointAddress)
 	}
 	if config.EndpointPort != nil && *config.EndpointPort > 0 {
