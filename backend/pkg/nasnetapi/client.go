@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"nasnet-panel/internal/buildinfo"
 	"nasnet-panel/pkg/wgcfg"
 )
 
@@ -48,7 +49,6 @@ const (
 	defaultTimeout   = 30 * time.Second
 	maxResponseBytes = 64 << 20
 	maxErrorBody     = 4 << 10
-	userAgent        = "nasnet-panel"
 )
 
 // Client calls the NasNet community API.
@@ -558,7 +558,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 	if err != nil {
 		return nil, fmt.Errorf("nasnet api: failed to build request: %w", err)
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", "nasnet-panel/"+buildinfo.Version)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
