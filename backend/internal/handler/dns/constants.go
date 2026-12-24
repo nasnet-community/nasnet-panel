@@ -15,7 +15,7 @@ import (
 const (
 	DNSDefaultDomesticIP    = "217.218.127.127"
 	DNSDefaultDomesticAltIP = "2.185.239.133"
-	DNSDefaultForeignIP     = "1.1.1.1"
+	DNSDefaultForeignIP     = "149.112.112.112"
 	DNSDefaultVPNPrimaryIP  = failover.ResolverPrimaryIP
 	DNSDefaultVPNBackup1IP  = failover.ResolverBackup1IP
 	DNSDefaultVPNBackup2IP  = failover.ResolverBackup2IP
@@ -144,18 +144,18 @@ var domesticDNSSuggestions = []Suggestion{
 
 // foreignDNSSuggestions lists known-good foreign (international) DNS server IPs.
 var foreignDNSSuggestions = []Suggestion{
-	{IP: "1.1.1.1", Description: "Cloudflare Primary"},
-	{IP: "1.0.0.1", Description: "Cloudflare Secondary"},
+	{IP: "9.9.9.9", Description: "Quad9 DNS"},
+	{IP: "149.112.112.112", Description: "Quad9 DNS"},
 	{IP: "8.8.8.8", Description: "Google Primary"},
 	{IP: "8.8.4.4", Description: "Google Secondary"},
+	{IP: "1.1.1.1", Description: "Cloudflare Primary"},
+	{IP: "1.0.0.1", Description: "Cloudflare Secondary"},
 	{IP: "1.1.1.3", Description: "Cloudflare Family Primary"},
 	{IP: "1.0.0.3", Description: "Cloudflare Family Secondary"},
 	{IP: "4.2.2.1", Description: "Level3 DNS"},
 	{IP: "4.2.2.2", Description: "Level3 DNS"},
 	{IP: "4.2.2.3", Description: "Level3 DNS"},
 	{IP: "4.2.2.4", Description: "Level3 DNS"},
-	{IP: "9.9.9.9", Description: "Quad9 DNS"},
-	{IP: "149.112.112.112", Description: "Quad9 DNS"},
 	{IP: "208.67.222.222", Description: "OpenDNS"},
 	{IP: "208.67.220.220", Description: "OpenDNS"},
 	{IP: "208.67.222.123", Description: "OpenDNS FamilyShield Primary"},

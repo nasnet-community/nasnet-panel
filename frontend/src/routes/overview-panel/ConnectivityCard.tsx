@@ -21,7 +21,7 @@ import {
 
 const CONNECTIVITY_REFRESH_MS = 10_000;
 
-type LinkState = 'up' | 'down' | 'unknown';
+type LinkState = 'up' | 'partial' | 'down' | 'unknown';
 
 const LINKS = [
   { type: 'foreign', label: 'connectivity.foreign' },
@@ -32,10 +32,18 @@ const LINKS = [
 const PRESENTATION: Record<
   LinkState,
   {
-    dot: 'online' | 'offline' | 'unknown';
-    tone: 'success' | 'danger' | 'neutral';
-    badge: 'connectivity.badgeUp' | 'connectivity.badgeDown' | 'connectivity.badgeUnknown';
-    health: 'connectivity.healthy' | 'connectivity.warning' | 'connectivity.noData';
+    dot: 'online' | 'degraded' | 'offline' | 'unknown';
+    tone: 'success' | 'warning' | 'danger' | 'neutral';
+    badge:
+      | 'connectivity.badgeUp'
+      | 'connectivity.badgePartial'
+      | 'connectivity.badgeDown'
+      | 'connectivity.badgeUnknown';
+    health:
+      | 'connectivity.healthy'
+      | 'connectivity.degraded'
+      | 'connectivity.warning'
+      | 'connectivity.noData';
   }
 > = {
   up: {
@@ -43,6 +51,12 @@ const PRESENTATION: Record<
     tone: 'success',
     badge: 'connectivity.badgeUp',
     health: 'connectivity.healthy',
+  },
+  partial: {
+    dot: 'degraded',
+    tone: 'warning',
+    badge: 'connectivity.badgePartial',
+    health: 'connectivity.degraded',
   },
   down: {
     dot: 'offline',
@@ -62,6 +76,7 @@ function resolveState(entries: NetStatusEntry[], type: NetHostType): LinkState {
   const matching = entries.filter((e) => e.type === type);
   if (matching.length === 0) return 'unknown';
   if (matching.some((e) => e.status === 'down')) return 'down';
+  if (matching.some((e) => e.status === 'partial')) return 'partial';
   if (matching.some((e) => e.status === 'up')) return 'up';
   return 'unknown';
 }

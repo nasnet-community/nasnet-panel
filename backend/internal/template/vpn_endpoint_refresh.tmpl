@@ -1,0 +1,134 @@
+/system script add name=VPNE-Refresh policy=read,write,test comment="Refresh the VPN server addresses and keep VPN clients off the Domestic link" source={
+    :local foreignDown [:len [/tool netwatch find where comment="Failover Netwatch - Foreign Link" and status="down"]]
+    :local gateway ""
+    :foreach wan in=[/ip route find where comment="Route-to-Foreign-Foreign Link" and routing-table="to-Foreign" and dst-address="0.0.0.0/0"] do={
+        :set gateway [:tostr [/ip route get $wan gateway]]
+    }
+
+    :local servers [:toarray ""]
+    :local ports ""
+    :local ipsec false
+    :foreach client in=[/interface l2tp-client find] do={
+        :set servers ($servers, [:tostr [/interface l2tp-client get $client connect-to]])
+        :if ([/interface l2tp-client get $client use-ipsec] = true) do={ :set ipsec true }
+    }
+    :foreach client in=[/interface sstp-client find] do={
+        :set servers ($servers, [:tostr [/interface sstp-client get $client connect-to]])
+    }
+    :foreach member in=[/interface list member find where list="VPN-WAN"] do={
+        :local ifName [:tostr [/interface list member get $member interface]]
+        :foreach peer in=[/interface wireguard peers find where interface=$ifName] do={
+            :set servers ($servers, [:tostr [/interface wireguard peers get $peer endpoint-address]])
+        }
+        :foreach tunnel in=[/interface wireguard find where name=$ifName] do={
+            :local port [:tostr [/interface wireguard get $tunnel listen-port]]
+            :if ([:len $ports] = 0) do={ :set ports $port } else={ :set ports ($ports . "," . $port) }
+        }
+    }
+
+    :if ([:len [/interface list find where name="Domestic-WAN"]] > 0) do={
+        :if ([:len [/ip firewall filter find where comment="VPN leak drop L2TP"]] = 0) do={
+            /ip firewall filter add chain=output action=drop protocol=udp dst-port=1701 connection-state=new out-interface-list=Domestic-WAN comment="VPN leak drop L2TP"
+        }
+        :if ($ipsec && [:len [/ip firewall filter find where comment="VPN leak drop IPsec"]] = 0) do={
+            /ip firewall filter add chain=output action=drop protocol=udp dst-port=500,4500 connection-state=new out-interface-list=Domestic-WAN comment="VPN leak drop IPsec"
+        }
+        :if (!$ipsec) do={ /ip firewall filter remove [find where comment="VPN leak drop IPsec"] }
+        :local rule [/ip firewall filter find where comment="VPN leak drop WireGuard"]
+        :if ([:len $ports] = 0) do={
+            /ip firewall filter remove $rule
+        } else={
+            :if ([:len $rule] = 0) do={
+                /ip firewall filter add chain=output action=drop protocol=udp src-port=$ports out-interface-list=Domestic-WAN comment="VPN leak drop WireGuard"
+            } else={
+                /ip firewall filter set $rule src-port=$ports
+            }
+        }
+    }
+
+    :if ($foreignDown = 0 && [:len $gateway] > 0) do={
+        :local wanted [:toarray ""]
+        :local resolved [:toarray ""]
+        :foreach server in=$servers do={
+            :if ([:len $server] = 0 || [:typeof [:toip $server]] = "ip") do={ :continue }
+            :if ([:len [/ip dns static find where name=$server]] = 0) do={
+                /ip dns static add name=$server type=FWD forward-to=Foreign comment=("VPN endpoint " . $server)
+            }
+            /ip firewall address-list remove [find where list="VPNE-Refresh" and !dynamic]
+            /ip firewall address-list add list=VPNE-Refresh address=$server
+            :local tries 0
+            :while ([:len [/ip firewall address-list find where list="VPNE-Refresh" and dynamic]] = 0 && $tries < 20) do={
+                :delay 500ms
+                :set tries ($tries + 1)
+            }
+            :delay 1s
+            :local ips [:toarray ""]
+            :foreach entry in=[/ip firewall address-list find where list="VPNE-Refresh" and dynamic] do={
+                :set ips ($ips, [:tostr [/ip firewall address-list get $entry address]])
+            }
+            /ip firewall address-list remove [find where list="VPNE-Refresh" and !dynamic]
+            :if ([:len $ips] = 0) do={ :continue }
+            :set resolved ($resolved, $server)
+            :foreach ip in=$ips do={
+                :set wanted ($wanted, $ip)
+                :local destination ($ip . "/32")
+                :if ([:len [/ip route find where comment~"^VPN endpoint guard " and dst-address=$destination]] = 0) do={
+                    /ip route add dst-address=$destination blackhole distance=254 scope=30 comment=("VPN endpoint guard " . $server)
+                }
+                :if ([:len [/ip route find where comment~"^VPN endpoint " and dst-address=$destination and gateway~"%"]] = 0) do={
+                    /ip route add dst-address=$destination gateway=$gateway comment=("VPN endpoint " . $server)
+                    :log info ("VPN server " . $server . " has a new address " . $ip)
+                }
+                :if ([:len [/ip firewall address-list find where list="VPNE" and address=$ip]] = 0) do={
+                    /ip firewall address-list add list=VPNE address=$ip comment=("VPN endpoint " . $server)
+                }
+            }
+        }
+
+        :foreach server in=$resolved do={
+            :local own ("VPN endpoint " . $server)
+            :local guard ("VPN endpoint guard " . $server)
+            :foreach entry in=[/ip firewall address-list find where list="VPNE" and comment=$own] do={
+                :local ip [:tostr [/ip firewall address-list get $entry address]]
+                :if ([:typeof [:find $wanted $ip]] != "nil") do={ :continue }
+                :if ([:len [/ip firewall connection find where dst-address~("^" . $ip . ":")]] > 0) do={ :continue }
+                :local destination ($ip . "/32")
+                /ip route remove [find where dst-address=$destination and (comment=$own || comment=$guard)]
+                /ip firewall address-list remove $entry
+            }
+        }
+
+        :foreach member in=[/interface list member find where list="VPNE-Pending"] do={
+            :local ifName [:tostr [/interface list member get $member interface]]
+            :local l2tp [/interface l2tp-client find where name=$ifName]
+            :local tunnel [/interface wireguard find where name=$ifName]
+            :if ([:len $l2tp] = 0 && [:len $tunnel] = 0) do={
+                /interface list member remove $member
+                :continue
+            }
+            :local server ""
+            :if ([:len $l2tp] > 0) do={ :set server [:tostr [/interface l2tp-client get $l2tp connect-to]] }
+            :foreach peer in=[/interface wireguard peers find where interface=$ifName] do={
+                :set server [:tostr [/interface wireguard peers get $peer endpoint-address]]
+            }
+            :if ([:typeof [:toip $server]] = "ip") do={
+                :local destination ($server . "/32")
+                :if ([:len [/ip route find where comment~"^VPN endpoint guard " and dst-address=$destination]] = 0) do={
+                    /ip route add dst-address=$destination blackhole distance=254 scope=30 comment=("VPN endpoint guard " . $server)
+                }
+                :if ([:len [/ip route find where comment~"^VPN endpoint " and dst-address=$destination and gateway~"%"]] = 0) do={
+                    /ip route add dst-address=$destination gateway=$gateway comment=("VPN endpoint " . $server)
+                }
+                :if ([:len [/ip firewall address-list find where list="VPNE" and address=$server]] = 0) do={
+                    /ip firewall address-list add list=VPNE address=$server comment=("VPN endpoint " . $server)
+                }
+            } else={
+                :if ([:typeof [:find $resolved $server]] = "nil") do={ :continue }
+            }
+            :if ([:len $l2tp] > 0) do={ /interface l2tp-client enable $l2tp } else={ /interface wireguard enable $tunnel }
+            /interface list member remove $member
+            :log info ("VPN client " . $ifName . " is enabled, its server is now routed")
+        }
+    }
+}
+/system scheduler add name=VPNE-Refresh interval=5m start-time=startup policy=read,write,test on-event="/system script run VPNE-Refresh"

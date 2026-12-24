@@ -56,11 +56,7 @@ func LoadEntries(client *routeros.Client) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	probes, err := client.ListIPRoutesWithFilters(routeros.IPRouteFilter{
-		RoutingTable: "main",
-		Scope:        probeScope,
-		Dynamic:      "false",
-	})
+	interfaceByProbe, err := probeInterfaces(client)
 	if err != nil {
 		return nil, err
 	}
@@ -76,15 +72,6 @@ func LoadEntries(client *routeros.Client) ([]Entry, error) {
 			return nil, err
 		}
 		resolvers = append(resolvers, found...)
-	}
-
-	interfaceByProbe := make(map[string]string, len(probes))
-	for i := range probes {
-		probe := &probes[i]
-		if probe.Gateway == "" || !strings.HasSuffix(probe.DstAddress, "/32") {
-			continue
-		}
-		interfaceByProbe[strings.TrimSuffix(probe.DstAddress, "/32")] = probe.Gateway
 	}
 
 	sort.SliceStable(routes, func(i, j int) bool { return routes[i].Distance < routes[j].Distance })
@@ -107,6 +94,41 @@ func LoadEntries(client *routeros.Client) ([]Entry, error) {
 	}
 
 	return entries, nil
+}
+
+// ProbeAddresses maps each failover client's interface to the address that is routed only through it.
+func ProbeAddresses(client *routeros.Client) (map[string]string, error) {
+	interfaceByProbe, err := probeInterfaces(client)
+	if err != nil {
+		return nil, err
+	}
+
+	addresses := make(map[string]string, len(interfaceByProbe))
+	for address, iface := range interfaceByProbe {
+		addresses[iface] = address
+	}
+	return addresses, nil
+}
+
+func probeInterfaces(client *routeros.Client) (map[string]string, error) {
+	probes, err := client.ListIPRoutesWithFilters(routeros.IPRouteFilter{
+		RoutingTable: "main",
+		Scope:        probeScope,
+		Dynamic:      "false",
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	interfaces := make(map[string]string, len(probes))
+	for i := range probes {
+		probe := &probes[i]
+		if probe.Gateway == "" || !strings.HasSuffix(probe.DstAddress, "/32") {
+			continue
+		}
+		interfaces[strings.TrimSuffix(probe.DstAddress, "/32")] = probe.Gateway
+	}
+	return interfaces, nil
 }
 
 // StandbyRole is the role name of a failover client that is behind the three roles.

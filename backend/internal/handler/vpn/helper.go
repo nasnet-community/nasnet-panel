@@ -44,6 +44,106 @@ func withdrawFailover(c echo.Context, client *routeros.Client, name string) {
 	persistFailover(c, client)
 }
 
+func applyCachedPings(client *routeros.Client, clients []routeros.VPNClientInfo) {
+	endpoint := client.Endpoint()
+	var up []string
+	stale := false
+
+	vpnPings.mu.Lock()
+	for i := range clients {
+		vpn := &clients[i]
+		key := endpoint + "|" + vpn.Name
+		if vpn.Disabled || !vpn.Running {
+			delete(vpnPings.results, key)
+			continue
+		}
+		up = append(up, vpn.Name)
+		result, ok := vpnPings.results[key]
+		age := time.Since(result.measuredAt)
+		if ok && age <= vpnPingMaxAge {
+			vpn.PingTime = result.pingTime
+			if vpn.Type == "wg" && result.dropped {
+				vpn.Running = false
+			}
+		}
+		if !ok || age >= vpnPingRefreshAfter {
+			stale = true
+		}
+	}
+	refresh := stale && !vpnPings.refreshing[endpoint]
+	if refresh {
+		vpnPings.refreshing[endpoint] = true
+	}
+	vpnPings.mu.Unlock()
+
+	if refresh {
+		go refreshPings(client, up)
+	}
+}
+
+func refreshPings(client *routeros.Client, names []string) {
+	endpoint := client.Endpoint()
+	defer func() {
+		vpnPings.mu.Lock()
+		delete(vpnPings.refreshing, endpoint)
+		vpnPings.mu.Unlock()
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), vpnPingRefreshTimeout)
+	defer cancel()
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		log.Printf("failed to connect to the router to ping the VPN clients: %v", err)
+		return
+	}
+	defer release()
+
+	probes, err := failover.ProbeAddresses(bound)
+	if err != nil {
+		log.Printf("failed to read the failover probe routes: %v", err)
+		return
+	}
+	for _, name := range names {
+		pingTime, dropped := measureVPNClient(bound, name, probes[name])
+		if ctx.Err() != nil {
+			return
+		}
+		vpnPings.mu.Lock()
+		vpnPings.results[endpoint+"|"+name] = vpnPingResult{
+			pingTime:   utils.StripPingTimeMicroseconds(pingTime),
+			dropped:    dropped,
+			measuredAt: time.Now(),
+		}
+		vpnPings.mu.Unlock()
+	}
+}
+
+func measureVPNClient(client *routeros.Client, name, probe string) (pingTime string, dropped bool) {
+	if probe != "" {
+		reachable, _, err := pingVPNClient(client, name, probe)
+		if err != nil {
+			log.Printf("failed to ping the probe address through %s: %v", name, err)
+		} else if !reachable {
+			return "", true
+		}
+	}
+	_, pingTime, err := pingVPNClient(client, name, vpnLatencyIP)
+	if err != nil {
+		log.Printf("failed to measure the latency of %s: %v", name, err)
+	}
+	return pingTime, false
+}
+
+func pingVPNClient(client *routeros.Client, name, address string) (reachable bool, pingTime string, err error) {
+	for range vpnPingAttempts {
+		reachable, pingTime, err = client.PingFromInterface(name, address)
+		if reachable || err != nil {
+			break
+		}
+	}
+	return reachable, pingTime, err
+}
+
 func startCleanupIfNeeded() {
 	ovpnServerPool.cleanupStartedMu.Lock()
 	defer ovpnServerPool.cleanupStartedMu.Unlock()
@@ -1003,6 +1103,7 @@ func ToVPNClientResponse(vpn *routeros.VPNClientInfo) VPNClientResponse {
 		ID:           vpn.ID,
 		Name:         vpn.Name,
 		Type:         vpn.Type,
+		Protocol:     vpnProtocol(vpn.Type),
 		Running:      vpn.Running,
 		Disabled:     vpn.Disabled,
 		MTU:          vpn.MTU,
@@ -1020,6 +1121,17 @@ func ToVPNClientResponse(vpn *routeros.VPNClientInfo) VPNClientResponse {
 		PingTime:     vpn.PingTime,
 		PeerCount:    vpn.PeerCount,
 	}
+}
+
+func vpnProtocol(vpnType string) string {
+	if vpnType == routeros.VPNTypeWireGuard {
+		return "wireguard"
+	}
+	protocol := strings.TrimSuffix(strings.TrimSuffix(vpnType, "-out"), "-in")
+	if protocol == "ovpn" {
+		return "openvpn"
+	}
+	return protocol
 }
 
 // ToVPNClientResponseList converts a list of RouterOS VPNClientInfo to API responses.
@@ -1612,12 +1724,20 @@ func recentHandshake(peer routeros.WireGuardPeerInfo) bool {
 
 func applyClaimWireGuard(c echo.Context, client *routeros.Client, setup *nasnetapi.WireGuardSetup, index int, name string, peer *routeros.WireGuardPeerInfo, taken map[string]bool, changes *[]ClaimVPNChange) (string, bool) {
 	if name != "" && peer != nil {
+		defer persistWireGuardInterface(c, client, name)
+		updated, err := syncWireGuardInterface(client, name, setup)
+		if err != nil {
+			*changes = append(*changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Message: "Failed to update the interface: " + err.Error()})
+			return name, false
+		}
 		if update, needed := wireGuardPeerUpdate(peer, setup); needed {
 			if err := client.UpdateWireGuardPeer(peer.ID, update); err != nil {
 				*changes = append(*changes, ClaimVPNChange{Name: name, Action: claimActionSkipped, Message: "Failed to update the peer: " + err.Error()})
 				return name, false
 			}
-			persistWireGuardInterface(c, client, name)
+			updated = true
+		}
+		if updated {
 			*changes = append(*changes, ClaimVPNChange{Name: name, Action: claimActionUpdated})
 		}
 		if wireguard, err := client.GetWireGuard(name); err != nil || wireguard.Disabled || peer.Disabled {
@@ -1642,12 +1762,12 @@ func applyClaimWireGuard(c echo.Context, client *routeros.Client, setup *nasneta
 var errIncompleteClaim = errors.New("NasNet returned an incomplete VPN account")
 
 func claimWireGuardSetup(account *nasnetapi.VPNAccount, server string) *nasnetapi.WireGuardSetup {
-	if account.WireGuard == nil {
+	if len(account.WireGuard) == 0 {
 		return nil
 	}
 	setup, err := account.WireGuardSetup(server)
 	if err != nil {
-		log.Printf("[claim] the account's WireGuard tunnel is unusable: %v", err)
+		log.Printf("[claim] the account's WireGuard tunnel to %s is unusable: %v", server, err)
 		return nil
 	}
 	return setup
@@ -1655,7 +1775,7 @@ func claimWireGuardSetup(account *nasnetapi.VPNAccount, server string) *nasnetap
 
 func claimedWireGuardPeer(client *routeros.Client, name string, setup *nasnetapi.WireGuardSetup) *routeros.WireGuardPeerInfo {
 	wireguard, err := client.GetWireGuard(name)
-	if err != nil || wireguard.PublicKey != wireGuardPublicKey(setup.PrivateKey) {
+	if err != nil || (wireguard.PublicKey != wireGuardPublicKey(setup.PrivateKey) && !strings.HasPrefix(name, claimWireGuardPrefix)) {
 		return nil
 	}
 	peers, err := client.GetWireGuardPeers(name)
@@ -1669,6 +1789,41 @@ func claimedWireGuardPeer(client *routeros.Client, name string, setup *nasnetapi
 		return nil
 	}
 	return &peers[i]
+}
+
+func syncWireGuardInterface(client *routeros.Client, name string, setup *nasnetapi.WireGuardSetup) (bool, error) {
+	wireguard, err := client.GetWireGuard(name)
+	if err != nil {
+		return false, err
+	}
+	updated := false
+	if wireguard.PublicKey != wireGuardPublicKey(setup.PrivateKey) {
+		if err := client.UpdateWireGuardInterface(name, routeros.WireGuardClientConfig{PrivateKey: &setup.PrivateKey}); err != nil {
+			return false, err
+		}
+		updated = true
+	}
+
+	addresses, err := client.GetIPAddressesByInterface(name)
+	if err != nil {
+		return updated, err
+	}
+	if !slices.ContainsFunc(addresses, func(a routeros.IPAddressInfo) bool { return a.Address == setup.Address }) {
+		if _, err := client.AddIPAddress(routeros.IPAddressConfig{Interface: name, Address: setup.Address, Comment: name}); err != nil {
+			return updated, err
+		}
+		updated = true
+	}
+	for i := range addresses {
+		if addresses[i].Address == setup.Address {
+			continue
+		}
+		if err := client.RemoveIPAddress(addresses[i].ID); err != nil {
+			return updated, err
+		}
+		updated = true
+	}
+	return updated, nil
 }
 
 func wireGuardPeerUpdate(peer *routeros.WireGuardPeerInfo, setup *nasnetapi.WireGuardSetup) (routeros.UpdateWireGuardPeerConfig, bool) {
@@ -1777,16 +1932,17 @@ func addWireGuardClient(c echo.Context, client *routeros.Client, name string, se
 	return nil
 }
 
-func claimWireGuardResponse(account *nasnetapi.VPNAccount) *ClaimWireGuardResponse {
-	servers := claimServers(account)
-	if len(servers) == 0 {
-		return nil
+func claimWireGuardResponses(account *nasnetapi.VPNAccount) []ClaimWireGuardResponse {
+	var responses []ClaimWireGuardResponse
+	for _, server := range claimServers(account) {
+		if setup := claimWireGuardSetup(account, server); setup != nil {
+			responses = append(responses, claimWireGuardResponse(setup))
+		}
 	}
-	setup := claimWireGuardSetup(account, servers[0])
-	if setup == nil {
-		return nil
-	}
+	return responses
+}
 
+func claimWireGuardResponse(setup *nasnetapi.WireGuardSetup) ClaimWireGuardResponse {
 	var config strings.Builder
 	fmt.Fprintf(&config, "[Interface]\nPrivateKey = %s\nAddress = %s\n", setup.PrivateKey, setup.Address)
 	if setup.MTU > 0 {
@@ -1801,7 +1957,8 @@ func claimWireGuardResponse(account *nasnetapi.VPNAccount) *ClaimWireGuardRespon
 		fmt.Fprintf(&config, "PersistentKeepalive = %d\n", setup.Keepalive)
 	}
 
-	return &ClaimWireGuardResponse{
+	return ClaimWireGuardResponse{
+		Slot:           setup.Slot,
 		PrivateKey:     setup.PrivateKey,
 		PresharedKey:   setup.PresharedKey,
 		PublicKey:      setup.PeerPublicKey,
@@ -1846,7 +2003,7 @@ func SyncEndpointRoutes(next echo.HandlerFunc) echo.HandlerFunc {
 		if method == http.MethodGet || (method == http.MethodPut && c.Path() == vpnClientSettingsPath) {
 			return err
 		}
-		client, clientErr := common.GetRouterOSClient(c)
+		client, clientErr := common.TryGetRouterOSClient(c)
 		if clientErr != nil {
 			return err
 		}

@@ -55,22 +55,13 @@ func HandleListVPNClients(c echo.Context) error {
 					vpn.PeerCount = &peerCount
 				}
 				vpn.Running = !vpn.Disabled && err == nil && wireGuardHasRecentHandshake(peers)
-				if vpn.Running {
-					if _, pingTime, err := client.PingFromInterface(vpn.Name, vpnStatusCheckIP); err == nil {
-						vpn.PingTime = utils.StripPingTimeMicroseconds(pingTime)
-					}
-				}
 				filtered = append(filtered, *vpn)
 			}
 		} else {
-			if !vpn.Disabled && vpn.Running {
-				if _, pingTime, err := client.PingFromInterface(vpn.Name, vpnStatusCheckIP); err == nil {
-					vpn.PingTime = utils.StripPingTimeMicroseconds(pingTime)
-				}
-			}
 			filtered = append(filtered, *vpn)
 		}
 	}
+	applyCachedPings(client, filtered)
 
 	slices.SortStableFunc(filtered, func(a, b routeros.VPNClientInfo) int {
 		return vpnClientRank(a.Name) - vpnClientRank(b.Name)
@@ -3429,7 +3420,7 @@ func HandleListVPNProfiles(c echo.Context) error {
 
 // HandleClaimVPN returns the router's VPN account from the NasNet API.
 // @Summary Claim VPN
-// @Description Get the router's L2TP VPN account from api.joinnasnet.com. The router is identified by its signed user ID, so the same account comes back every time. Server is the primary server, Fallback1 and Fallback2 are the backups. When the account has a WireGuard tunnel, wireguard holds it with the primary server as the peer endpoint; every server gets its own WireGuard client with that server as the endpoint.
+// @Description Get the router's L2TP VPN account from api.joinnasnet.com. The router is identified by its signed user ID, so the same account comes back every time. Server is the primary server, Fallback1 and Fallback2 are the backups. The wireguard field lists the account's WireGuard tunnels, one per server, each with its own key, address and endpoint.
 // @Tags VPN
 // @Security BearerAuth
 // @Produce json
@@ -3459,13 +3450,13 @@ func HandleClaimVPN(c echo.Context) error {
 		Server:    account.Primary,
 		Fallback1: account.Fallback1,
 		Fallback2: account.Fallback2,
-		WireGuard: claimWireGuardResponse(account),
+		WireGuard: claimWireGuardResponses(account),
 	})
 }
 
 // HandleApplyClaimedVPN applies the router's NasNet VPN account to its VPN clients.
 // @Summary Apply Claimed VPN
-// @Description Gets the router's account from api.joinnasnet.com and applies it. Claimed servers that have no client yet are added with the same setup as the wizard's clients: when the account has a WireGuard tunnel every server gets a WireGuard client (WG-VPN-1, WG-VPN-2, WG-VPN-3 when those names are free) with that server as the peer endpoint, otherwise L2TP clients (L2TP-VPN-1, L2TP-VPN-2, L2TP-VPN-3). The account's L2TP clients are deleted once their WireGuard replacement works, and so are the clients that use the shared fallback account. The claimed clients take the failover roles (primary, backup1, backup2) that your own VPN clients do not hold, in server order; your own clients keep their roles. The response lists the changes; an empty list means the router already matched the account.
+// @Description Gets the router's account from api.joinnasnet.com and applies it. Claimed servers that have no client yet are added with the same setup as the wizard's clients: a server the account has a WireGuard tunnel to gets a WireGuard client (WG-VPN-1, WG-VPN-2, WG-VPN-3 when those names are free) with that tunnel's key and address, otherwise an L2TP client (L2TP-VPN-1, L2TP-VPN-2, L2TP-VPN-3). Existing WG-VPN clients of a server whose key or address changed are updated in place. The account's L2TP clients are deleted once their WireGuard replacement works, and so are the clients that use the shared fallback account. The claimed clients take the failover roles (primary, backup1, backup2) that your own VPN clients do not hold, in server order; your own clients keep their roles. The response lists the changes; an empty list means the router already matched the account.
 // @Tags VPN
 // @Security BearerAuth
 // @Produce json

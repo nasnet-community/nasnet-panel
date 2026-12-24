@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"nasnet-panel/internal/buildinfo"
 	"nasnet-panel/pkg/wgcfg"
 )
 
@@ -48,7 +49,6 @@ const (
 	defaultTimeout   = 30 * time.Second
 	maxResponseBytes = 64 << 20
 	maxErrorBody     = 4 << 10
-	userAgent        = "nasnet-panel"
 )
 
 // Client calls the NasNet community API.
@@ -149,11 +149,11 @@ type VPNAccount struct {
 	Fallback1 string `json:"fallback1"`
 	Fallback2 string `json:"fallback2"`
 
-	WireGuard *VPNWireGuard `json:"wireguard"`
+	WireGuard []VPNWireGuard `json:"wireguard"`
 }
 
 // Servers returns the account's servers in failover order (primary, fallback1, fallback2) without blank
-// or repeated entries. The WireGuard endpoint is always the second one.
+// or repeated entries.
 func (a *VPNAccount) Servers() []string {
 	servers := make([]string, 0, 3)
 	for _, server := range []string{a.Primary, a.Fallback1, a.Fallback2} {
@@ -166,9 +166,10 @@ func (a *VPNAccount) Servers() []string {
 	return servers
 }
 
-// VPNWireGuard is the WireGuard tunnel of a VPNAccount. Config is the wg-quick
-// file of the tunnel, whose endpoint is the primary server.
+// VPNWireGuard is one WireGuard tunnel of a VPNAccount, with its own key and address. Config is the
+// wg-quick file of the tunnel, whose endpoint is the server the tunnel connects to.
 type VPNWireGuard struct {
+	Slot         string `json:"slot"`
 	PrivateKey   string `json:"private_key"`
 	PresharedKey string `json:"preshared_key"`
 	PublicKey    string `json:"public_key"`
@@ -180,6 +181,7 @@ type VPNWireGuard struct {
 
 // WireGuardSetup is everything needed to create the WireGuard client of a VPNAccount.
 type WireGuardSetup struct {
+	Slot           string
 	PrivateKey     string
 	Address        string
 	MTU            int
@@ -191,21 +193,20 @@ type WireGuardSetup struct {
 	Keepalive      int
 }
 
-// WireGuardSetup returns the account's WireGuard tunnel with endpoint as the peer's
-// endpoint host, or an error if the account has no usable tunnel.
-func (a *VPNAccount) WireGuardSetup(endpoint string) (*WireGuardSetup, error) {
-	if a == nil || a.WireGuard == nil || strings.TrimSpace(a.WireGuard.Config) == "" {
+// WireGuardSetup returns the account's WireGuard tunnel to server, or an error if the account has no usable
+// tunnel to it.
+func (a *VPNAccount) WireGuardSetup(server string) (*WireGuardSetup, error) {
+	if a == nil || len(a.WireGuard) == 0 {
 		return nil, errors.New("nasnet api: the account has no WireGuard tunnel")
 	}
-	endpoint = strings.TrimSpace(endpoint)
-	if endpoint == "" {
+	server = strings.TrimSpace(server)
+	if server == "" {
 		return nil, errors.New("nasnet api: the WireGuard endpoint is empty")
 	}
 
-	w := a.WireGuard
-	cfg, err := wgcfg.FromWgQuick(w.Config, "account")
+	w, cfg, err := a.wireGuardTunnel(server)
 	if err != nil {
-		return nil, fmt.Errorf("nasnet api: failed to parse the WireGuard config: %w", err)
+		return nil, err
 	}
 	address := ""
 	for i := range cfg.Addresses {
@@ -220,12 +221,13 @@ func (a *VPNAccount) WireGuardSetup(endpoint string) (*WireGuardSetup, error) {
 	peer := cfg.Peers[0]
 
 	setup := &WireGuardSetup{
+		Slot:          w.Slot,
 		PrivateKey:    firstNonEmpty(w.PrivateKey, cfg.PrivateKey.String()),
 		Address:       address,
 		MTU:           firstPositive(w.MTU, int(cfg.MTU)),
 		PeerPublicKey: peer.PublicKey.Base64(),
 		PresharedKey:  w.PresharedKey,
-		Endpoint:      endpoint,
+		Endpoint:      server,
 		Keepalive:     firstPositive(w.Keepalive, int(peer.PersistentKeepalive)),
 	}
 	if setup.PresharedKey == "" && !peer.PresharedKey.IsZero() {
@@ -248,6 +250,25 @@ func (a *VPNAccount) WireGuardSetup(endpoint string) (*WireGuardSetup, error) {
 		return nil, errors.New("nasnet api: the WireGuard config has no private key or allowed addresses")
 	}
 	return setup, nil
+}
+
+func (a *VPNAccount) wireGuardTunnel(server string) (*VPNWireGuard, *wgcfg.Config, error) {
+	var parseErr error
+	for i := range a.WireGuard {
+		tunnel := &a.WireGuard[i]
+		cfg, err := wgcfg.FromWgQuick(tunnel.Config, "account")
+		if err != nil {
+			parseErr = fmt.Errorf("nasnet api: failed to parse the %s WireGuard config: %w", tunnel.Slot, err)
+			continue
+		}
+		if len(cfg.Peers) > 0 && len(cfg.Peers[0].Endpoints) > 0 && strings.EqualFold(cfg.Peers[0].Endpoints[0].Host, server) {
+			return tunnel, cfg, nil
+		}
+	}
+	if parseErr != nil {
+		return nil, nil, parseErr
+	}
+	return nil, nil, fmt.Errorf("nasnet api: the account has no WireGuard tunnel to %s", server)
 }
 
 func firstNonEmpty(values ...string) string {
@@ -558,7 +579,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 	if err != nil {
 		return nil, fmt.Errorf("nasnet api: failed to build request: %w", err)
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", "nasnet-panel/"+buildinfo.Version)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}

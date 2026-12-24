@@ -1,6 +1,7 @@
 package dbsync
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -351,8 +352,16 @@ func fillWANStaticAddresses(client *routeros.Client, wans []db.WAN, interfaces m
 	if err != nil {
 		return err
 	}
+	dhcpClients, err := client.ListDHCPClients()
+	if err != nil {
+		return err
+	}
 
 	for i := range wans {
+		iface := interfaces[wans[i].Type]
+		if slices.ContainsFunc(dhcpClients, func(d routeros.DHCPClientInfo) bool { return d.Interface == iface && !d.Disabled }) {
+			continue
+		}
 		wans[i].IP, wans[i].Gateway = wanStaticAddress(wans[i].Type, interfaces[wans[i].Type], addresses, routes)
 	}
 	return nil

@@ -15,6 +15,7 @@
 # Re-selecting the same interface (e.g. to join a new SSID) must not hand it back to the LAN:
 # the setup below reconfigures it in place.
 :if ($oldDefaultName != "{{ .Interface }}") do={
+/system resource irq rps set [find where name="$oldIfaceName"] disabled=yes
 /interface set $oldIface name="$oldDefaultName" comment="Split"
 :local oldNewName $oldDefaultName
 {{ range $defaultName, $name := .OldWiFiNames }}:if ($oldDefaultName = "{{ $defaultName }}") do={ :set oldNewName "{{ $name }}" }
@@ -51,6 +52,9 @@
 /interface set $newIface name="$newDefaultName" comment=""
 :set newIfaceName $newDefaultName
 /interface bridge port remove [find interface="$newDefaultName"]
+:if ($newType = "ether") do={
+/system resource irq rps set [find where name="$newIfaceName"] disabled=no
+}
 
 {{ if eq .Type "foreign" }}
 /ip route remove [find comment="Route-to-Foreign-Foreign Link" and dynamic=no]
@@ -83,15 +87,15 @@ add interface="$newIfaceName" list="Foreign-WAN" comment="Foreign WAN"
 /ip route
 add dst-address="0.0.0.0/0" gateway="{{ .Gateway }}%$newIfaceName" routing-table="to-Foreign-Foreign Link" \
 comment="Route-to-Foreign-Foreign Link"
-add check-gateway=ping dst-address="1.1.1.1" gateway="{{ .Gateway }}%$newIfaceName" routing-table="to-Foreign-Foreign Link" \
+add check-gateway=ping dst-address="149.112.112.112" gateway="{{ .Gateway }}%$newIfaceName" routing-table="to-Foreign-Foreign Link" \
 distance=1 target-scope="11" comment="Route-to-Foreign-Foreign Link"
 add dst-address="0.0.0.0/0" gateway="{{ .Gateway }}%$newIfaceName" routing-table="to-Foreign" comment="Route-to-Foreign-Foreign Link"
-add check-gateway=ping dst-address="1.1.1.1" gateway="{{ .Gateway }}%$newIfaceName" routing-table="to-Foreign" \
+add check-gateway=ping dst-address="149.112.112.112" gateway="{{ .Gateway }}%$newIfaceName" routing-table="to-Foreign" \
 distance=1 target-scope="11" comment="Route-to-Foreign-Foreign Link"
-add dst-address="1.1.1.1" gateway="{{ .Gateway }}%$newIfaceName" \
+add dst-address="149.112.112.112" gateway="{{ .Gateway }}%$newIfaceName" \
 routing-table="main" scope="10" comment="Route-to-Foreign-Foreign Link"
 :if ([:len [/ip route find where comment="CheckIP-Route-to-Foreign-Foreign Link" and dynamic=no]] = 0) do={
-/ip route add check-gateway=ping dst-address="0.0.0.0/0" gateway="1.1.1.1" routing-table="main" distance="10" target-scope="11" comment="CheckIP-Route-to-Foreign-Foreign Link"
+/ip route add check-gateway=ping dst-address="0.0.0.0/0" gateway="149.112.112.112" routing-table="main" distance="10" target-scope="11" comment="CheckIP-Route-to-Foreign-Foreign Link"
 }
 /ip route add comment="Route-to-Foreign-Foreign Link 1" distance=1 dst-address=192.168.100.0/24 gateway={{ .Gateway }} routing-table="to-VPN"
 /ip route set [find comment="Route-to-Foreign-Foreign Link 1" and dynamic=no] gateway={{ .Gateway }}

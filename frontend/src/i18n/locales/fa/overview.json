@@ -47,6 +47,11 @@
     "dynamic": "پویا",
     "static": "ثابت",
     "vpnTitle": "کلاینت‌های وی پی ان",
+    "vpnStatus": {
+      "online": "در حال اجرا",
+      "offline": "متوقف",
+      "unknown": "غیرفعال"
+    },
     "noVpnClients": "هیچ کلاینتی متصل نیست"
   },
   "system": {
@@ -94,9 +99,11 @@
     "domestic": "داخلی",
     "vpn": "وی پی ان",
     "badgeUp": "برقرار",
+    "badgePartial": "ناقص",
     "badgeDown": "قطع",
     "badgeUnknown": "نامشخص",
     "healthy": "سالم",
+    "degraded": "اختلال جزئی",
     "warning": "هشدار",
     "noData": "بدون داده"
   },

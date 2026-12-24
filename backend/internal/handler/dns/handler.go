@@ -491,8 +491,8 @@ func HandleChangeDNS(c echo.Context) error {
 // @Description servers, DNS forwarders, the "DNS" firewall address list, dst-nat NAT rules, IP
 // @Description routes, netwatch probes and scripts.
 // @Description With "enabled" false, reverts each forwarder that still holds its family IP:
-// @Description Foreign to 1.1.1.1, VPN-Primary to 1.0.0.1, VPN-Backup1 to 9.9.9.9 and VPN-Backup2
-// @Description to 8.8.8.8. A forwarder that holds any other IP, such as one set with POST
+// @Description Foreign to 149.112.112.112, VPN-Primary to 9.9.9.9, VPN-Backup1 to 8.8.8.8 and VPN-Backup2
+// @Description to 8.8.4.4. A forwarder that holds any other IP, such as one set with POST
 // @Description /api/dns/change, is left unchanged.
 // @Description Afterwards the DNS cache is flushed, so answers cached from the previous servers are
 // @Description not served any more; "cacheFlushed" tells whether that worked (a failed flush does not
@@ -630,31 +630,31 @@ func applyFamilyDNS(c echo.Context, enable bool) error {
 
 // HandleResetDNS godoc
 // @Summary Reset all DNS-related settings to their default configuration
-// @Description Replaces /ip/dns's servers with the three VPN resolvers 1.0.0.1, 9.9.9.9 and
-// @Description 8.8.8.8 (Domestic and Foreign servers are never in /ip/dns), and finds the
+// @Description Replaces /ip/dns's servers with the three VPN resolvers 9.9.9.9, 8.8.8.8 and
+// @Description 8.8.4.4 (Domestic and Foreign servers are never in /ip/dns), and finds the
 // @Description existing VPN-Primary, VPN-Backup1, VPN-Backup2, Domestic, Foreign and General
 // @Description /ip/dns/forwarders entries by name, updating each one's dns-servers to its
-// @Description default: VPN-Primary (1.0.0.1), VPN-Backup1 (9.9.9.9), VPN-Backup2 (8.8.8.8),
-// @Description Domestic (217.218.127.127), Foreign (1.1.1.1) and General (all of them). A
+// @Description default: VPN-Primary (9.9.9.9), VPN-Backup1 (8.8.8.8), VPN-Backup2 (8.8.4.4),
+// @Description Domestic (217.218.127.127), Foreign (149.112.112.112) and General (all of them). A
 // @Description forwarder that doesn't already exist is created with verify-doh-cert=no (Domestic
 // @Description only when a domestic link exists). Every other forwarder that no /ip/dns/static
 // @Description FWD entry forwards to is removed; "removedForwarders" lists their names.
 // @Description Also resets the gateway of every /ip/route entry commented CheckIP-Route-to-
 // @Description Domestic-Domestic Link to 217.218.127.127, CheckIP-Route-to-Foreign-Foreign Link
-// @Description to 1.1.1.1. And, unless its
+// @Description to 149.112.112.112. And, unless its
 // @Description dst-address is already the default route (0.0.0.0/0), resets the dst-address of
 // @Description every /ip/route entry commented Route-to-Domestic-Domestic Link to
-// @Description 217.218.127.127 and Route-to-Foreign-Foreign Link to 1.1.1.1. Also resets the host of every /tool/netwatch
+// @Description 217.218.127.127 and Route-to-Foreign-Foreign Link to 149.112.112.112. Also resets the host of every /tool/netwatch
 // @Description probe commented "Failover Netwatch - Domestic Link" to 217.218.127.127 and
-// @Description "Failover Netwatch - Foreign Link" to 1.1.1.1, and the dns-server of the
-// @Description "Failover DNS probe" probes: VPN-Primary 1.0.0.1, VPN-Backup1 9.9.9.9,
-// @Description VPN-Backup2 8.8.8.8, Domestic 217.218.127.127, Domestic-Alt 2.185.239.133 and Foreign
-// @Description 1.1.1.1. Also removes every existing "DNS" firewall
+// @Description "Failover Netwatch - Foreign Link" to 149.112.112.112, and the dns-server of the
+// @Description "Failover DNS probe" probes: VPN-Primary 9.9.9.9, VPN-Backup1 8.8.8.8,
+// @Description VPN-Backup2 8.8.4.4, Domestic 217.218.127.127, Domestic-Alt 2.185.239.133 and Foreign
+// @Description 149.112.112.112. Also removes every existing "DNS" firewall
 // @Description address-list item and recreates one per default DNS server IP (the three VPN
 // @Description resolvers, Foreign and, with a domestic link, Domestic), each with
 // @Description list name "DNS" and comment "DNS". Also updates every /ip/firewall/nat rule whose
 // @Description action is dst-nat: rules commented "DNS Split", "DNS VPN" or "DNS containers" get
-// @Description to-addresses 1.0.0.1, rules commented "DNS Foreign" get 1.1.1.1, and rules commented
+// @Description to-addresses 9.9.9.9, rules commented "DNS Foreign" get 149.112.112.112, and rules commented
 // @Description "DNS Domestic" get 217.218.127.127. All Domestic-related creations and changes above (the
 // @Description Domestic forwarder, and the Domestic CheckIP route, dst-address route and
 // @Description netwatch probes) are skipped entirely, and any existing Domestic forwarder is left

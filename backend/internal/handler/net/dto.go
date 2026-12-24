@@ -9,6 +9,13 @@ type netwatchComment struct {
 	rank     int
 }
 
+// netwatchTally counts the enabled probes of one type by state.
+type netwatchTally struct {
+	total int
+	up    int
+	down  int
+}
+
 // netwatchCandidate is a probe that may represent its type in the status response.
 type netwatchCandidate struct {
 	response    NetStatusResponse
@@ -18,6 +25,8 @@ type netwatchCandidate struct {
 }
 
 // NetStatusResponse represents the probe that stands for one type in the status response.
+// Status is "up" when every probe of the type is up, "partial" when only some are, "down" when
+// none is up and at least one is down, and "unknown" otherwise. Disabled probes are not counted.
 // Host is the address the probe checks: the DNS server of a DNS probe, otherwise its host.
 // RouteActive tells whether an active route to Host exists in the main routing table.
 type NetStatusResponse struct {

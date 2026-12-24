@@ -943,10 +943,12 @@ export const test = base.extend<TestFixtures>({
         JSON.stringify({ status, message: 'OK', data });
 
       const providerNames: Record<string, string> = {
+        '9.9.9.9': 'Quad9 DNS',
+        '149.112.112.112': 'Quad9 DNS',
+        '8.8.8.8': 'Google Primary',
+        '8.8.4.4': 'Google Secondary',
         '1.1.1.1': 'Cloudflare Primary',
         '1.0.0.1': 'Cloudflare Secondary',
-        '9.9.9.9': 'Quad9 DNS',
-        '8.8.8.8': 'Google Primary',
         '217.218.127.127': 'ICT DNS',
         '1.1.1.3': 'Cloudflare Family Primary',
         '1.0.0.3': 'Cloudflare Family Secondary',
@@ -955,18 +957,18 @@ export const test = base.extend<TestFixtures>({
       };
 
       const forwarders = [
-        { name: 'VPN-Primary', ip: '1.0.0.1' },
-        { name: 'VPN-Backup1', ip: '9.9.9.9' },
-        { name: 'VPN-Backup2', ip: '8.8.8.8' },
-        { name: 'Foreign', ip: '1.1.1.1' },
+        { name: 'VPN-Primary', ip: '9.9.9.9' },
+        { name: 'VPN-Backup1', ip: '8.8.8.8' },
+        { name: 'VPN-Backup2', ip: '8.8.4.4' },
+        { name: 'Foreign', ip: '149.112.112.112' },
         { name: 'Domestic', ip: '217.218.127.127' },
       ].map((row) => ({ ...row, description: providerNames[row.ip] ?? '', comment: '' }));
 
       const familyPlan = [
-        { name: 'Foreign', plain: '1.1.1.1', family: '1.1.1.3', key: 'foreign' },
-        { name: 'VPN-Primary', plain: '1.0.0.1', family: '1.0.0.3', key: 'vpn' },
-        { name: 'VPN-Backup1', plain: '9.9.9.9', family: '208.67.222.123', key: 'backup1' },
-        { name: 'VPN-Backup2', plain: '8.8.8.8', family: '208.67.220.123', key: 'backup2' },
+        { name: 'Foreign', plain: '149.112.112.112', family: '1.1.1.3', key: 'foreign' },
+        { name: 'VPN-Primary', plain: '9.9.9.9', family: '1.0.0.3', key: 'vpn' },
+        { name: 'VPN-Backup1', plain: '8.8.8.8', family: '208.67.222.123', key: 'backup1' },
+        { name: 'VPN-Backup2', plain: '8.8.4.4', family: '208.67.220.123', key: 'backup2' },
       ] as const;
 
       const setForwarderIp = (name: string, ip: string) => {

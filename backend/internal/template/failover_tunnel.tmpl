@@ -4,12 +4,12 @@ add name="{{ .Name }}" connect-to="{{ .L2tp.ConnectTo }}" comment="{{ .Name }}" 
 random-source-port=yes user="{{ .L2tp.User }}" password="{{ .L2tp.Password }}" \
 {{ if .L2tp.IPsecSecret }}use-ipsec=yes ipsec-secret="{{ .L2tp.IPsecSecret }}"{{ else }}use-ipsec=no{{ end }} allow-fast-path=yes allow=mschap2,mschap1 \
 l2tp-proto-version=l2tpv2 dial-on-demand=no disabled=yes
-:if ([$NasnetVpnRoute host="{{ .L2tp.ConnectTo }}"] > 0) do={ /interface l2tp-client enable [find name="{{ .Name }}"] }
+:if ([$NasnetVpnRoute host="{{ .L2tp.ConnectTo }}"] > 0) do={ /interface l2tp-client enable [find name="{{ .Name }}"] } else={ :if ([:len [/interface list find where name="VPNE-Pending"]] = 0) do={ /interface list add name="VPNE-Pending" comment="VPN clients waiting for a route to their server" }; /interface list member add list="VPNE-Pending" interface="{{ .Name }}" }
 {{ else }}
 /interface wireguard
 add name="{{ .Name }}" private-key="{{ .WireGuard.InterfacePrivateKey }}" comment="{{ .Name }}"{{ if .WireGuard.MTU }} mtu={{ .WireGuard.MTU }}{{ end }} disabled=yes
 {{ $name := .Name }}{{ range .WireGuard.Peers }}
-{{ if .EndpointAddress }}:if ([$NasnetVpnRoute host="{{ .EndpointAddress }}"] > 0) do={ /interface wireguard enable [find name="{{ $name }}"] }
+{{ if .EndpointAddress }}:if ([$NasnetVpnRoute host="{{ .EndpointAddress }}"] > 0) do={ /interface wireguard enable [find name="{{ $name }}"] } else={ :if ([:len [/interface list find where name="VPNE-Pending"]] = 0) do={ /interface list add name="VPNE-Pending" comment="VPN clients waiting for a route to their server" }; /interface list member add list="VPNE-Pending" interface="{{ $name }}" }
 {{ end }}/interface wireguard peers
 add name="{{ $name }}-peer" interface="{{ $name }}" public-key="{{ .PublicKey }}" \
 {{ if .EndpointAddress }}endpoint-address="{{ .EndpointAddress }}" endpoint-port={{ .EndpointPort }} \

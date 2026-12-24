@@ -35,9 +35,9 @@ const (
 // Default addresses of the VPN resolvers, which the VPN-Primary, VPN-Backup1 and VPN-Backup2
 // DNS forwarders hold and which the failover routes through the active VPN client.
 const (
-	ResolverPrimaryIP = "1.0.0.1"
-	ResolverBackup1IP = "9.9.9.9"
-	ResolverBackup2IP = "8.8.8.8"
+	ResolverPrimaryIP = "9.9.9.9"
+	ResolverBackup1IP = "8.8.8.8"
+	ResolverBackup2IP = "8.8.4.4"
 )
 
 var (

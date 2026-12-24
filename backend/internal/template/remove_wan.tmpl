@@ -19,6 +19,7 @@
 /ip route remove [find comment="CheckIP-Route-to-Domestic-Domestic Link" and dynamic=no]
 {{ end }}
 
+/system resource irq rps set [find where name="$oldIfaceName"] disabled=yes
 /interface set $oldIface name="$oldDefaultName" comment="Split"
 :local oldNewName $oldDefaultName
 {{ range $defaultName, $name := .OldWiFiNames }}:if ($oldDefaultName = "{{ $defaultName }}") do={ :set oldNewName "{{ $name }}" }

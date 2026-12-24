@@ -409,12 +409,14 @@ func wanWiFiRecord(req *UpdateWANInterfaceRequest) *db.WiFi {
 	}
 }
 
-func loadWANData(client *routeros.Client) (*wanData, error) {
+func loadWANData(client *routeros.Client, withWiFi bool) (*wanData, error) {
 	data := &wanData{}
 	var err error
 
-	if data.wifis, err = client.ListWifiInterfaces(); err != nil && !strings.Contains(err.Error(), "no WiFi package") {
-		return nil, err
+	if withWiFi {
+		if data.wifis, err = client.ListWifiInterfaces(); err != nil && !strings.Contains(err.Error(), "no WiFi package") {
+			return nil, err
+		}
 	}
 	if data.dhcpClients, err = client.ListDHCPClients(); err != nil {
 		return nil, err
@@ -434,7 +436,11 @@ func listWANs(client *routeros.Client) ([]WANResponse, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := loadWANData(client)
+	withWiFi := slices.ContainsFunc(interfaces, func(iface routeros.InterfaceInfo) bool {
+		_, isWAN := dbsync.WANTypeFromComment(iface.Comment)
+		return isWAN && iface.Type == string(routeros.InterfaceTypeWiFi)
+	})
+	data, err := loadWANData(client, withWiFi)
 	if err != nil {
 		return nil, err
 	}
@@ -462,7 +468,7 @@ func getWAN(client *routeros.Client, name string) (*WANResponse, error) {
 		return nil, errWANNotFound
 	}
 
-	data, err := loadWANData(client)
+	data, err := loadWANData(client, iface.Type == string(routeros.InterfaceTypeWiFi))
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ const baseClient = {
   id: '*1',
   name: 'home-l2tp',
   type: 'l2tp-out',
+  protocol: 'l2tp',
   running: false,
   disabled: true,
   mtu: 1450,
@@ -27,6 +28,7 @@ const sstpClient = {
   id: '*7',
   name: 'office-sstp-client',
   type: 'sstp-out',
+  protocol: 'sstp',
 };
 
 const WG_KEY = 'yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=';
@@ -218,6 +220,7 @@ test.describe('WAN VPN clients section', () => {
       id: '*2',
       name: 'office-wg',
       type: 'wg',
+      protocol: 'wireguard',
       running: true,
       disabled: false,
     };
@@ -321,7 +324,14 @@ test.describe('WAN VPN clients section', () => {
         contentType: 'application/json',
         body: envelope([
           { ...baseClient, fallback: true, running: true, disabled: false },
-          { ...baseClient, id: '*2', name: 'own-wg', type: 'wg', fallback: false },
+          {
+            ...baseClient,
+            id: '*2',
+            name: 'own-wg',
+            type: 'wg',
+            protocol: 'wireguard',
+            fallback: false,
+          },
         ]),
       });
     });

@@ -1239,7 +1239,7 @@ func fetchVPNClients(ctx context.Context, userID string) []VPNClient {
 }
 
 func accountWireGuard(account *nasnetapi.VPNAccount, server string) *nasnetapi.WireGuardSetup {
-	if account == nil || account.WireGuard == nil {
+	if account == nil || len(account.WireGuard) == 0 {
 		return nil
 	}
 	setup, err := account.WireGuardSetup(server)
