@@ -53,7 +53,7 @@
 :set newIfaceName $newDefaultName
 /interface bridge port remove [find interface="$newDefaultName"]
 :if ($newType = "ether") do={
-/system resource irq rps set [find where name="$newIfaceName"] disabled=no
+/system resource irq rps set [find where name="$newIfaceName"] disabled={{ if eq .Type "foreign" }}no{{ else }}yes{{ end }}
 }
 
 {{ if eq .Type "foreign" }}

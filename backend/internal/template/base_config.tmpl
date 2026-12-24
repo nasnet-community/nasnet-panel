@@ -363,9 +363,6 @@ set disable-ipv6=yes
 {{ if ne .ForeignInterface.Type "wifi" }}
 /system resource irq rps set [find where name="{{ $foreignWAN }}"] disabled=no
 {{- end }}
-{{- if .DomesticEnabled }}{{ if ne .DomesticInterface.Type "wifi" }}
-/system resource irq rps set [find where name="{{ $domesticWAN }}"] disabled=no
-{{- end }}{{ end }}
 
 :global BaseConfigProgress "50"
 :set BaseConfigMessage "Assigning interfaces to lists and addresses"
