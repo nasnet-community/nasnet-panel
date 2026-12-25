@@ -180,6 +180,7 @@ func RegisterRoutes(e *echo.Echo) {
 
 	vpnGroup := e.Group("/api/vpn")
 	vpnGroup.Use(middleware.RouterOSAuth)
+	vpnGroup.Use(vpn.SyncEndpointRoutes)
 	vpnGroup.GET("/active", vpn.HandleListActiveVPNConnections)
 	vpnGroup.DELETE("/active/:id", vpn.HandleRemovePPPActiveSession)
 	vpnGroup.GET("/claim", vpn.HandleClaimVPN)

@@ -47,6 +47,11 @@
     "dynamic": "dynamic",
     "static": "static",
     "vpnTitle": "VPN Clients",
+    "vpnStatus": {
+      "online": "Running",
+      "offline": "Not running",
+      "unknown": "Disabled"
+    },
     "noVpnClients": "No clients connected"
   },
   "system": {
@@ -94,9 +99,11 @@
     "domestic": "Domestic",
     "vpn": "VPN",
     "badgeUp": "UP",
+    "badgePartial": "PARTIAL",
     "badgeDown": "DOWN",
     "badgeUnknown": "UNKNOWN",
     "healthy": "Healthy",
+    "degraded": "Degraded",
     "warning": "Warning",
     "noData": "No data"
   },

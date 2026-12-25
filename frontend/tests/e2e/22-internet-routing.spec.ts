@@ -26,6 +26,7 @@ const wgMaskIface = {
   id: '*5',
   name: 'wg-client-mask',
   type: 'wg',
+  protocol: 'wireguard',
   running: true,
   disabled: false,
   comment: 'wg-mask',

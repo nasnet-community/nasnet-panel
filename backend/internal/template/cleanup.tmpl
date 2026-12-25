@@ -27,6 +27,8 @@
 /interface bonding remove [find]
 /interface macvlan remove [find]
 
+/system resource irq rps set [find] disabled=yes
+
 /interface list member remove [find dynamic=no]
 /interface list remove [find dynamic=no builtin=no]
 

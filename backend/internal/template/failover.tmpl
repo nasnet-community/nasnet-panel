@@ -1,3 +1,50 @@
+:global NasnetVpnRoute do={
+    :local server $host
+    :local ips [:toarray ""]
+    :if ([:typeof [:toip $server]] = "ip") do={
+        :set ips {$server}
+    } else={
+        :if ([:len [/ip dns static find where name=$server]] = 0) do={
+            /ip dns static add name=$server type=FWD forward-to=Foreign comment=("VPN endpoint " . $server)
+        }
+        /ip firewall address-list remove [find where list="VPNE-Lookup" and !dynamic]
+        /ip firewall address-list add list=VPNE-Lookup address=$server
+        :local tries 0
+        :while ([:len [/ip firewall address-list find where list="VPNE-Lookup" and dynamic]] = 0 && $tries < 20) do={
+            :delay 500ms
+            :set tries ($tries + 1)
+        }
+        :delay 1s
+        :foreach entry in=[/ip firewall address-list find where list="VPNE-Lookup" and dynamic] do={
+            :set ips ($ips, [:tostr [/ip firewall address-list get $entry address]])
+        }
+        /ip firewall address-list remove [find where list="VPNE-Lookup" and !dynamic]
+    }
+    :local gateway ""
+    :foreach wan in=[/ip route find where comment="Route-to-Foreign-Foreign Link" and routing-table="to-Foreign" and dst-address="0.0.0.0/0"] do={
+        :set gateway [:tostr [/ip route get $wan gateway]]
+    }
+    :foreach ip in=$ips do={
+        :local destination ($ip . "/32")
+        :if ([:len [/ip route find where comment~"^VPN endpoint guard " and dst-address=$destination]] = 0) do={
+            /ip route add dst-address=$destination blackhole distance=254 scope=30 comment=("VPN endpoint guard " . $server)
+        }
+        :if ([:len $gateway] > 0 && [:len [/ip route find where comment~"^VPN endpoint " and dst-address=$destination and gateway~"%"]] = 0) do={
+            /ip route add dst-address=$destination gateway=$gateway comment=("VPN endpoint " . $server)
+        }
+        :if ([:len [/ip firewall address-list find where list="VPNE" and address=$ip]] = 0) do={
+            /ip firewall address-list add list=VPNE address=$ip comment=("VPN endpoint " . $server)
+        }
+    }
+    :if ([:len $ips] = 0) do={
+        :log warning ("VPN server " . $server . " did not resolve, its VPN client stays disabled")
+    }
+    :if ([:len $gateway] = 0) do={
+        :log warning ("No Foreign default route, VPN server " . $server . " is not routed and its VPN client stays disabled")
+        :return 0
+    }
+    :return [:len $ips]
+}
 {{ range .VPNClients }}{{ template "failover_tunnel.tmpl" . }}{{ end }}
 
 /ip route
@@ -10,29 +57,29 @@ add blackhole dst-address={{ .ProbeIP }}/32 distance=254 scope=30 routing-table=
 add dst-address=0.0.0.0/0 gateway={{ .ProbeIP }}@main distance={{ .Index }} target-scope=11 check-gateway=ping routing-table=to-VPN comment="Failover {{ .Role }} ({{ .Name }})"
 {{ end }}
 
-add blackhole dst-address=9.9.9.9/32 distance=254 scope=30 routing-table=main comment="Failover resolver guard VPN-Backup1"
-add blackhole dst-address=8.8.8.8/32 distance=254 scope=30 routing-table=main comment="Failover resolver guard VPN-Backup2"
+add blackhole dst-address=8.8.8.8/32 distance=254 scope=30 routing-table=main comment="Failover resolver guard VPN-Backup1"
+add blackhole dst-address=8.8.4.4/32 distance=254 scope=30 routing-table=main comment="Failover resolver guard VPN-Backup2"
 {{ range .VPNClients }}
-add dst-address=1.0.0.1/32 gateway={{ .ProbeIP }} distance={{ .Index }} target-scope=11 check-gateway=ping routing-table=main comment="Failover resolver VPN-Primary {{ .Role }} ({{ .Name }})"
+add dst-address=9.9.9.9/32 gateway={{ .ProbeIP }} distance={{ .Index }} target-scope=11 check-gateway=ping routing-table=main comment="Failover resolver VPN-Primary {{ .Role }} ({{ .Name }})"
 {{ end }}
 {{ range .VPNClients }}
-add dst-address=9.9.9.9/32 gateway={{ .ProbeIP }} distance={{ .Index }} target-scope=11 check-gateway=ping routing-table=main comment="Failover resolver VPN-Backup1 {{ .Role }} ({{ .Name }})"
+add dst-address=8.8.8.8/32 gateway={{ .ProbeIP }} distance={{ .Index }} target-scope=11 check-gateway=ping routing-table=main comment="Failover resolver VPN-Backup1 {{ .Role }} ({{ .Name }})"
 {{ end }}
 {{ range .VPNClients }}
-add dst-address=8.8.8.8/32 gateway={{ .ProbeIP }} distance={{ .Index }} target-scope=11 check-gateway=ping routing-table=main comment="Failover resolver VPN-Backup2 {{ .Role }} ({{ .Name }})"
+add dst-address=8.8.4.4/32 gateway={{ .ProbeIP }} distance={{ .Index }} target-scope=11 check-gateway=ping routing-table=main comment="Failover resolver VPN-Backup2 {{ .Role }} ({{ .Name }})"
 {{ end }}
 
-/ip dns set servers=1.0.0.1,9.9.9.9,8.8.8.8
-/system script add name=Failover-dns-eval policy=read,write,test comment="Failover shared evaluator run by the Failover DNS probes" source="{{ if .DomesticEnabled }}:local s1 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Primary\"] status]; :local s2 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Backup1\"] status]; :local s3 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Backup2\"] status]; :local s4 [/tool netwatch get [find comment=\"Failover DNS probe Domestic-Alt\"] status]; :local s5 [/tool netwatch get [find comment=\"Failover DNS probe Domestic\"] status]; :local s6 [/tool netwatch get [find comment=\"Failover DNS probe Foreign\"] status]; :if (\$s1=\"unknown\" || \$s2=\"unknown\" || \$s3=\"unknown\" || \$s4=\"unknown\" || \$s5=\"unknown\" || \$s6=\"unknown\") do={ :log info \"Failover DNS: a probe has not reported yet, no change\" } else={ :local e1 (\$s1=\"up\"); :local e2 (\$s2=\"up\"); :local e3 (\$s3=\"up\"); :local d1 (\$s4=\"up\"); :local d2 (\$s5=\"up\"); :local f1 (\$s6=\"up\"); :local fw \"217.218.127.127\"; :if (!\$d2 && \$d1) do={ :set fw \"2.185.239.133\" }; :if ([:tostr [/ip dns forwarders get [find name=Domestic] dns-servers]] != \$fw) do={ /ip dns forwarders set [find name=Domestic] dns-servers=\$fw; :log warning (\"Failover DNS: .ir forwarder (Domestic) -> \" . \$fw) }; :local dom \"\"; :if (\$d2) do={ :set dom \"217.218.127.127\" } else={ :if (\$d1) do={ :set dom \"2.185.239.133\" } }; :local g \"\"; :local gc \"\"; :if (\$e1) do={ :if (\$g = \"\") do={ :set g \"1.0.0.1\"; :set gc \"1.0.0.1\" } else={ :set g (\$g . \",1.0.0.1\"); :set gc (\$gc . \";1.0.0.1\") } }; :if (\$e2) do={ :if (\$g = \"\") do={ :set g \"9.9.9.9\"; :set gc \"9.9.9.9\" } else={ :set g (\$g . \",9.9.9.9\"); :set gc (\$gc . \";9.9.9.9\") } }; :if (\$e3) do={ :if (\$g = \"\") do={ :set g \"8.8.8.8\"; :set gc \"8.8.8.8\" } else={ :set g (\$g . \",8.8.8.8\"); :set gc (\$gc . \";8.8.8.8\") } }; :if (\$dom != \"\") do={ :if (\$g = \"\") do={ :set g \$dom; :set gc \$dom } else={ :set g (\$g . \",\" . \$dom); :set gc (\$gc . \";\" . \$dom) } }; :if (\$f1) do={ :if (\$g = \"\") do={ :set g \"1.1.1.1\"; :set gc \"1.1.1.1\" } else={ :set g (\$g . \",1.1.1.1\"); :set gc (\$gc . \";1.1.1.1\") } }; :if (\$g = \"\") do={ :set g \"1.0.0.1,9.9.9.9,8.8.8.8,2.185.239.133,1.1.1.1\"; :set gc \"1.0.0.1;9.9.9.9;8.8.8.8;2.185.239.133;1.1.1.1\" }; :if ([:tostr [/ip dns forwarders get [find name=General] dns-servers]] != \$gc) do={ /ip dns forwarders set [find name=General] dns-servers=\$g; :log warning (\"Failover DNS: General forwarder -> \" . \$g) }; :local seg \"1.0.0.1\"; :if (!\$e1) do={ :if (\$e2) do={ :set seg \"9.9.9.9\" } else={ :if (\$e3) do={ :set seg \"8.8.8.8\" } } }; :foreach r in=[/ip firewall nat find where (comment~\"^Failover DNS VPN-(Primary|Backup1|Backup2|Standby)\" || comment=\"DNS VPN\")] do={ :if ([:tostr [/ip firewall nat get \$r to-addresses]] != \$seg) do={ /ip firewall nat set \$r to-addresses=\$seg; :log warning (\"Failover DNS: segment DNS rule \" . [/ip firewall nat get \$r comment] . \" -> \" . \$seg) } } }{{ else }}:local s1 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Primary\"] status]; :local s2 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Backup1\"] status]; :local s3 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Backup2\"] status]; :local s6 [/tool netwatch get [find comment=\"Failover DNS probe Foreign\"] status]; :if (\$s1=\"unknown\" || \$s2=\"unknown\" || \$s3=\"unknown\" || \$s6=\"unknown\") do={ :log info \"Failover DNS: a probe has not reported yet, no change\" } else={ :local e1 (\$s1=\"up\"); :local e2 (\$s2=\"up\"); :local e3 (\$s3=\"up\"); :local f1 (\$s6=\"up\"); :local g \"\"; :local gc \"\"; :if (\$e1) do={ :if (\$g = \"\") do={ :set g \"1.0.0.1\"; :set gc \"1.0.0.1\" } else={ :set g (\$g . \",1.0.0.1\"); :set gc (\$gc . \";1.0.0.1\") } }; :if (\$e2) do={ :if (\$g = \"\") do={ :set g \"9.9.9.9\"; :set gc \"9.9.9.9\" } else={ :set g (\$g . \",9.9.9.9\"); :set gc (\$gc . \";9.9.9.9\") } }; :if (\$e3) do={ :if (\$g = \"\") do={ :set g \"8.8.8.8\"; :set gc \"8.8.8.8\" } else={ :set g (\$g . \",8.8.8.8\"); :set gc (\$gc . \";8.8.8.8\") } }; :if (\$f1) do={ :if (\$g = \"\") do={ :set g \"1.1.1.1\"; :set gc \"1.1.1.1\" } else={ :set g (\$g . \",1.1.1.1\"); :set gc (\$gc . \";1.1.1.1\") } }; :if (\$g = \"\") do={ :set g \"1.0.0.1,9.9.9.9,8.8.8.8,1.1.1.1\"; :set gc \"1.0.0.1;9.9.9.9;8.8.8.8;1.1.1.1\" }; :if ([:tostr [/ip dns forwarders get [find name=General] dns-servers]] != \$gc) do={ /ip dns forwarders set [find name=General] dns-servers=\$g; :log warning (\"Failover DNS: General forwarder -> \" . \$g) }; :local seg \"1.0.0.1\"; :if (!\$e1) do={ :if (\$e2) do={ :set seg \"9.9.9.9\" } else={ :if (\$e3) do={ :set seg \"8.8.8.8\" } } }; :foreach r in=[/ip firewall nat find where (comment~\"^Failover DNS VPN-(Primary|Backup1|Backup2|Standby)\" || comment=\"DNS VPN\")] do={ :if ([:tostr [/ip firewall nat get \$r to-addresses]] != \$seg) do={ /ip firewall nat set \$r to-addresses=\$seg; :log warning (\"Failover DNS: segment DNS rule \" . [/ip firewall nat get \$r comment] . \" -> \" . \$seg) } } }{{ end }}"
+/ip dns set servers=9.9.9.9,8.8.8.8,8.8.4.4
+/system script add name=Failover-dns-eval policy=read,write,test comment="Failover shared evaluator run by the Failover DNS probes" source="{{ if .DomesticEnabled }}:local s1 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Primary\"] status]; :local s2 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Backup1\"] status]; :local s3 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Backup2\"] status]; :local s4 [/tool netwatch get [find comment=\"Failover DNS probe Domestic-Alt\"] status]; :local s5 [/tool netwatch get [find comment=\"Failover DNS probe Domestic\"] status]; :local s6 [/tool netwatch get [find comment=\"Failover DNS probe Foreign\"] status]; :if (\$s1=\"unknown\" || \$s2=\"unknown\" || \$s3=\"unknown\" || \$s4=\"unknown\" || \$s5=\"unknown\" || \$s6=\"unknown\") do={ :log info \"Failover DNS: a probe has not reported yet, no change\" } else={ :local e1 (\$s1=\"up\"); :local e2 (\$s2=\"up\"); :local e3 (\$s3=\"up\"); :local d1 (\$s4=\"up\"); :local d2 (\$s5=\"up\"); :local f1 (\$s6=\"up\"); :local fw \"217.218.127.127\"; :if (!\$d2 && \$d1) do={ :set fw \"2.185.239.133\" }; :if ([:tostr [/ip dns forwarders get [find name=Domestic] dns-servers]] != \$fw) do={ /ip dns forwarders set [find name=Domestic] dns-servers=\$fw; :log warning (\"Failover DNS: .ir forwarder (Domestic) -> \" . \$fw) }; :local dom \"\"; :if (\$d2) do={ :set dom \"217.218.127.127\" } else={ :if (\$d1) do={ :set dom \"2.185.239.133\" } }; :local g \"\"; :local gc \"\"; :if (\$e1) do={ :if (\$g = \"\") do={ :set g \"9.9.9.9\"; :set gc \"9.9.9.9\" } else={ :set g (\$g . \",9.9.9.9\"); :set gc (\$gc . \";9.9.9.9\") } }; :if (\$e2) do={ :if (\$g = \"\") do={ :set g \"8.8.8.8\"; :set gc \"8.8.8.8\" } else={ :set g (\$g . \",8.8.8.8\"); :set gc (\$gc . \";8.8.8.8\") } }; :if (\$e3) do={ :if (\$g = \"\") do={ :set g \"8.8.4.4\"; :set gc \"8.8.4.4\" } else={ :set g (\$g . \",8.8.4.4\"); :set gc (\$gc . \";8.8.4.4\") } }; :if (\$dom != \"\") do={ :if (\$g = \"\") do={ :set g \$dom; :set gc \$dom } else={ :set g (\$g . \",\" . \$dom); :set gc (\$gc . \";\" . \$dom) } }; :if (\$f1) do={ :if (\$g = \"\") do={ :set g \"149.112.112.112\"; :set gc \"149.112.112.112\" } else={ :set g (\$g . \",149.112.112.112\"); :set gc (\$gc . \";149.112.112.112\") } }; :if (\$g = \"\") do={ :set g \"9.9.9.9,8.8.8.8,8.8.4.4,2.185.239.133,149.112.112.112\"; :set gc \"9.9.9.9;8.8.8.8;8.8.4.4;2.185.239.133;149.112.112.112\" }; :if ([:tostr [/ip dns forwarders get [find name=General] dns-servers]] != \$gc) do={ /ip dns forwarders set [find name=General] dns-servers=\$g; :log warning (\"Failover DNS: General forwarder -> \" . \$g) }; :local srv \"9.9.9.9,8.8.8.8,8.8.4.4\"; :local srvc \"9.9.9.9;8.8.8.8;8.8.4.4\"; :if (!\$e1 && !\$e2 && !\$e3 && !\$f1 && \$dom != \"\") do={ :set srv \$dom; :set srvc \$dom }; :if ([:tostr [/ip dns get servers]] != \$srvc) do={ /ip dns set servers=\$srv; /ip dns cache flush; :log warning (\"Failover DNS: router servers -> \" . \$srv) }; :local seg \"9.9.9.9\"; :if (!\$e1) do={ :if (\$e2) do={ :set seg \"8.8.8.8\" } else={ :if (\$e3) do={ :set seg \"8.8.4.4\" } } }; :foreach r in=[/ip firewall nat find where (comment~\"^Failover DNS VPN-(Primary|Backup1|Backup2|Standby)\" || comment=\"DNS VPN\")] do={ :if ([:tostr [/ip firewall nat get \$r to-addresses]] != \$seg) do={ /ip firewall nat set \$r to-addresses=\$seg; :log warning (\"Failover DNS: segment DNS rule \" . [/ip firewall nat get \$r comment] . \" -> \" . \$seg) } } }{{ else }}:local s1 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Primary\"] status]; :local s2 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Backup1\"] status]; :local s3 [/tool netwatch get [find comment=\"Failover DNS probe VPN-Backup2\"] status]; :local s6 [/tool netwatch get [find comment=\"Failover DNS probe Foreign\"] status]; :if (\$s1=\"unknown\" || \$s2=\"unknown\" || \$s3=\"unknown\" || \$s6=\"unknown\") do={ :log info \"Failover DNS: a probe has not reported yet, no change\" } else={ :local e1 (\$s1=\"up\"); :local e2 (\$s2=\"up\"); :local e3 (\$s3=\"up\"); :local f1 (\$s6=\"up\"); :local g \"\"; :local gc \"\"; :if (\$e1) do={ :if (\$g = \"\") do={ :set g \"9.9.9.9\"; :set gc \"9.9.9.9\" } else={ :set g (\$g . \",9.9.9.9\"); :set gc (\$gc . \";9.9.9.9\") } }; :if (\$e2) do={ :if (\$g = \"\") do={ :set g \"8.8.8.8\"; :set gc \"8.8.8.8\" } else={ :set g (\$g . \",8.8.8.8\"); :set gc (\$gc . \";8.8.8.8\") } }; :if (\$e3) do={ :if (\$g = \"\") do={ :set g \"8.8.4.4\"; :set gc \"8.8.4.4\" } else={ :set g (\$g . \",8.8.4.4\"); :set gc (\$gc . \";8.8.4.4\") } }; :if (\$f1) do={ :if (\$g = \"\") do={ :set g \"149.112.112.112\"; :set gc \"149.112.112.112\" } else={ :set g (\$g . \",149.112.112.112\"); :set gc (\$gc . \";149.112.112.112\") } }; :if (\$g = \"\") do={ :set g \"9.9.9.9,8.8.8.8,8.8.4.4,149.112.112.112\"; :set gc \"9.9.9.9;8.8.8.8;8.8.4.4;149.112.112.112\" }; :if ([:tostr [/ip dns forwarders get [find name=General] dns-servers]] != \$gc) do={ /ip dns forwarders set [find name=General] dns-servers=\$g; :log warning (\"Failover DNS: General forwarder -> \" . \$g) }; :local seg \"9.9.9.9\"; :if (!\$e1) do={ :if (\$e2) do={ :set seg \"8.8.8.8\" } else={ :if (\$e3) do={ :set seg \"8.8.4.4\" } } }; :foreach r in=[/ip firewall nat find where (comment~\"^Failover DNS VPN-(Primary|Backup1|Backup2|Standby)\" || comment=\"DNS VPN\")] do={ :if ([:tostr [/ip firewall nat get \$r to-addresses]] != \$seg) do={ /ip firewall nat set \$r to-addresses=\$seg; :log warning (\"Failover DNS: segment DNS rule \" . [/ip firewall nat get \$r comment] . \" -> \" . \$seg) } } }{{ end }}"
 /tool netwatch
-add comment="Failover DNS probe VPN-Primary" type=dns host=www.google.com dns-server=1.0.0.1 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
-add comment="Failover DNS probe VPN-Backup1" type=dns host=www.google.com dns-server=9.9.9.9 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
-add comment="Failover DNS probe VPN-Backup2" type=dns host=www.google.com dns-server=8.8.8.8 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
+add comment="Failover DNS probe VPN-Primary" type=dns host=www.google.com dns-server=9.9.9.9 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
+add comment="Failover DNS probe VPN-Backup1" type=dns host=www.google.com dns-server=8.8.8.8 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
+add comment="Failover DNS probe VPN-Backup2" type=dns host=www.google.com dns-server=8.8.4.4 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
 {{ if .DomesticEnabled }}
 add comment="Failover DNS probe Domestic-Alt" type=dns host=ns1.nic.ir dns-server=2.185.239.133 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
 add comment="Failover DNS probe Domestic" type=dns host=ns1.nic.ir dns-server=217.218.127.127 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
 {{ end }}
-add comment="Failover DNS probe Foreign" type=dns host=www.google.com dns-server=1.1.1.1 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
+add comment="Failover DNS probe Foreign" type=dns host=www.google.com dns-server=149.112.112.112 record-type=A interval=15s timeout=3s up-script="/system script run Failover-dns-eval" down-script="/system script run Failover-dns-eval"
 
 {{ range .FailoverSegments }}
 {{ template "failover_segment.tmpl" . }}

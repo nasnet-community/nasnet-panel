@@ -54,6 +54,18 @@ function addrWithPort(address?: string, port?: string): string {
   return address || port || '';
 }
 
+function uniqueValues(list?: string): string[] {
+  return list ? [...new Set(list.split(','))] : [];
+}
+
+function addressLines(address?: string, port?: string): string[] {
+  const addresses = uniqueValues(address);
+  const ports = uniqueValues(port);
+  if (addresses.length === 1 && ports.length === 1) return [addrWithPort(address, port)];
+  if (addresses.length === 0) return ports;
+  return [...addresses, ...ports.map((p) => `:${p}`)];
+}
+
 export function FirewallPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter(id);
@@ -153,9 +165,13 @@ export function FirewallPage() {
       key: 'src',
       header: t('firewall.columns.source'),
       render: (r) => {
-        const v = addrWithPort(r.srcAddress, r.srcPort);
-        return v ? (
-          <span className="font-mono text-xs/normal">{v}</span>
+        const lines = addressLines(r.srcAddress, r.srcPort);
+        return lines.length > 0 ? (
+          <span className="flex flex-col whitespace-nowrap font-mono text-xs/normal">
+            {lines.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </span>
         ) : (
           <span className="text-muted-foreground">{t('firewall.any')}</span>
         );
@@ -166,9 +182,13 @@ export function FirewallPage() {
       key: 'dst',
       header: t('firewall.columns.destination'),
       render: (r) => {
-        const v = addrWithPort(r.dstAddress, r.dstPort);
-        return v ? (
-          <span className="font-mono text-xs/normal">{v}</span>
+        const lines = addressLines(r.dstAddress, r.dstPort);
+        return lines.length > 0 ? (
+          <span className="flex flex-col whitespace-nowrap font-mono text-xs/normal">
+            {lines.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </span>
         ) : (
           <span className="text-muted-foreground">{t('firewall.any')}</span>
         );

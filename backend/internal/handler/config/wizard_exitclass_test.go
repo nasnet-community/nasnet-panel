@@ -56,7 +56,7 @@ func TestWizardWritesTheExitClassesAfterItsOwnRules(t *testing.T) {
 			t.Fatalf("domestic=%v: the exit classes are not in the script once", domestic)
 		}
 		// After the wizard's own routing rules, which it writes after removing every rule there was.
-		if own := strings.Index(out, `comment="Tunnel endpoints always leave via Foreign"`); own < 0 || own > at {
+		if own := strings.Index(out, `comment="Routing the Foreign-Foreign Link Routing Mark"`); own < 0 || own > at {
 			t.Errorf("domestic=%v: the exit classes come before the wizard's own rules", domestic)
 		}
 

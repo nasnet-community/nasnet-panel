@@ -18,15 +18,15 @@ func TestFindReservedConflict(t *testing.T) {
 		{"0.0.0.0", "0.0.0.0", ReservedUnspecified, "0.0.0.0 stands for any address"},
 		{"0.0.0.0/0", "0.0.0.0", ReservedUnspecified, "0.0.0.0/0 contains 0.0.0.0, which stands for any address"},
 		{"0.0.0.0/8", "0.0.0.0", ReservedUnspecified, "0.0.0.0/8 contains 0.0.0.0, which stands for any address"},
-		{"1.1.1.1", "1.1.1.1", ReservedPanelRoute, "1.1.1.1 is used in the panel's routes and connectivity checks"},
-		{"1.1.1.1/32", "1.1.1.1", ReservedPanelRoute, "1.1.1.1 is used in the panel's routes and connectivity checks"},
+		{"149.112.112.112", "149.112.112.112", ReservedPanelRoute, "149.112.112.112 is used in the panel's routes and connectivity checks"},
+		{"149.112.112.112/32", "149.112.112.112", ReservedPanelRoute, "149.112.112.112 is used in the panel's routes and connectivity checks"},
 		{
-			"1.1.0.0/16", "1.1.1.1", ReservedPanelRoute,
-			"1.1.0.0/16 contains 1.1.1.1, which the panel uses in its routes and connectivity checks",
+			"149.112.0.0/16", "149.112.112.112", ReservedPanelRoute,
+			"149.112.0.0/16 contains 149.112.112.112, which the panel uses in its routes and connectivity checks",
 		},
 		{
-			"1.0.0.0/24", "1.0.0.1", ReservedPanelRoute,
-			"1.0.0.0/24 contains 1.0.0.1, which the panel uses in its routes and connectivity checks",
+			"9.9.9.0/24", "9.9.9.9", ReservedPanelRoute,
+			"9.9.9.0/24 contains 9.9.9.9, which the panel uses in its routes and connectivity checks",
 		},
 		{
 			"217.218.0.0/16", "217.218.127.127", ReservedPanelRoute,

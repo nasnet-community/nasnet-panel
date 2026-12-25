@@ -314,11 +314,11 @@ func HandleListBridgePorts(c echo.Context) error {
 
 // HandleUpdateWANInterface reconfigures a physical interface as a foreign or domestic WAN.
 // It removes the old WAN assignment of the same type, restores it to the LAN bridge, then
-// wires the new interface: macvlan, interface-list membership, DHCP client, and routes.
+// wires the new interface: interface-list membership, DHCP client, and routes.
 //
 // @Summary Update WAN Interface
 // @Description Reassign a physical interface as foreign or domestic WAN using the change_wan template.
-// @Description Optional ip is empty or "dhcp" for a DHCP client, or an IPv4 address with an optional prefix to set statically on the macvlan.
+// @Description Optional ip is empty or "dhcp" for a DHCP client, or an IPv4 address with an optional prefix to set statically on the interface.
 // @Description A wifi interface requires ssid and a password of at least 8 characters. Other interfaces must not send them.
 // @Description Optional gateway defaults to the first address of the network and is only valid with a static ip.
 // @Tags Interface
@@ -466,7 +466,7 @@ func HandleGetWAN(c echo.Context) error {
 }
 
 // HandleDeleteWAN removes the WAN assignment of an interface and returns it to the LAN.
-// It removes the macvlan with its DHCP client, address, interface-list membership and routes,
+// It removes the interface's DHCP client, address, interface-list membership and routes,
 // then restores the interface and its bridge port.
 //
 // @Summary Delete WAN Interface

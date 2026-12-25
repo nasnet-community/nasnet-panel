@@ -47,10 +47,10 @@ const FORWARDER_TYPES: readonly DnsForwarderType[] = [
 ];
 
 const IP_PLACEHOLDERS: Record<DnsForwarderType, string> = {
-  'VPN-Primary': '1.0.0.1',
-  'VPN-Backup1': '9.9.9.9',
-  'VPN-Backup2': '8.8.8.8',
-  Foreign: '1.1.1.1',
+  'VPN-Primary': '9.9.9.9',
+  'VPN-Backup1': '8.8.8.8',
+  'VPN-Backup2': '8.8.4.4',
+  Foreign: '149.112.112.112',
   Domestic: '217.218.127.127',
 };
 
@@ -239,7 +239,9 @@ export function DNSChangeDialog({
                 setWarning(null);
               }}
               placeholder={
-                isForwarderType(forwarder.name) ? IP_PLACEHOLDERS[forwarder.name] : '1.1.1.1'
+                isForwarderType(forwarder.name)
+                  ? IP_PLACEHOLDERS[forwarder.name]
+                  : '149.112.112.112'
               }
               disabled={busy}
             />

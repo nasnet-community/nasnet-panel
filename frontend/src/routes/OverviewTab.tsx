@@ -128,6 +128,11 @@ const VPN_DOT = 'flex-none animate-vpn-dot-pulse motion-reduce:animate-none';
 const ROW_ADDRESS =
   'flex-[0_0_100%] ps-4 text-sm/normal text-muted-foreground [overflow-wrap:anywhere]';
 
+function vpnDotStatus(client: VPNActiveClient): 'online' | 'offline' | 'unknown' {
+  if (client.disabled) return 'unknown';
+  return client.running ? 'online' : 'offline';
+}
+
 const OVERVIEW_REFRESH_MS = 3000;
 const GRAPH_REFRESH_MS = 10_000;
 const DEFAULT_TRAFFIC_INTERFACE = 'ether1';
@@ -669,7 +674,13 @@ export function OverviewTab() {
               <div className={ROW_LIST}>
                 {vpnClients.map((c) => (
                   <div key={`${c.protocol}-${c.id}`} className={ADDRESS_ROW}>
-                    <StatusDot $status="online" className={VPN_DOT} aria-hidden />
+                    <StatusDot
+                      $status={vpnDotStatus(c)}
+                      className={vpnDotStatus(c) === 'online' ? VPN_DOT : 'flex-none'}
+                      data-status={vpnDotStatus(c)}
+                      aria-hidden
+                    />
+                    <span className="sr-only">{t(`network.vpnStatus.${vpnDotStatus(c)}`)}</span>
                     <span className={ADDRESS_ROW_NAME} title={c.name}>
                       {c.name}
                     </span>

@@ -8,6 +8,8 @@ const (
 	NetwatchHostTypeDomestic NetwatchHostType = "domestic"
 )
 
+const netStatusPartial = "partial"
+
 // netwatchHostTypeOrder is the order GET /api/net/status returns the types in.
 var netwatchHostTypeOrder = []NetwatchHostType{NetwatchHostTypeForeign, NetwatchHostTypeDomestic, NetwatchHostTypeVPN}
 

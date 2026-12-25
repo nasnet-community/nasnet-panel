@@ -5,7 +5,7 @@ export type NetHostType = 'foreign' | 'vpn' | 'domestic' | '';
 
 export interface NetStatusEntry {
   host: string;
-  status: string;
+  status: 'up' | 'partial' | 'down' | 'unknown';
   since: string;
   type: NetHostType;
 }

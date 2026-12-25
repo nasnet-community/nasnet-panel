@@ -85,7 +85,13 @@ module.exports = (_env, argv) => {
       port: Number(process.env.PORT || 3000),
       host: '0.0.0.0',
       hot: true,
-      client: { overlay: { errors: true, warnings: false } },
+      client: {
+        overlay: {
+          errors: true,
+          warnings: false,
+          runtimeErrors: (error) => !String(error?.message).startsWith('ResizeObserver loop'),
+        },
+      },
       static: [
         {
           directory: path.resolve(__dirname, 'public'),

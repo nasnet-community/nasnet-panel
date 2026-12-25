@@ -76,7 +76,7 @@ type DomesticAddressResponse struct {
 // link, or "netwatch" for a host that Netwatch monitors on the router.
 type DomesticAddressConflictResponse struct {
 	Address  string         `json:"address"  example:"1.1.0.0/16"`
-	Conflict string         `json:"conflict" example:"1.1.1.1"`
+	Conflict string         `json:"conflict" example:"149.112.112.112"`
 	Reason   ReservedReason `json:"reason"   example:"panelRoute"`
 }
 

@@ -88,14 +88,14 @@ export interface SystemOverview {
   vpnTunnels: number;
 }
 
-type VPNClientProtocolLabel = 'l2tp-client' | 'pptp-client' | 'ovpn-client' | 'sstp-client';
-
-export type VPNProtocolLabel = 'ppp' | 'wireguard' | 'ipsec' | VPNClientProtocolLabel;
+export type VPNProtocolLabel = 'wireguard' | 'openvpn' | 'l2tp' | 'sstp' | 'pptp';
 
 export interface VPNActiveClient {
   id: string;
   protocol: VPNProtocolLabel;
   name: string;
+  running?: boolean;
+  disabled?: boolean;
   service?: string;
   address?: string;
   uptime?: string;

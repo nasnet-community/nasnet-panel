@@ -91,6 +91,30 @@ test.describe('Overview connectivity card', () => {
     await expect(page.getByTestId('connectivity-domestic')).toContainText('Healthy');
   });
 
+  test('marks a link with only some probes up as partial', async ({
+    page,
+    context,
+    resetMocks,
+    seedRouter,
+    mockOverviewBackend,
+  }) => {
+    await resetMocks();
+    await seedRouter({ id: ROUTER_ID, name: 'Conn Router', host: '10.0.0.20' });
+    await mockOverviewBackend({ id: ROUTER_ID });
+    await mockNetStatus(context, [
+      netProbe('foreign', 'up'),
+      netProbe('domestic', 'up'),
+      netProbe('vpn', 'partial'),
+    ]);
+
+    await page.goto(`/router/${ROUTER_ID}`);
+
+    const vpnRow = page.getByTestId('connectivity-vpn');
+    await expect(vpnRow).toContainText('PARTIAL');
+    await expect(vpnRow).toContainText('Degraded');
+    await expect(page.getByTestId('connectivity-foreign')).toContainText('Healthy');
+  });
+
   test('keeps rows without data when the probe response is empty', async ({
     page,
     context,

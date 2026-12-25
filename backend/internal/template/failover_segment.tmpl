@@ -13,10 +13,12 @@ add interface={{ .Bridge }} list={{ .ListName }} comment="Failover pinned {{ .Na
 add action=lookup-only-in-table src-address={{ .Gateway }}/32 dst-address={{ .Subnet }} table=main comment="Failover pinned {{ .Name }} router"
 add action=lookup-only-in-table src-address={{ .Subnet }} table={{ .Table }} comment="Failover pinned {{ .Name }} SRC"
 add action=lookup-only-in-table routing-mark={{ .Table }} table={{ .Table }} comment="Failover pinned {{ .Name }} mark"
-/ip firewall mangle add chain=prerouting action=mark-routing new-routing-mark={{ .Table }} passthrough=no src-address-list={{ .ListName }} comment="Failover pinned {{ .Name }} routing"
+/ip firewall mangle
+add chain=prerouting action=mark-connection connection-mark=no-mark new-connection-mark=c-{{ .Table }} passthrough=yes src-address-list={{ .ListName }} comment="Failover pinned {{ .Name }} routing"
+add chain=prerouting action=mark-routing connection-mark=c-{{ .Table }} new-routing-mark={{ .Table }} passthrough=no comment="Failover pinned {{ .Name }} routing"
 /ip route
 add blackhole dst-address=0.0.0.0/0 distance=99 routing-table={{ .Table }} comment="Failover pinned {{ .Name }} blackhole"
 /ip nat-pmp interfaces add interface={{ .Bridge }} type=internal
 /ip firewall nat
-add chain=dstnat action=dst-nat protocol=udp dst-port=53 src-address-list={{ .ListName }} to-addresses=1.0.0.1 comment="Failover DNS {{ .Name }}"
-add chain=dstnat action=dst-nat protocol=tcp dst-port=53 src-address-list={{ .ListName }} to-addresses=1.0.0.1 comment="Failover DNS {{ .Name }}"
+add chain=dstnat action=dst-nat protocol=udp dst-port=53 src-address-list={{ .ListName }} to-addresses=9.9.9.9 comment="Failover DNS {{ .Name }}"
+add chain=dstnat action=dst-nat protocol=tcp dst-port=53 src-address-list={{ .ListName }} to-addresses=9.9.9.9 comment="Failover DNS {{ .Name }}"

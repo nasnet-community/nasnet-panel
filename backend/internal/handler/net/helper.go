@@ -28,16 +28,30 @@ func netwatchTarget(item *routeros.NetwatchItem) string {
 }
 
 // pickNetwatchStatuses returns one probe per type: the one whose address has an active route,
-// then the one that is up, then the one with the lowest rank. A type without probes is left out.
+// then the one that is up, then the one with the lowest rank. Its status is that of all the
+// probes of the type together. A type without probes is left out.
 func pickNetwatchStatuses(items []routeros.NetwatchItem, routes []routeros.IPRouteInfo) []NetStatusResponse {
 	activeTargets := activeRouteTargets(routes)
 
 	best := make(map[NetwatchHostType]*netwatchCandidate, len(netwatchHostTypeOrder))
+	tallies := make(map[NetwatchHostType]netwatchTally, len(netwatchHostTypeOrder))
 	for i := range items {
 		item := &items[i]
 		known, ok := netwatchComments[item.Comment]
 		if !ok {
 			continue
+		}
+
+		if !item.Disabled {
+			tally := tallies[known.hostType]
+			tally.total++
+			switch item.Status {
+			case routeros.NetwatchStatusUp:
+				tally.up++
+			case routeros.NetwatchStatusDown:
+				tally.down++
+			}
+			tallies[known.hostType] = tally
 		}
 
 		target := netwatchTarget(item)
@@ -61,10 +75,24 @@ func pickNetwatchStatuses(items []routeros.NetwatchItem, routes []routeros.IPRou
 	picked := make([]NetStatusResponse, 0, len(best))
 	for _, hostType := range netwatchHostTypeOrder {
 		if candidate, ok := best[hostType]; ok {
+			candidate.response.Status = tallyStatus(tallies[hostType])
 			picked = append(picked, candidate.response)
 		}
 	}
 	return picked
+}
+
+func tallyStatus(tally netwatchTally) string {
+	switch {
+	case tally.total > 0 && tally.up == tally.total:
+		return string(routeros.NetwatchStatusUp)
+	case tally.up > 0:
+		return netStatusPartial
+	case tally.down > 0:
+		return string(routeros.NetwatchStatusDown)
+	default:
+		return string(routeros.NetwatchStatusUnknown)
+	}
 }
 
 func betterNetwatchCandidate(a, b *netwatchCandidate) bool {

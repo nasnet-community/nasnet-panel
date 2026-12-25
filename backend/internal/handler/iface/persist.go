@@ -43,6 +43,10 @@ func persistNetworkConfigWhenDone(client *routeros.Client, variable, token strin
 		return
 	}
 
+	if err := client.SyncVPNEndpointRoutes(); err != nil {
+		log.Printf("[vpn-endpoints] Failed to route the VPN servers via Foreign: %v", err)
+	}
+
 	cfg, err := dbsync.RouterNetworkConfig(client)
 	if err != nil {
 		log.Printf("Failed to read the network configuration for the database: %v", err)

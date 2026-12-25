@@ -45,7 +45,7 @@ const (
 	lanBaselineRsc    = "nasnet-lan-baseline.rsc"
 	lanBaselineRemote = panelDir + "/" + lanBaselineRsc
 
-	fallbackDNSServers = "1.1.1.1,1.0.0.1"
+	fallbackDNSServers = "149.112.112.112,9.9.9.9"
 	dnsSettleDelay     = 3 * time.Second
 
 	commentTag        = "nasnet-panel-installer"

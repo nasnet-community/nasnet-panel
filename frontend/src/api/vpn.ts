@@ -12,6 +12,7 @@ export interface VPNClientResponse {
   id: string;
   name: string;
   type: string;
+  protocol: string;
   running: boolean;
   disabled: boolean;
   mtu: number;

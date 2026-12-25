@@ -9,17 +9,24 @@ import (
 	"nasnet-panel/pkg/routeros"
 )
 
-// vpnStatusCheckIP is the well-known address pinged through a VPN client
-// interface to verify reachability and measure round-trip time, in place of
-// a peer's own endpoint address (which may not be reachable once the tunnel
-// is up). Used across VPN client types, not just WireGuard.
-const vpnStatusCheckIP = "1.0.0.1"
+// vpnLatencyIP is pinged through every VPN client, so their round-trip times can be compared.
+const vpnLatencyIP = "1.1.1.1"
+
+const (
+	vpnPingRefreshAfter   = 10 * time.Second
+	vpnPingMaxAge         = time.Minute
+	vpnPingRefreshTimeout = 20 * time.Second
+	vpnPingAttempts       = 3
+)
+
+var vpnPings = vpnPingCache{results: make(map[string]vpnPingResult), refreshing: make(map[string]bool)}
 
 const (
 	claimClientPrefix     = "L2TP-VPN-"
 	claimWireGuardPrefix  = "WG-VPN-"
 	claimWireGuardPeerSuf = "-peer"
 	claimProfileName      = "default"
+	vpnClientSettingsPath = "/api/vpn/clients/:name"
 	vrfTunnelEndsName     = "VRF-TunnelEnds"
 	vrfTunnelEnds         = "@" + vrfTunnelEndsName
 
@@ -87,7 +94,7 @@ const wireGuardNameGenerationAttempts = 10
 
 // wireGuardRecentHandshakeThreshold is how recent a peer's last handshake
 // must be for the interface to be considered actively connected.
-const wireGuardRecentHandshakeThreshold = 4 * time.Minute
+const wireGuardRecentHandshakeThreshold = 3 * time.Minute
 
 // wireGuardPeerCreationLocks holds one *sync.Mutex per WireGuard interface
 // name, lazily created. Locking on the interface name (rather than a single

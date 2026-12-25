@@ -23,15 +23,15 @@ test.describe('DNS page (forwarders + Family DNS)', () => {
 
     const rows = table.getByRole('row');
     await expect(rows.nth(1)).toContainText('VPN Primary');
-    await expect(rows.nth(1)).toContainText('1.0.0.1');
-    await expect(rows.nth(1)).toContainText('Cloudflare Secondary');
+    await expect(rows.nth(1)).toContainText('9.9.9.9');
+    await expect(rows.nth(1)).toContainText('Quad9 DNS');
     await expect(rows.nth(2)).toContainText('VPN Backup 1');
-    await expect(rows.nth(2)).toContainText('9.9.9.9');
-    await expect(rows.nth(2)).toContainText('Quad9 DNS');
+    await expect(rows.nth(2)).toContainText('8.8.8.8');
+    await expect(rows.nth(2)).toContainText('Google Primary');
     await expect(rows.nth(3)).toContainText('VPN Backup 2');
-    await expect(rows.nth(3)).toContainText('8.8.8.8');
-    await expect(rows.nth(3)).toContainText('Google Primary');
-    await expect(table).toContainText('Cloudflare Primary');
+    await expect(rows.nth(3)).toContainText('8.8.4.4');
+    await expect(rows.nth(3)).toContainText('Google Secondary');
+    await expect(table).toContainText('149.112.112.112');
     await expect(table).toContainText('ICT DNS');
     await expect(table).not.toContainText('VPN-Primary');
   });
@@ -95,7 +95,7 @@ test.describe('DNS page (forwarders + Family DNS)', () => {
     await page.goto('/router/rtr_ok/dns');
 
     const table = page.getByRole('table');
-    await expect(table).toContainText('1.1.1.1');
+    await expect(table).toContainText('149.112.112.112');
 
     await familySwitch(page).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Enable', exact: true }).click();
@@ -150,9 +150,9 @@ test.describe('DNS page (forwarders + Family DNS)', () => {
     expect(changeCalls).toHaveLength(0);
 
     const table = page.getByRole('table');
-    await expect(table).toContainText('1.1.1.1');
-    await expect(table).toContainText('9.9.9.9');
+    await expect(table).toContainText('149.112.112.112');
     await expect(table).toContainText('8.8.8.8');
+    await expect(table).toContainText('8.8.4.4');
     await expect(table).not.toContainText('208.67.222.123');
     await expect(toggle).not.toBeChecked();
     await expect(page.getByTestId('dns-family-status')).toHaveText('Family DNS is off');

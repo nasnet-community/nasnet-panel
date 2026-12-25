@@ -10,7 +10,7 @@
     :local lanDhcpName "DHCP-Split"
     :local wanPort "ether1"
     :local containerSubnet "192.168.50.0/24"
-    :local containerDNS "1.0.0.1"
+    :local containerDNS "9.9.9.9"
     :local tag "nasnet-panel-baseline"
     :local failed false
 
@@ -190,7 +190,7 @@
         :local dynamicDNS [/ip/dns get dynamic-servers]
         :local dohServer [/ip/dns get use-doh-server]
         :if (([:len $staticDNS] = 0) && ([:len $dynamicDNS] = 0) && ([:len $dohServer] = 0)) do={
-            /ip/dns set servers=1.1.1.1,1.0.0.1
+            /ip/dns set servers=149.112.112.112,9.9.9.9
         }
         /ip/dns set allow-remote-requests=yes
     } do={

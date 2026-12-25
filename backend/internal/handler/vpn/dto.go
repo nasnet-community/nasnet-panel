@@ -27,6 +27,18 @@ type OvpnServerPool struct {
 	cleanupStartedMu sync.Mutex
 }
 
+type vpnPingResult struct {
+	pingTime   string
+	dropped    bool
+	measuredAt time.Time
+}
+
+type vpnPingCache struct {
+	mu         sync.Mutex
+	results    map[string]vpnPingResult
+	refreshing map[string]bool
+}
+
 // SstpServerTask tracks the status and progress of an SSTP server creation task.
 type SstpServerTask struct {
 	ID            string
@@ -76,6 +88,7 @@ type VPNClientResponse struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
 	Type         string `json:"type" example:"ovpn-out"`
+	Protocol     string `json:"protocol" example:"openvpn"`
 	Running      bool   `json:"running"`
 	Disabled     bool   `json:"disabled"`
 	MTU          int    `json:"mtu,omitempty"`
@@ -672,12 +685,13 @@ type ClaimVPNResponse struct {
 	Fallback1 string `json:"fallback1" example:"ai4mo.vpn.s4i.co"`
 	Fallback2 string `json:"fallback2" example:"vav9r.vpn.s4i.co"`
 
-	WireGuard *ClaimWireGuardResponse `json:"wireguard,omitempty"`
+	WireGuard []ClaimWireGuardResponse `json:"wireguard,omitempty"`
 }
 
-// ClaimWireGuardResponse is the account's WireGuard tunnel as the router uses it: the peer's endpoint
-// is the primary server, and Config is the wg-quick file with that endpoint. Every other server uses the same tunnel with itself as the endpoint.
+// ClaimWireGuardResponse is one of the account's WireGuard tunnels as the router uses it: Endpoint is the
+// server the tunnel connects to, and Config is its wg-quick file.
 type ClaimWireGuardResponse struct {
+	Slot           string `json:"slot" example:"primary"`
 	PrivateKey     string `json:"privateKey" example:"rywPuiesQLS2q4MRduj0XtdlBFMUuI7wQ2JHUKWfWx4="`
 	PresharedKey   string `json:"presharedKey,omitempty"`
 	PublicKey      string `json:"publicKey" example:"K7GoBDOGvyCJ+1Ods7Edu3/h6c50wh5GfdLcNL4x2Q0="`

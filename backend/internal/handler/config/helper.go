@@ -397,6 +397,7 @@ func reconfigExtras(ctx context.Context, client *routeros.Client, conn *sqlx.DB,
 		{"Restoring the OpenVPN users", func() []error { return restoreOvpnUsers(client, stored.VPNUsers) }},
 		{"Restoring VPN users", func() []error { return restoreVPNUsers(client, stored.VPNUsers) }},
 		{"Restoring WireGuard interfaces", func() []error { return restoreWireGuardInterfaces(client, stored.WireGuards, plan.livePorts) }},
+		{"Routing the VPN servers via Foreign", func() []error { return []error{client.SyncVPNEndpointRoutes()} }},
 		{"Restoring failover routes", func() []error { return failover.Restore(client, userFailoverRows(stored.FailoverInterfaces)) }},
 		{"Saving the failover VPN clients", func() []error {
 			errs := saveFailoverClients(ctx, client, conn, stored, plan.vpnClients)
@@ -1238,7 +1239,7 @@ func fetchVPNClients(ctx context.Context, userID string) []VPNClient {
 }
 
 func accountWireGuard(account *nasnetapi.VPNAccount, server string) *nasnetapi.WireGuardSetup {
-	if account == nil || account.WireGuard == nil {
+	if account == nil || len(account.WireGuard) == 0 {
 		return nil
 	}
 	setup, err := account.WireGuardSetup(server)
@@ -1509,10 +1510,6 @@ func restoreWireGuardInterfaces(client *routeros.Client, interfaces []db.WireGua
 		}
 		if wg.Comment != "" {
 			config.Comment = &wg.Comment
-		}
-		if wg.Type == db.WireGuardTypeClient {
-			vrf := reconfigTunnelVRF
-			config.VRF = &vrf
 		}
 		created, err := client.CreateWireGuardInterface(config)
 		if err != nil {

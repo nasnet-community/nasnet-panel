@@ -131,7 +131,6 @@ type WANResponse struct {
 	WANType       string  `json:"wanType"`
 	Interface     string  `json:"interface"`
 	InterfaceType string  `json:"interfaceType"`
-	Macvlan       string  `json:"macvlan,omitempty"`
 	SSID          *string `json:"ssid,omitempty"`
 	Password      *string `json:"password,omitempty"`
 	AuthType      string  `json:"authType,omitempty"`
@@ -152,7 +151,6 @@ type removeWANTemplateData struct {
 
 type wanData struct {
 	wifis       []routeros.WifiInfo
-	macvlans    []routeros.MacvlanInfo
 	dhcpClients []routeros.DHCPClientInfo
 	addresses   []routeros.IPAddressInfo
 	routes      []routeros.IPRouteInfo

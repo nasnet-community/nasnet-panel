@@ -30,7 +30,7 @@
 
     :local nasnetDir "nasnet-panel"
     :local wizardSuccessFile ($nasnetDir . "/nasnet-panel-base-config-success.txt")
-    :local internetTestIP "1.1.1.1"
+    :local internetTestIP "149.112.112.112"
     :local dnsTestDomain "one.one.one.one"
     :local iranProbeIP1 "217.218.127.127"
     :local iranProbeIP2 "217.218.155.155"
@@ -213,9 +213,9 @@
             :set foreignLinkFound 1
             :put ("Foreign / Starlink interface: " . $foreignName)
             :do {
-                /tool ping address=1.1.1.1 count=5 interval=500ms interface=$foreignName
+                /tool ping address=149.112.112.112 count=5 interval=500ms interface=$foreignName
             } on-error={
-                :put ("FAIL: Could not ping 1.1.1.1 via " . $foreignName)
+                :put ("FAIL: Could not ping 149.112.112.112 via " . $foreignName)
             }
         }
     }
@@ -249,9 +249,9 @@
         :set vpnClientFound 1
         :put ("L2TP client interface: " . $l2tpName)
         :do {
-            /tool ping address=1.0.0.1 count=5 interval=500ms interface=$l2tpName
+            /tool ping address=9.9.9.9 count=5 interval=500ms interface=$l2tpName
         } on-error={
-            :put ("FAIL: Could not ping 1.0.0.1 via L2TP client " . $l2tpName)
+            :put ("FAIL: Could not ping 9.9.9.9 via L2TP client " . $l2tpName)
         }
     }
     :foreach wgId in=[/interface wireguard find where disabled=no] do={
@@ -259,9 +259,9 @@
         :set vpnClientFound 1
         :put ("WireGuard interface: " . $wgName)
         :do {
-            /tool ping address=1.0.0.1 count=5 interval=500ms interface=$wgName
+            /tool ping address=9.9.9.9 count=5 interval=500ms interface=$wgName
         } on-error={
-            :put ("FAIL: Could not ping 1.0.0.1 via WireGuard interface " . $wgName)
+            :put ("FAIL: Could not ping 9.9.9.9 via WireGuard interface " . $wgName)
         }
     }
     :if ($vpnClientFound = 0) do={
