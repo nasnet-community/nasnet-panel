@@ -13,6 +13,7 @@ import (
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/sftp"
+	"nasnet-panel/pkg/sntp"
 
 	"github.com/labstack/echo/v4"
 )
@@ -45,6 +46,80 @@ func HandleGetSystemInfo(c echo.Context) error {
 
 	response := ToSystemInfoResponse(info)
 	return common.SuccessResponse(c, http.StatusOK, "System information retrieved", response)
+}
+
+// HandleGetSystemTime godoc
+// @Summary Get system time
+// @Description Retrieve the router's date, time and time zone together with the state of its NTP client
+// @Tags System
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} TimeResponse "System time"
+// @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Failure 500 {object} map[string]interface{} "Internal server error"
+// @Router /api/system/time [get].
+func HandleGetSystemTime(c echo.Context) error {
+	client, err := common.GetRouterOSClient(c)
+	if err != nil {
+		return err
+	}
+
+	clock, err := client.GetClockInfo()
+	if err != nil {
+		if common.IsCredentialError(err) {
+			return common.ErrorResponse(c, http.StatusUnauthorized, "Invalid RouterOS credentials", err)
+		}
+		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to get system clock", err)
+	}
+	clockReadAt := time.Now()
+
+	ntp, err := client.GetNTPConfig()
+	if err != nil {
+		if common.IsCredentialError(err) {
+			return common.ErrorResponse(c, http.StatusUnauthorized, "Invalid RouterOS credentials", err)
+		}
+		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to get NTP client", err)
+	}
+
+	servers := ntp.Servers
+	if len(servers) == 0 {
+		servers = defaultNTPServers
+	}
+	trueTime, ok := ntpReference.now(c.Request().Context(), servers, sntp.Query)
+	if ok {
+		// Asking the NTP server takes time, so go back to the moment the router's clock was read.
+		trueTime = trueTime.Add(-time.Since(clockReadAt))
+	}
+
+	return common.SuccessResponse(c, http.StatusOK, "System time retrieved", ToTimeResponse(clock, ntp, trueTime))
+}
+
+// HandleSyncSystemTime godoc
+// @Summary Synchronize system time
+// @Description Disable and enable the router's NTP client so that it synchronizes again. A client without a
+// @Description server is given pool.ntp.org, time.cloudflare.com and time.google.com. Synchronizing takes a
+// @Description moment after the response; follow it with GET /api/system/time.
+// @Tags System
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} map[string]interface{} "Synchronization started"
+// @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Failure 500 {object} map[string]interface{} "Internal server error"
+// @Router /api/system/time/sync [post].
+func HandleSyncSystemTime(c echo.Context) error {
+	client, err := common.GetRouterOSClient(c)
+	if err != nil {
+		return err
+	}
+
+	if err := client.RestartNTPClient(defaultNTPServers); err != nil {
+		if common.IsCredentialError(err) {
+			return common.ErrorResponse(c, http.StatusUnauthorized, "Invalid RouterOS credentials", err)
+		}
+		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to synchronize the time", err)
+	}
+
+	return common.SuccessResponse(c, http.StatusOK, "Time synchronization started", nil)
 }
 
 // HandleGetSystemIdentity godoc

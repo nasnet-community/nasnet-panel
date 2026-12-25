@@ -48,10 +48,13 @@ type Identity struct {
 }
 
 type NTPConfig struct {
-	Enabled bool
-	Servers []string
-	Mode    string // broadcast, manycast, unicast
-	Comment string
+	Enabled      bool
+	Servers      []string
+	Mode         string // broadcast, manycast, unicast
+	Comment      string
+	Status       string
+	SyncedServer string
+	SystemOffset string
 }
 
 type LogConfig struct {
@@ -275,10 +278,35 @@ func (c *Client) GetNTPConfig() (*NTPConfig, error) {
 	}
 
 	return &NTPConfig{
-		Enabled: parseRouterOSBool(result["enabled"]),
-		Mode:    result["mode"],
-		Comment: result["comment"],
+		Enabled:      parseRouterOSBool(result["enabled"]),
+		Mode:         result["mode"],
+		Comment:      result["comment"],
+		Status:       result["status"],
+		SyncedServer: result["synced-server"],
+		Servers:      splitList(result["servers"]),
+		SystemOffset: result["system-offset"],
 	}, nil
+}
+
+// RestartNTPClient disables and enables the NTP client, which makes it synchronize again. When the client
+// has no server of its own, it is given defaultServers.
+func (c *Client) RestartNTPClient(defaultServers []string) error {
+	result, err := c.GetFirst("/system/ntp/client")
+	if err != nil {
+		return fmt.Errorf("failed to get NTP config: %w", err)
+	}
+	enable := []string{"=enabled=yes"}
+	if result["servers"] == "" {
+		enable = append(enable, "=servers="+strings.Join(defaultServers, ","))
+	}
+
+	if _, err := c.Set("/system/ntp/client", "=enabled=no"); err != nil {
+		return fmt.Errorf("failed to disable the NTP client: %w", err)
+	}
+	if _, err := c.Set("/system/ntp/client", enable...); err != nil {
+		return fmt.Errorf("failed to enable the NTP client: %w", err)
+	}
+	return nil
 }
 
 func (c *Client) SetNTPConfig(config NTPConfig) error {
@@ -687,4 +715,11 @@ func (c *Client) InstallUpdate() (*UpdateInstallResult, error) {
 		InstalledVersion: checkResult.InstalledVersion,
 		LatestVersion:    checkResult.LatestVersion,
 	}, nil
+}
+
+func splitList(list string) []string {
+	if list == "" {
+		return nil
+	}
+	return strings.Split(list, ",")
 }

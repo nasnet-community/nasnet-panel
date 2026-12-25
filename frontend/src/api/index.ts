@@ -61,6 +61,9 @@ export {
   type InterfaceResponse,
   type EthernetInterfaceResponse,
   type IpAddressResponse,
+  fetchSystemTime,
+  syncSystemTime,
+  type SystemTimeResponse,
 } from './system';
 export {
   fetchWifiInterfaces,

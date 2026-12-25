@@ -1,6 +1,7 @@
 package system
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net"
@@ -458,4 +459,74 @@ func normalizeSchedulerInterval(value string) (string, error) {
 	}
 
 	return "", fmt.Errorf("invalid interval %q: expected e.g. 1w2d, 1d12h30m, 10m, 1d 00:00:00 or HH:MM:SS", value)
+}
+
+// now returns the true time, asking the first of servers that answers when the last answer is too old.
+// It reports false when the time was never read.
+func (r *referenceClock) now(
+	ctx context.Context, servers []string, query func(context.Context, string, time.Duration) (time.Time, error),
+) (time.Time, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	stale := r.readAt.IsZero() || time.Since(r.readAt) >= referenceClockMaxAge
+	if stale && time.Since(r.failedAt) >= referenceClockRetryAfter {
+		for _, server := range servers {
+			ntpTime, err := query(ctx, server, referenceClockTimeout)
+			if err != nil {
+				log.Printf("failed to read the time from %s: %v", server, err)
+				continue
+			}
+			r.ntpTime, r.readAt = ntpTime, time.Now()
+			break
+		}
+		// A request that was given up says nothing about the servers, so the next one asks again.
+		if ctx.Err() == nil && (r.readAt.IsZero() || time.Since(r.readAt) >= referenceClockMaxAge) {
+			r.failedAt = time.Now()
+		}
+	}
+	if r.readAt.IsZero() {
+		return time.Time{}, false
+	}
+	return r.ntpTime.Add(time.Since(r.readAt)), true
+}
+
+// routerClockOffset is how far the router's clock is ahead of trueTime.
+func routerClockOffset(clock *routeros.ClockInfo, trueTime time.Time) (time.Duration, error) {
+	routerTime, err := time.Parse("2006-01-02 15:04:05 -07:00", clock.Date+" "+clock.Time+" "+clock.GmtOffset)
+	if err != nil {
+		return 0, fmt.Errorf("failed to read the router clock: %w", err)
+	}
+	return routerTime.Sub(trueTime), nil
+}
+
+// ToTimeResponse joins the router's clock and NTP client into one response. The argument trueTime is
+// the time read from an NTP server, or zero when none answered, which leaves the NTP client's own offset to judge by.
+func ToTimeResponse(clock *routeros.ClockInfo, ntp *routeros.NTPConfig, trueTime time.Time) TimeResponse {
+	response := TimeResponse{
+		Date:         clock.Date,
+		Time:         clock.Time,
+		TimeZone:     clock.TimeZone,
+		NTPEnabled:   ntp.Enabled,
+		NTPStatus:    ntp.Status,
+		SyncedServer: ntp.SyncedServer,
+		SystemOffset: ntp.SystemOffset,
+	}
+
+	var offset time.Duration
+	if milliseconds, err := strconv.ParseFloat(ntp.SystemOffset, 64); err == nil {
+		offset = time.Duration(milliseconds * float64(time.Millisecond))
+	}
+	if !trueTime.IsZero() {
+		measured, err := routerClockOffset(clock, trueTime)
+		if err != nil {
+			log.Print(err)
+		} else {
+			offset = measured
+			milliseconds := measured.Milliseconds()
+			response.ClockOffset = &milliseconds
+		}
+	}
+	response.NeedSync = ntp.Status != ntpStatusSynchronized || offset.Abs() > maxClockOffset
+	return response
 }

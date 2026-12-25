@@ -59,6 +59,7 @@ import { useThemeColors } from '../utils/theme-colors';
 import { useFormat } from '../utils/useFormat';
 import { matchesWanCategory } from './wan/types';
 import { ConnectivityCard } from './overview-panel/ConnectivityCard';
+import { RouterClock } from './overview-panel/RouterClock';
 import { RouterPortDiagramCard } from './overview-panel/RouterPortDiagramCard';
 import { UplinkIpCard } from './overview-panel/UplinkIpCard';
 import { resolveModelStrict } from './overview-panel/resolveModel';
@@ -451,6 +452,7 @@ export function OverviewTab() {
               </span>{' '}
               <span>{t('banner.uptime')}</span>
             </span>
+            {netCreds ? <RouterClock key={id} creds={netCreds} /> : null}
           </div>
           <div className="flex min-w-0 max-w-full flex-col items-end gap-2">
             <RouterPortDiagramCard

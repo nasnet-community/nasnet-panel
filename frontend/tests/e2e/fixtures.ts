@@ -192,6 +192,114 @@ export const test = base.extend<TestFixtures>({
         });
       });
     }
+    // the overview reads the router clock every few seconds; specs that test it override this route
+    await context.route('**/api/system/time', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 200,
+          message: 'OK',
+          data: {
+            date: '2026-01-10',
+            time: '15:30:00',
+            timeZone: 'Asia/Tehran',
+            ntpEnabled: true,
+            ntpStatus: 'synchronized',
+            syncedServer: 'pool.ntp.org',
+            systemOffset: '1',
+            needSync: false,
+          },
+        }),
+      });
+    });
+    await context.route('**/api/system/time/sync', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 200, message: 'Time synchronization started' }),
+      });
+    });
+    // reads that pages make on their own; specs that test them override these routes
+    const defaults: [string, unknown][] = [
+      ['**/api/app/version', { version: 'v1.0.0' }],
+      ['**/api/app/update/channel', { channel: 'stable' }],
+      ['**/api/app/updates*', []],
+      [
+        '**/api/system/updates',
+        {
+          installedVersion: '7.14',
+          version: '7.14',
+          buildTime: '',
+          channel: 'stable',
+          updatePolicy: 'none',
+          currentTime: '',
+          installTime: '',
+          scheduledTime: '',
+        },
+      ],
+      [
+        '**/api/system/check-for-updates',
+        {
+          channel: 'stable',
+          installedVersion: '7.14',
+          latestVersion: '7.14',
+          status: 'System is already up to date',
+          updateAvailable: false,
+        },
+      ],
+      ['**/api/system/update-status', { phase: 'idle' }],
+      [
+        '**/api/system/resources',
+        {
+          uptime: '3d 4h 21m',
+          cpuCount: 4,
+          cpuLoad: 12,
+          cpuFrequency: '1400MHz',
+          memoryTotal: '1.00 GB',
+          memoryUsed: '256.00 MB',
+          memoryFree: '768.00 MB',
+          memoryTotalBytes: 1024 ** 3,
+          memoryUsedBytes: 256 * 1024 ** 2,
+          memoryFreeBytes: 768 * 1024 ** 2,
+          hddTotal: '128.00 MB',
+          hddFree: '96.00 MB',
+          hddTotalBytes: 128 * 1024 ** 2,
+          hddFreeBytes: 96 * 1024 ** 2,
+          badBlocks: '0',
+          version: '7.14',
+          architecture: 'arm64',
+          boardName: 'hAP ax3',
+        },
+      ],
+      ['**/api/interface/interfaces', []],
+      ['**/api/interface/graph/*', { interfaceName: 'ether1', trafficData: [] }],
+      ['**/api/dhcp/leases', []],
+      ['**/api/dhcp/clients', []],
+      ['**/api/vpn/users', []],
+    ];
+    for (const [endpoint, data] of defaults) {
+      await context.route(endpoint, async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 200, message: 'OK', data }),
+        });
+      });
+    }
+    await context.route('**/api/scan/verify', async (route) => {
+      const body = route.request().postDataJSON() as { ip?: string } | null;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 200,
+          message: 'OK',
+          data: { ip: body?.ip ?? '', isOnline: true, isMikroTik: true },
+        }),
+      });
+    });
     // the top bar polls notifications on every page; specs that test them override this route
     await context.route('**/api/notifications', async (route) => {
       await route.fulfill({

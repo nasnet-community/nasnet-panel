@@ -175,6 +175,8 @@ func RegisterRoutes(e *echo.Echo) {
 	systemGroup.PUT("/service/:nameOrID", system.HandleUpdateIPService)
 	systemGroup.GET("/services", system.HandleListIPServices)
 	systemGroup.POST("/shutdown", system.HandleShutdownSystem)
+	systemGroup.GET("/time", system.HandleGetSystemTime)
+	systemGroup.POST("/time/sync", system.HandleSyncSystemTime)
 	systemGroup.GET("/update-status", system.HandleGetSystemUpdateStatus)
 	systemGroup.GET("/updates", system.HandleGetSystemUpdates)
 

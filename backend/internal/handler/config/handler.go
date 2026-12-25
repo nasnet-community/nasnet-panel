@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"nasnet-panel/internal/buildinfo"
 	"nasnet-panel/internal/failover"
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/internal/handler/firewall"
@@ -299,11 +300,12 @@ func HandleFinalizeWizard(c echo.Context) error {
 		"RouterUsername":    creds.Username,
 		"RouterPassword":    creds.Password,
 		"RandomUserID":      randomUserID,
+		"PanelVersion":      buildinfo.Version,
 
 		"DomesticUserEntryComment": firewall.DomesticUserEntryComment,
 	}
 
-	vpnClients := fetchVPNClients(c.Request().Context(), randomUserID)
+	vpnClients := fetchVPNClients(c.Request().Context(), randomUserID, common.RouterOSVersion(client))
 	templateData["VPNClients"] = vpnClients
 	templateData["FailoverSegments"] = failover.Segments()
 

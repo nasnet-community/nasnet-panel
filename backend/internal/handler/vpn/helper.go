@@ -98,13 +98,8 @@ func refreshPings(client *routeros.Client, names []string) {
 	}
 	defer release()
 
-	probes, err := failover.ProbeAddresses(bound)
-	if err != nil {
-		log.Printf("failed to read the failover probe routes: %v", err)
-		return
-	}
 	for _, name := range names {
-		pingTime, dropped := measureVPNClient(bound, name, probes[name])
+		pingTime, dropped := measureVPNClient(bound, name)
 		if ctx.Err() != nil {
 			return
 		}
@@ -118,30 +113,20 @@ func refreshPings(client *routeros.Client, names []string) {
 	}
 }
 
-func measureVPNClient(client *routeros.Client, name, probe string) (pingTime string, dropped bool) {
-	if probe != "" {
-		reachable, _, err := pingVPNClient(client, name, probe)
-		if err != nil {
-			log.Printf("failed to ping the probe address through %s: %v", name, err)
-		} else if !reachable {
-			return "", true
-		}
-	}
-	_, pingTime, err := pingVPNClient(client, name, vpnLatencyIP)
-	if err != nil {
-		log.Printf("failed to measure the latency of %s: %v", name, err)
-	}
-	return pingTime, false
-}
-
-func pingVPNClient(client *routeros.Client, name, address string) (reachable bool, pingTime string, err error) {
+func measureVPNClient(client *routeros.Client, name string) (pingTime string, dropped bool) {
+	var reachable bool
+	var err error
 	for range vpnPingAttempts {
-		reachable, pingTime, err = client.PingFromInterface(name, address)
+		reachable, pingTime, err = client.PingFromInterface(name, vpnPingIP)
 		if reachable || err != nil {
 			break
 		}
 	}
-	return reachable, pingTime, err
+	if err != nil {
+		log.Printf("failed to ping through %s: %v", name, err)
+		return "", false
+	}
+	return pingTime, !reachable
 }
 
 func startCleanupIfNeeded() {
@@ -1306,11 +1291,11 @@ func ToActiveVPNConnectionsResponse(sessions []routeros.PPPActiveSessionInfo, pe
 }
 
 // FetchAccount returns the router's VPN account from the NasNet API.
-func FetchAccount(ctx context.Context, userID string) (*nasnetapi.VPNAccount, error) {
+func FetchAccount(ctx context.Context, userID, routerOSVersion string) (*nasnetapi.VPNAccount, error) {
 	ctx, cancel := context.WithTimeout(ctx, vpnAccountTimeout)
 	defer cancel()
 
-	return nasnetapi.New(userID).VPN(ctx)
+	return nasnetapi.New(userID).WithRouterOSVersion(routerOSVersion).VPN(ctx)
 }
 
 // StartClaimRetry starts a goroutine for the router that tries to claim the router's VPN account from the
@@ -1380,7 +1365,7 @@ func retryClaim(host string, client *routeros.Client, unfinished *bool) (done bo
 		log.Printf("[claim-retry] %s: failed to generate the user ID: %v", host, err)
 		return false
 	}
-	account, err := FetchAccount(ctx, userID)
+	account, err := FetchAccount(ctx, userID, common.RouterOSVersion(client))
 	if err != nil {
 		log.Printf("[claim-retry] %s: failed to retrieve the VPN credentials: %v", host, err)
 		return false

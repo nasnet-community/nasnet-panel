@@ -3439,7 +3439,7 @@ func HandleClaimVPN(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to generate user ID", err)
 	}
 
-	account, err := FetchAccount(c.Request().Context(), userID)
+	account, err := FetchAccount(c.Request().Context(), userID, common.RouterOSVersion(client))
 	if err != nil {
 		return common.ErrorResponse(c, http.StatusBadGateway, "Failed to retrieve VPN credentials", err)
 	}
@@ -3475,7 +3475,7 @@ func HandleApplyClaimedVPN(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to generate user ID", err)
 	}
 
-	account, err := FetchAccount(c.Request().Context(), userID)
+	account, err := FetchAccount(c.Request().Context(), userID, common.RouterOSVersion(client))
 	if err != nil {
 		return common.ErrorResponse(c, http.StatusBadGateway, "Failed to retrieve VPN credentials", err)
 	}

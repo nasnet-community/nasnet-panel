@@ -61,3 +61,20 @@ var (
 )
 
 const schedulerStartupKeyword = "startup"
+
+// defaultNTPServers are given to a router whose NTP client has no server.
+var defaultNTPServers = []string{"pool.ntp.org", "time.cloudflare.com", "time.google.com"}
+
+// ntpStatusSynchronized is the status of an NTP client whose clock follows its server.
+const ntpStatusSynchronized = "synchronized"
+
+// maxClockOffset is how far the router's clock may be from its NTP server before it needs a sync.
+const maxClockOffset = time.Minute
+
+const (
+	referenceClockMaxAge     = 10 * time.Minute
+	referenceClockRetryAfter = 30 * time.Second
+	referenceClockTimeout    = 1500 * time.Millisecond
+)
+
+var ntpReference referenceClock

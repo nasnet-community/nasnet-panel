@@ -9,8 +9,8 @@ import (
 	"nasnet-panel/pkg/routeros"
 )
 
-// vpnLatencyIP is pinged through every VPN client, so their round-trip times can be compared.
-const vpnLatencyIP = "1.1.1.1"
+// vpnPingIP is pinged through every VPN client, to tell whether it passes traffic and how fast.
+const vpnPingIP = "1.1.1.1"
 
 const (
 	vpnPingRefreshAfter   = 10 * time.Second

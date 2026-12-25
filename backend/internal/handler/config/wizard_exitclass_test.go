@@ -27,6 +27,7 @@ func wizardData(domestic bool) map[string]any {
 		"RouterUsername":    "admin",
 		"RouterPassword":    "secret",
 		"RandomUserID":      "u1",
+		"PanelVersion":      "v1.0.0",
 
 		"DomesticUserEntryComment": firewall.DomesticUserEntryComment,
 	}
