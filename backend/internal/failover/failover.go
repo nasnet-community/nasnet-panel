@@ -96,20 +96,6 @@ func LoadEntries(client *routeros.Client) ([]Entry, error) {
 	return entries, nil
 }
 
-// ProbeAddresses maps each failover client's interface to the address that is routed only through it.
-func ProbeAddresses(client *routeros.Client) (map[string]string, error) {
-	interfaceByProbe, err := probeInterfaces(client)
-	if err != nil {
-		return nil, err
-	}
-
-	addresses := make(map[string]string, len(interfaceByProbe))
-	for address, iface := range interfaceByProbe {
-		addresses[iface] = address
-	}
-	return addresses, nil
-}
-
 func probeInterfaces(client *routeros.Client) (map[string]string, error) {
 	probes, err := client.ListIPRoutesWithFilters(routeros.IPRouteFilter{
 		RoutingTable: "main",

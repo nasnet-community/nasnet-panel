@@ -54,7 +54,7 @@ var (
 	// ProbePool lists the probe addresses a failover client can be given. The first three
 	// belong to the wizard's clients, in failover order, and the fourth to the one standby.
 	ProbePool = [...]string{
-		"208.67.222.222", "94.140.14.14", "185.228.168.9",
+		"208.67.222.222", "94.140.14.14", "185.228.169.9",
 		"208.67.220.220",
 	}
 

@@ -210,11 +210,12 @@ func buildReconfigPlan(ctx context.Context, client *routeros.Client, creds *auth
 		"RouterUsername":   creds.Username,
 		"RouterPassword":   creds.Password,
 		"RandomUserID":     randomUserID,
+		"PanelVersion":     buildinfo.Version,
 
 		"DomesticUserEntryComment": firewall.DomesticUserEntryComment,
 	}
 	templateData["DomesticInterface"] = reconfigInterface(domestic, stored.WiFis)
-	vpnClients := fetchVPNClients(ctx, randomUserID)
+	vpnClients := fetchVPNClients(ctx, randomUserID, common.RouterOSVersion(client))
 	templateData["VPNClients"] = vpnClients
 	templateData["FailoverSegments"] = failover.Segments()
 	plan.vpnClients = vpnClients
@@ -1223,8 +1224,8 @@ func newVPNClient(index int, name string, l2tp *L2tpClientConfig, wg *WireGuardC
 	}
 }
 
-func fetchVPNClients(ctx context.Context, userID string) []VPNClient {
-	account, err := vpn.FetchAccount(ctx, userID)
+func fetchVPNClients(ctx context.Context, userID, routerOSVersion string) []VPNClient {
+	account, err := vpn.FetchAccount(ctx, userID, routerOSVersion)
 	if err == nil {
 		servers := account.Servers()
 		clients := accountVPNClients(account.Username, account.Password, servers, account)

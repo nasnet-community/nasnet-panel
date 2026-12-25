@@ -66,6 +66,32 @@ type SystemIdentityResponse struct {
 	Name string `json:"name"`
 }
 
+// referenceClock remembers the last NTP answer, so that the true time can be told without asking again.
+// Its readAt carries a monotonic reading, which a change of the router's clock does not move.
+type referenceClock struct {
+	mu       sync.Mutex
+	ntpTime  time.Time
+	readAt   time.Time
+	failedAt time.Time
+}
+
+// TimeResponse is the router's clock together with the state of its NTP client. SyncedServer is empty
+// while the router is not synchronized. SystemOffset is the offset the router's NTP client last measured,
+// in milliseconds. ClockOffset is how far the router's clock is from the time the panel read from an NTP
+// server, in milliseconds, and is left out when no server answered. NeedSync is true when the router is
+// not synchronized, or when its clock is more than a minute off.
+type TimeResponse struct {
+	Date         string `json:"date"`
+	Time         string `json:"time"`
+	TimeZone     string `json:"timeZone"`
+	NTPEnabled   bool   `json:"ntpEnabled"`
+	NTPStatus    string `json:"ntpStatus"`
+	SyncedServer string `json:"syncedServer"`
+	SystemOffset string `json:"systemOffset"`
+	ClockOffset  *int64 `json:"clockOffset,omitempty"`
+	NeedSync     bool   `json:"needSync"`
+}
+
 type ResourceInfoResponse struct {
 	UpTime           string `json:"uptime"`
 	CPUCount         int    `json:"cpuCount"`

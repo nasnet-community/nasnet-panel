@@ -511,3 +511,33 @@ export async function updateScheduler(
     body: JSON.stringify(request),
   });
 }
+
+export interface SystemTimeResponse {
+  date: string;
+  time: string;
+  timeZone: string;
+  ntpEnabled: boolean;
+  ntpStatus: string;
+  syncedServer: string;
+  systemOffset: string;
+  needSync: boolean;
+}
+
+export async function fetchSystemTime(
+  creds: SystemCredentials,
+  signal?: AbortSignal,
+): Promise<SystemTimeResponse> {
+  return apiRequest<SystemTimeResponse>('/api/system/time', {
+    method: 'GET',
+    auth: creds,
+    cache: 'no-store',
+    signal,
+  });
+}
+
+export async function syncSystemTime(creds: SystemCredentials): Promise<void> {
+  await apiRequest<void>('/api/system/time/sync', {
+    method: 'POST',
+    auth: creds,
+  });
+}

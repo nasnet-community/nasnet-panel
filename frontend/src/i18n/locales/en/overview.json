@@ -12,6 +12,13 @@
     "renameAria": "Rename router",
     "uptime": "uptime"
   },
+  "clock": {
+    "sync": "Sync time",
+    "syncStarted": "Time synchronization started",
+    "syncing": "Syncing…",
+    "syncTimeout": "The time did not synchronize within 3 minutes",
+    "syncFailed": "Failed to synchronize the time"
+  },
   "traffic": {
     "title": "Network Traffic",
     "selectIfaceAria": "Select interface for traffic",

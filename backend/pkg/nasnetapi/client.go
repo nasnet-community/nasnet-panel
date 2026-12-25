@@ -16,12 +16,14 @@ import (
 	"time"
 
 	"nasnet-panel/internal/buildinfo"
-	"nasnet-panel/pkg/wgcfg"
 )
 
 var errEmptyResponse = errors.New("nasnet api: empty response")
 
-const defaultWireGuardPort = 51820
+const (
+	defaultWireGuardPort = 51820
+	routerOS             = "mikrotik"
+)
 
 const (
 	// DefaultBaseURL is the production API address.
@@ -55,6 +57,7 @@ const (
 type Client struct {
 	baseURL    string
 	userID     string
+	osVersion  string
 	httpClient *http.Client
 }
 
@@ -166,13 +169,17 @@ func (a *VPNAccount) Servers() []string {
 	return servers
 }
 
-// VPNWireGuard is one WireGuard tunnel of a VPNAccount, with its own key and address. Config is the
-// wg-quick file of the tunnel, whose endpoint is the server the tunnel connects to.
+// VPNWireGuard is one WireGuard tunnel of a VPNAccount, with its own key and address. Endpoint is the server
+// the tunnel connects to, PublicKey is the server's key, and Config is the wg-quick file of the same values.
 type VPNWireGuard struct {
 	Slot         string `json:"slot"`
 	PrivateKey   string `json:"private_key"`
 	PresharedKey string `json:"preshared_key"`
 	PublicKey    string `json:"public_key"`
+	Address      string `json:"address"`
+	DNS          string `json:"dns"`
+	AllowedIPs   string `json:"allowed_ips"`
+	Endpoint     string `json:"endpoint"`
 	Port         int    `json:"port"`
 	MTU          int    `json:"mtu"`
 	Keepalive    int    `json:"keepalive"`
@@ -203,81 +210,40 @@ func (a *VPNAccount) WireGuardSetup(server string) (*WireGuardSetup, error) {
 	if server == "" {
 		return nil, errors.New("nasnet api: the WireGuard endpoint is empty")
 	}
+	i := slices.IndexFunc(a.WireGuard, func(t VPNWireGuard) bool { return strings.EqualFold(strings.TrimSpace(t.Endpoint), server) })
+	if i < 0 {
+		return nil, fmt.Errorf("nasnet api: the account has no WireGuard tunnel to %s", server)
+	}
 
-	w, cfg, err := a.wireGuardTunnel(server)
-	if err != nil {
-		return nil, err
-	}
-	address := ""
-	for i := range cfg.Addresses {
-		if cidr := cfg.Addresses[i].String(); !strings.Contains(cidr, ":") {
-			address = cidr
-			break
-		}
-	}
-	if address == "" || len(cfg.Peers) == 0 {
-		return nil, errors.New("nasnet api: the WireGuard config has no IPv4 address or peer")
-	}
-	peer := cfg.Peers[0]
-
+	w := &a.WireGuard[i]
 	setup := &WireGuardSetup{
 		Slot:          w.Slot,
-		PrivateKey:    firstNonEmpty(w.PrivateKey, cfg.PrivateKey.String()),
-		Address:       address,
-		MTU:           firstPositive(w.MTU, int(cfg.MTU)),
-		PeerPublicKey: peer.PublicKey.Base64(),
-		PresharedKey:  w.PresharedKey,
+		PrivateKey:    strings.TrimSpace(w.PrivateKey),
+		MTU:           w.MTU,
+		PeerPublicKey: strings.TrimSpace(w.PublicKey),
+		PresharedKey:  strings.TrimSpace(w.PresharedKey),
 		Endpoint:      server,
-		Keepalive:     firstPositive(w.Keepalive, int(peer.PersistentKeepalive)),
+		EndpointPort:  firstPositive(w.Port, defaultWireGuardPort),
+		Keepalive:     w.Keepalive,
 	}
-	if setup.PresharedKey == "" && !peer.PresharedKey.IsZero() {
-		setup.PresharedKey = peer.PresharedKey.Base64()
+	if addresses := ipv4Items(w.Address); len(addresses) > 0 {
+		setup.Address = addresses[0]
 	}
-	endpointPort := 0
-	if len(peer.Endpoints) > 0 {
-		endpointPort = int(peer.Endpoints[0].Port)
-	}
-	setup.EndpointPort = firstPositive(w.Port, endpointPort, defaultWireGuardPort)
-
-	allowed := make([]string, 0, len(peer.AllowedIPs))
-	for i := range peer.AllowedIPs {
-		if cidr := peer.AllowedIPs[i].String(); !strings.Contains(cidr, ":") {
-			allowed = append(allowed, cidr)
-		}
-	}
-	setup.AllowedAddress = strings.Join(allowed, ",")
-	if setup.PrivateKey == "" || setup.AllowedAddress == "" {
-		return nil, errors.New("nasnet api: the WireGuard config has no private key or allowed addresses")
+	setup.AllowedAddress = strings.Join(ipv4Items(w.AllowedIPs), ",")
+	if setup.PrivateKey == "" || setup.PeerPublicKey == "" || setup.Address == "" || setup.AllowedAddress == "" {
+		return nil, fmt.Errorf("nasnet api: the WireGuard tunnel to %s has no key, address or allowed addresses", server)
 	}
 	return setup, nil
 }
 
-func (a *VPNAccount) wireGuardTunnel(server string) (*VPNWireGuard, *wgcfg.Config, error) {
-	var parseErr error
-	for i := range a.WireGuard {
-		tunnel := &a.WireGuard[i]
-		cfg, err := wgcfg.FromWgQuick(tunnel.Config, "account")
-		if err != nil {
-			parseErr = fmt.Errorf("nasnet api: failed to parse the %s WireGuard config: %w", tunnel.Slot, err)
-			continue
-		}
-		if len(cfg.Peers) > 0 && len(cfg.Peers[0].Endpoints) > 0 && strings.EqualFold(cfg.Peers[0].Endpoints[0].Host, server) {
-			return tunnel, cfg, nil
+func ipv4Items(list string) []string {
+	var items []string
+	for _, item := range strings.Split(list, ",") {
+		if item = strings.TrimSpace(item); item != "" && !strings.Contains(item, ":") {
+			items = append(items, item)
 		}
 	}
-	if parseErr != nil {
-		return nil, nil, parseErr
-	}
-	return nil, nil, fmt.Errorf("nasnet api: the account has no WireGuard tunnel to %s", server)
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
+	return items
 }
 
 func firstPositive(values ...int) int {
@@ -336,6 +302,13 @@ func New(userID string) *Client {
 // WithBaseURL overrides the API address.
 func (c *Client) WithBaseURL(baseURL string) *Client {
 	c.baseURL = strings.TrimRight(baseURL, "/")
+	return c
+}
+
+// WithRouterOSVersion sends version, the router's RouterOS version, in the os_version header. A release
+// channel after it, as in "7.20.4 (stable)", is left out.
+func (c *Client) WithRouterOSVersion(version string) *Client {
+	c.osVersion, _, _ = strings.Cut(strings.TrimSpace(version), " ")
 	return c
 }
 
@@ -580,6 +553,10 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 		return nil, fmt.Errorf("nasnet api: failed to build request: %w", err)
 	}
 	req.Header.Set("User-Agent", "nasnet-panel/"+buildinfo.Version)
+	req.Header.Set("os", routerOS)
+	if c.osVersion != "" {
+		req.Header.Set("os_version", c.osVersion)
+	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
