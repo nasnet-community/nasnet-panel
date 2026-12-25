@@ -280,6 +280,16 @@ func GetWifiBandFromRadios(radios []routeros.WiFiRadio, wifiInterfaceName string
 	return ""
 }
 
+// RouterOSVersion returns the router's RouterOS version, or nothing when it can't be read.
+func RouterOSVersion(client *routeros.Client) string {
+	resource, err := client.GetResourceInfo()
+	if err != nil {
+		log.Printf("failed to read the RouterOS version: %v", err)
+		return ""
+	}
+	return resource.Version
+}
+
 // RouterUserID returns the signed user ID api.joinnasnet.com accepts for this router.
 // A router whose system ID can't be read gets a random one. Development builds
 // use NASNET_DEV_USER_ID instead when it is set.
