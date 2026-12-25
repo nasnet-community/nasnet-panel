@@ -14,8 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"nasnet-panel/internal/buildinfo"
 )
 
 var errEmptyResponse = errors.New("nasnet api: empty response")
@@ -552,7 +550,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 	if err != nil {
 		return nil, fmt.Errorf("nasnet api: failed to build request: %w", err)
 	}
-	req.Header.Set("User-Agent", "nasnet-panel/"+buildinfo.Version)
+	req.Header.Set("User-Agent", "nasnet-panel")
 	req.Header.Set("os", routerOS)
 	if c.osVersion != "" {
 		req.Header.Set("os_version", c.osVersion)

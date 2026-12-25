@@ -69,7 +69,7 @@ func subscribeNewsletter(ctx context.Context, req NewsletterRequest) (int, Newsl
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
-	httpReq.Header.Set("User-Agent", "nasnet-panel/"+buildinfo.Version)
+	httpReq.Header.Set("User-Agent", "nasnet-panel")
 
 	resp, err := http.DefaultClient.Do(httpReq)
 	if err != nil {
@@ -543,7 +543,7 @@ func fetchGitHubPage(ctx context.Context, url string, out any) (next string, err
 		return "", err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "nasnet-panel/"+buildinfo.Version)
+	req.Header.Set("User-Agent", "nasnet-panel")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
