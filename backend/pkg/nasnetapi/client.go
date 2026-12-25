@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"nasnet-panel/internal/buildinfo"
 )
 
 var errEmptyResponse = errors.New("nasnet api: empty response")
@@ -540,11 +542,9 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 		}
 		query.Set("user_id", c.userID)
 	}
+	query.Set("nasnet", buildinfo.Version)
 
-	target := c.baseURL + path
-	if len(query) > 0 {
-		target += "?" + query.Encode()
-	}
+	target := c.baseURL + path + "?" + query.Encode()
 
 	req, err := http.NewRequestWithContext(ctx, method, target, body)
 	if err != nil {
