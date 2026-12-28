@@ -10,7 +10,7 @@ import (
 
 func TestWizardDHCPUsesSelectedEthernetWANs(t *testing.T) {
 	// Cleanup may remove legacy MACVLANs, but a new one would need a second MAC on the VM's port.
-	addMACVLAN := regexp.MustCompile(`(?i)/interface[ /]macvlan[\s/]+add\b`)
+	addMACVLAN := regexp.MustCompile(`(?i)/interface[\s/]+macvlan[\s/]+(#[^\n]*\n\s*)*add\b`)
 	client := regexp.MustCompile(`(?m)^add add-default-route=no comment="([^"]+)" interface="([^"]+)"`)
 	for _, domestic := range []bool{false, true} {
 		data := wizardData(domestic)
