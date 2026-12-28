@@ -45,10 +45,10 @@
     $(prefix + '-button-img').src = ax2 ? 'hap_ax2_button.jpg' : 'hap_ax3_button.jpg';
     $(prefix + '-button-img').alt = ax2
       ? 'Pressing the MODE button on the top of a hAP ax2'
-      : 'Pressing the MODE button on the front of a hAP ax3';
+      : 'Pressing the MODE button on the back of a hAP ax3';
     $(prefix + '-button-caption').textContent = ax2
       ? 'hAP ax2, MODE button on top of the case'
-      : 'hAP ax3, MODE button on the front panel next to the USB port';
+      : 'hAP ax3, MODE button on the back panel next to the USB port';
   }
 
   function setDeviceWaiting(waiting) {
