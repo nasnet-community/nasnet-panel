@@ -48,7 +48,7 @@
       : 'Pressing the MODE button on the back of a hAP ax3';
     $(prefix + '-button-caption').textContent = ax2
       ? 'hAP ax2, MODE button on top of the case'
-      : 'hAP ax3, MODE button on the back panel next to the USB port';
+      : 'hAP ax3, MODE button on the back of the router next to the USB port';
   }
 
   function setDeviceWaiting(waiting) {
