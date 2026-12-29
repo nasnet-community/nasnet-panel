@@ -21,3 +21,32 @@ export async function fetchNetStatus(
     signal,
   });
 }
+
+export type NetLink =
+  | 'wan-foreign'
+  | 'wan-domestic'
+  | 'dns-foreign'
+  | 'dns-domestic'
+  | 'dns-domestic-alt'
+  | 'dns-vpn-primary'
+  | 'dns-vpn-backup1'
+  | 'dns-vpn-backup2';
+
+export interface NetGraphEvent {
+  link: NetLink;
+  type: Exclude<NetHostType, ''>;
+  state: 'up' | 'down';
+  time: string;
+}
+
+export async function fetchNetGraph(
+  creds: SystemCredentials,
+  signal?: AbortSignal,
+): Promise<NetGraphEvent[]> {
+  return apiRequest<NetGraphEvent[]>('/api/net/graph', {
+    method: 'GET',
+    auth: creds,
+    cache: 'no-store',
+    signal,
+  });
+}

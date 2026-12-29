@@ -49,3 +49,44 @@ func HandleGetNetStatus(c echo.Context) error {
 
 	return common.SuccessResponse(c, http.StatusOK, "Network status retrieved", pickNetwatchStatuses(items, routes))
 }
+
+// HandleGetNetGraph godoc
+// @Summary Get network up and down events
+// @Description Returns up to 1000 of the latest up and down events of the failover Netwatch probes,
+// @Description oldest first, read from the NetwatchLog files on the router. "link" names the probe,
+// @Description "type" is foreign, domestic or vpn, and "time" carries the router's UTC offset. The list
+// @Description is empty on a router that has not been configured to write these files. The filters
+// @Description are combined, and the limit applies to the events that match them.
+// @Tags Net
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param link query string false "Probe name" Enums(wan-foreign, wan-domestic, dns-foreign, dns-domestic, dns-domestic-alt, dns-vpn-primary, dns-vpn-backup1, dns-vpn-backup2)
+// @Param type query string false "Probe type" Enums(foreign, domestic, vpn)
+// @Param state query string false "Event state" Enums(up, down)
+// @Success 200 {object} common.Response{data=[]GraphEvent} "Network events"
+// @Failure 400 {object} common.Response "Invalid filter"
+// @Failure 401 {object} common.Response "Unauthorized"
+// @Failure 500 {object} common.Response "Internal server error"
+// @Router /api/net/graph [get].
+func HandleGetNetGraph(c echo.Context) error {
+	client, err := common.GetRouterOSClient(c)
+	if err != nil {
+		return err
+	}
+
+	filter, err := parseNetGraphFilter(c.QueryParam("link"), c.QueryParam("type"), c.QueryParam("state"))
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid filter", err)
+	}
+
+	events, err := readNetGraphEvents(client, filter)
+	if err != nil {
+		if common.IsCredentialError(err) {
+			return common.ErrorResponse(c, http.StatusUnauthorized, "Invalid RouterOS credentials", err)
+		}
+		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to get network events", err)
+	}
+
+	return common.SuccessResponse(c, http.StatusOK, "Network events retrieved", events)
+}

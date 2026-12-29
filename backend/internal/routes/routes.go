@@ -124,6 +124,7 @@ func RegisterRoutes(e *echo.Echo) {
 	netGroup := e.Group("/api/net")
 	netGroup.Use(middleware.RouterOSAuth)
 	netGroup.GET("/status", net.HandleGetNetStatus)
+	netGroup.GET("/graph", net.HandleGetNetGraph)
 
 	// Registered directly on e, not pluginGroup, so it skips RouterOSAuth: this
 	// endpoint proxies a plugin's own web UI and doesn't touch RouterOS itself.

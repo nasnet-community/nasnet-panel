@@ -158,5 +158,50 @@
     "statusHeader": "Status",
     "distanceHeader": "Fault distance",
     "distance": "{{value}} m"
+  },
+  "history": {
+    "view": "View details",
+    "events": {
+      "title": "Connection events",
+      "linkAria": "Filter by link",
+      "stateAria": "Filter by state",
+      "allLinks": "All links",
+      "allTypes": "All types",
+      "allStates": "All states",
+      "time": "Time",
+      "link": "Link",
+      "type": "Type",
+      "state": "State",
+      "none": "No events match these filters"
+    },
+    "title": "Connection history",
+    "filterAria": "Filter by link type",
+    "rangeAria": "Time range",
+    "all": "All",
+    "range1h": "1h",
+    "range6h": "6h",
+    "range24h": "24h",
+    "up": "Up",
+    "down": "Down",
+    "unknown": "No data",
+    "downFor": "Down {{value}} min",
+    "downUnderMinute": "Down less than 1 min",
+    "drops": "Drops: {{value}}",
+    "uptime": "{{value}}%",
+    "rowAria": "{{name}}, now {{state}}, uptime {{uptime}}",
+    "now": "now",
+    "loading": "Loading connection history",
+    "empty": "No connection events recorded yet",
+    "loadFailed": "Failed to load connection history",
+    "links": {
+      "wan-foreign": "Foreign WAN",
+      "wan-domestic": "Domestic WAN",
+      "dns-foreign": "Foreign DNS",
+      "dns-domestic": "Domestic DNS",
+      "dns-domestic-alt": "Domestic DNS alt",
+      "dns-vpn-primary": "VPN primary",
+      "dns-vpn-backup1": "VPN backup 1",
+      "dns-vpn-backup2": "VPN backup 2"
+    }
   }
 }
