@@ -16,6 +16,7 @@ export interface LinkHistory {
 }
 
 export interface Pill {
+  slot: number;
   start: number;
   end: number;
   unknownShare: number;
@@ -34,9 +35,6 @@ export const LINKS: ReadonlyArray<{ link: NetLink; type: LinkType }> = [
   { link: 'dns-vpn-backup2', type: 'vpn' },
 ];
 
-// Netwatch reports "up" for every probe when it starts, which is not a recovery from an outage.
-const STARTUP_WINDOW_MS = 60_000;
-
 export function buildHistory(
   events: NetGraphEvent[],
   statuses: NetStatusEntry[],
@@ -48,12 +46,14 @@ export function buildHistory(
     .sort((a, b) => a.at - b.at);
   const dataStart = timed.length > 0 ? timed[0].at : null;
 
+  const hasDnsProbes = statuses.some((entry) => entry.type === 'vpn');
+
   return LINKS.flatMap(({ link, type }): LinkHistory[] => {
     const own = timed.filter((event) => event.link === link);
     const status = statuses.find((entry) => entry.type === type)?.status;
 
     if (own.length === 0) {
-      if (!status) return [];
+      if (!status || (link.startsWith('dns-') && !hasDnsProbes)) return [];
       const settled = status === 'up' || status === 'down' ? status : null;
       const knownFrom = settled ? dataStart : null;
       return [
@@ -68,9 +68,9 @@ export function buildHistory(
     }
 
     const first = own[0];
-    const start = dataStart ?? first.at;
-    let isDown = first.state === 'up' && first.at - start >= STARTUP_WINDOW_MS;
-    let since = start;
+    const knownFrom = first.state === 'up' ? first.at : (dataStart ?? first.at);
+    let isDown = false;
+    let since = knownFrom;
     const down: Interval[] = [];
     for (const event of own) {
       const nextDown = event.state === 'down';
@@ -80,7 +80,7 @@ export function buildHistory(
       since = event.at;
     }
     if (isDown) down.push({ start: since, end: now });
-    return [{ link, type, knownFrom: start, down, isDown }];
+    return [{ link, type, knownFrom, down, isDown }];
   });
 }
 
@@ -100,7 +100,7 @@ export function buildPills(history: LinkHistory, from: number, now: number, coun
       slices.push({ offset: (sliceStart - start) / step, width: length / step });
     }
     const unknownShare = Math.max(0, Math.min(1, (knownFrom - start) / step));
-    return { start, end, unknownShare, downMs, slices };
+    return { slot: i, start, end, unknownShare, downMs, slices };
   });
 }
 

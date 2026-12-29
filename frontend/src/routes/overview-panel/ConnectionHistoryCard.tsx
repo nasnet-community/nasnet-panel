@@ -152,6 +152,8 @@ export const ConnectionHistoryCard: React.FC<ConnectionHistoryCardProps> = ({ cr
         : history.isDown
           ? 'text-destructive'
           : 'text-success';
+    const pills = buildPills(history, from, now, PILL_COUNT);
+    const outages = pills.filter((pill) => pill.downMs > 0);
     return (
       <div
         key={history.link}
@@ -167,10 +169,9 @@ export const ConnectionHistoryCard: React.FC<ConnectionHistoryCardProps> = ({ cr
           </span>
         </span>
         <span className={PILLS} aria-hidden>
-          {buildPills(history, from, now, PILL_COUNT).map((pill, index) => (
+          {pills.map((pill) => (
             <span
-              // The pills are positions in the range, so their index identifies them.
-              key={index}
+              key={pill.slot}
               className={`${PILL} ${pill.unknownShare >= 1 ? 'bg-surface-alt' : 'bg-success'}`}
               onPointerEnter={(event) => showHover(event, pill)}
               onPointerLeave={() => setHover(null)}
@@ -197,6 +198,13 @@ export const ConnectionHistoryCard: React.FC<ConnectionHistoryCardProps> = ({ cr
         <span className="text-end text-sm/normal text-muted-foreground tabular-nums" dir="auto">
           {uptime}
         </span>
+        {outages.length > 0 ? (
+          <ul className="sr-only">
+            {outages.map((pill) => (
+              <li key={pill.slot}>{describe(pill)}</li>
+            ))}
+          </ul>
+        ) : null}
       </div>
     );
   };
