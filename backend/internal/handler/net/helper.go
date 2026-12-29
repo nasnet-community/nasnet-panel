@@ -1,7 +1,12 @@
 package net
 
 import (
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"nasnet-panel/pkg/routeros"
 )
@@ -103,4 +108,97 @@ func betterNetwatchCandidate(a, b *netwatchCandidate) bool {
 		return a.up
 	}
 	return a.rank < b.rank
+}
+
+func parseNetGraphFilter(link, hostType, state string) (GraphFilter, error) {
+	filter := GraphFilter{Link: link, Type: NetwatchHostType(hostType), State: state}
+	if _, known := netGraphLinks[link]; link != "" && !known {
+		return filter, fmt.Errorf("unknown link %q", link)
+	}
+	if hostType != "" && !slices.Contains(netwatchHostTypeOrder, filter.Type) {
+		return filter, fmt.Errorf("type must be foreign, domestic or vpn, got %q", hostType)
+	}
+	switch routeros.NetwatchStatus(state) {
+	case "", routeros.NetwatchStatusUp, routeros.NetwatchStatusDown:
+		return filter, nil
+	default:
+		return filter, fmt.Errorf("state must be up or down, got %q", state)
+	}
+}
+
+func (f GraphFilter) matches(event *GraphEvent) bool {
+	return (f.Link == "" || f.Link == event.Link) &&
+		(f.Type == "" || f.Type == event.Type) &&
+		(f.State == "" || f.State == event.State)
+}
+
+func readNetGraphEvents(client *routeros.Client, filter GraphFilter) ([]GraphEvent, error) {
+	var logs []string
+	for _, name := range []string{netGraphLogFileFirst, netGraphLogFileNext} {
+		exists, err := client.FileExists(name)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			continue
+		}
+		contents, err := client.GetFileContents(name, 0)
+		if err != nil {
+			return nil, err
+		}
+		logs = append(logs, contents)
+	}
+	return parseNetGraphEvents(logs, filter, netGraphMaxEvents), nil
+}
+
+// parseNetGraphEvents returns the newest limit events of the log files that match, oldest first.
+func parseNetGraphEvents(logs []string, filter GraphFilter, limit int) []GraphEvent {
+	events := []GraphEvent{}
+	seen := map[string]bool{}
+	for _, contents := range logs {
+		for line := range strings.Lines(contents) {
+			line = strings.TrimSpace(line)
+			if seen[line] {
+				continue
+			}
+			seen[line] = true
+			if event, ok := parseNetGraphLine(line); ok && filter.matches(&event) {
+				events = append(events, event)
+			}
+		}
+	}
+	slices.SortStableFunc(events, func(a, b GraphEvent) int { return a.Time.Compare(b.Time) })
+	return events[max(0, len(events)-limit):]
+}
+
+// parseNetGraphLine reads "NW|link|state|date time|offset", which follows the prefix RouterOS adds.
+func parseNetGraphLine(line string) (GraphEvent, bool) {
+	start := strings.Index(line, netGraphLinePrefix)
+	if start < 0 {
+		return GraphEvent{}, false
+	}
+	fields := strings.Split(line[start:], "|")
+	if len(fields) != netGraphLineFields {
+		return GraphEvent{}, false
+	}
+
+	link, state := fields[1], routeros.NetwatchStatus(fields[2])
+	hostType, known := netGraphLinks[link]
+	if !known || (state != routeros.NetwatchStatusUp && state != routeros.NetwatchStatusDown) {
+		return GraphEvent{}, false
+	}
+
+	offset, err := strconv.ParseInt(fields[4], 10, 64)
+	if err != nil {
+		return GraphEvent{}, false
+	}
+	if offset > math.MaxInt32 {
+		offset -= 1 << 32
+	}
+	at, err := time.ParseInLocation(netGraphTimeLayout, fields[3], time.FixedZone("", int(offset)))
+	if err != nil {
+		return GraphEvent{}, false
+	}
+
+	return GraphEvent{Link: link, Type: hostType, State: string(state), Time: at}, true
 }

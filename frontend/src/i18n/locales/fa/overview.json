@@ -158,5 +158,50 @@
     "statusHeader": "وضعیت",
     "distanceHeader": "فاصلهٔ خرابی",
     "distance": "{{value}} متر"
+  },
+  "history": {
+    "view": "مشاهده جزئیات",
+    "events": {
+      "title": "رویدادهای اتصال",
+      "linkAria": "فیلتر بر اساس لینک",
+      "stateAria": "فیلتر بر اساس وضعیت",
+      "allLinks": "همه لینک‌ها",
+      "allTypes": "همه انواع",
+      "allStates": "همه وضعیت‌ها",
+      "time": "زمان",
+      "link": "لینک",
+      "type": "نوع",
+      "state": "وضعیت",
+      "none": "رویدادی با این فیلترها یافت نشد"
+    },
+    "title": "تاریخچه اتصال",
+    "filterAria": "فیلتر بر اساس نوع لینک",
+    "rangeAria": "بازه زمانی",
+    "all": "همه",
+    "range1h": "۱ ساعت",
+    "range6h": "۶ ساعت",
+    "range24h": "۲۴ ساعت",
+    "up": "برقرار",
+    "down": "قطع",
+    "unknown": "بدون داده",
+    "downFor": "قطع به مدت {{value}} دقیقه",
+    "downUnderMinute": "قطع کمتر از ۱ دقیقه",
+    "drops": "تعداد قطعی: {{value}}",
+    "uptime": "{{value}}٪",
+    "rowAria": "{{name}}، اکنون {{state}}، زمان برقراری {{uptime}}",
+    "now": "اکنون",
+    "loading": "در حال بارگذاری تاریخچه اتصال",
+    "empty": "هنوز رویدادی از اتصال ثبت نشده است",
+    "loadFailed": "بارگذاری تاریخچه اتصال ناموفق بود",
+    "links": {
+      "wan-foreign": "WAN خارجی",
+      "wan-domestic": "WAN داخلی",
+      "dns-foreign": "DNS خارجی",
+      "dns-domestic": "DNS داخلی",
+      "dns-domestic-alt": "DNS داخلی جایگزین",
+      "dns-vpn-primary": "VPN اصلی",
+      "dns-vpn-backup1": "VPN پشتیبان ۱",
+      "dns-vpn-backup2": "VPN پشتیبان ۲"
+    }
   }
 }

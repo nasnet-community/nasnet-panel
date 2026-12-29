@@ -734,10 +734,13 @@ set time-zone-autodetect=no time-zone-name=Asia/Tehran
 /system identity
 set name="{{ .Identity }}"
 /system logging action
-add disk-file-count=10 disk-file-name=($nasnetDir . "/PanelLog") disk-lines-per-file=100 disk-stop-on-full=yes name=DiskC target=disk
+add disk-file-count=10 disk-file-name=($nasnetDir . "/PanelLog") disk-lines-per-file=100 disk-stop-on-full=no name=DiskC target=disk
+add disk-file-count=2 disk-file-name=($nasnetDir . "/NetwatchLog") disk-lines-per-file=500 disk-stop-on-full=no name=NetwatchLog target=disk
 /system logging
 set 0 topics=info,!netwatch
-add action=DiskC disabled=no prefix="" regex="" topics=critical,error,info,warning
+add action=DiskC topics=critical
+add action=DiskC topics=error
+add action=NetwatchLog regex="^NW[|]" topics=script,info
 /system ntp client
 set enabled=yes
 /system ntp server
@@ -767,11 +770,11 @@ set enabled=yes
 {{ if .DomesticEnabled}}
 add host="217.218.127.127" interval=5s timeout=2s \
 ignore-initial-down=no ignore-initial-up=yes start-delay=0ms startup-delay=0s \
-up-script="/ip route enable [find comment=\"CheckIP-Route-to-Domestic-Domestic Link\"]; " down-script="/ip route disable [find comment=\"CheckIP-Route-to-Domestic-Domestic Link\"]; " comment="Failover Netwatch - Domestic Link"
+up-script="/ip route enable [find comment=\"CheckIP-Route-to-Domestic-Domestic Link\"]; :log info (\"NW|wan-domestic|up|\" . [/system clock get date] . \" \" . [/system clock get time] . \"|\" . [/system clock get gmt-offset]); " down-script="/ip route disable [find comment=\"CheckIP-Route-to-Domestic-Domestic Link\"]; :log info (\"NW|wan-domestic|down|\" . [/system clock get date] . \" \" . [/system clock get time] . \"|\" . [/system clock get gmt-offset]); " comment="Failover Netwatch - Domestic Link"
 {{ end }}
 add host="149.112.112.112" interval=5s timeout=2s \
 ignore-initial-down=no ignore-initial-up=yes start-delay=0ms startup-delay=0s \
-up-script="/ip route enable [find comment=\"CheckIP-Route-to-Foreign-Foreign Link\"]; " down-script="/ip route disable [find comment=\"CheckIP-Route-to-Foreign-Foreign Link\"]; " comment="Failover Netwatch - Foreign Link"
+up-script="/ip route enable [find comment=\"CheckIP-Route-to-Foreign-Foreign Link\"]; :log info (\"NW|wan-foreign|up|\" . [/system clock get date] . \" \" . [/system clock get time] . \"|\" . [/system clock get gmt-offset]); " down-script="/ip route disable [find comment=\"CheckIP-Route-to-Foreign-Foreign Link\"]; :log info (\"NW|wan-foreign|down|\" . [/system clock get date] . \" \" . [/system clock get time] . \"|\" . [/system clock get gmt-offset]); " comment="Failover Netwatch - Foreign Link"
 
 :global BaseConfigProgress "85"
 :set BaseConfigMessage "Updating router credentials"

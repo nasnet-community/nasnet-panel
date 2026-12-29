@@ -239,7 +239,14 @@ export {
   markAllNotificationsRead,
   type AppNotification,
 } from './notifications';
-export { fetchNetStatus, type NetStatusEntry, type NetHostType } from './net';
+export {
+  fetchNetStatus,
+  fetchNetGraph,
+  type NetStatusEntry,
+  type NetHostType,
+  type NetGraphEvent,
+  type NetLink,
+} from './net';
 export { fetchHealth, type HealthResponse } from './health';
 export {
   listVPNClients,

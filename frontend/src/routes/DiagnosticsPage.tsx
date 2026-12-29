@@ -27,6 +27,7 @@ import {
 } from '@nasnet/ui';
 import { cn } from '@nasnet-community/ui';
 import { CableTestCard } from './CableTestCard';
+import { ConnectionEventsCard } from './ConnectionEventsCard';
 import { userGuideUrl } from './help/links';
 import { useLanguage } from '../state/LanguageContext';
 import {
@@ -453,6 +454,8 @@ export function DiagnosticsPage() {
       <div className="w-[calc((100%-16px)/2)] max-[600px]:w-full">
         <CableTestCard creds={creds} />
       </div>
+
+      {creds ? <ConnectionEventsCard key={id} creds={creds} /> : null}
       <ConfirmDialog
         open={deleteConfirmOpen}
         title={t('diagnostics.confirmDelete.title')}

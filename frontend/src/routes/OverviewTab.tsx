@@ -58,6 +58,7 @@ import { useSession } from '../state/SessionContext';
 import { useThemeColors } from '../utils/theme-colors';
 import { useFormat } from '../utils/useFormat';
 import { matchesWanCategory } from './wan/types';
+import { ConnectionHistoryCard } from './overview-panel/ConnectionHistoryCard';
 import { ConnectivityCard } from './overview-panel/ConnectivityCard';
 import { RouterClock } from './overview-panel/RouterClock';
 import { RouterPortDiagramCard } from './overview-panel/RouterPortDiagramCard';
@@ -531,6 +532,8 @@ export function OverviewTab() {
           </span>
         </div>
       </Card>
+
+      {netCreds ? <ConnectionHistoryCard key={id} creds={netCreds} /> : null}
 
       <div>
         <SectionHeading>{t('resources.heading')}</SectionHeading>

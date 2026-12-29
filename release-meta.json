@@ -1,6 +1,6 @@
 {
   "app": {
-    "minVersion": "1.2.0"
+    "minVersion": "1.4.1"
   },
   "routeros": {
     "minVersion": "7.24",

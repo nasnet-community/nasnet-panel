@@ -1,5 +1,7 @@
 package net
 
+import "time"
+
 // NetwatchHostType categorizes a monitored host.
 type NetwatchHostType string
 
@@ -22,6 +24,21 @@ type netwatchCandidate struct {
 	rank        int
 	routeActive bool
 	up          bool
+}
+
+// GraphEvent is one up or down transition of a Netwatch probe. Time carries the router's UTC offset.
+type GraphEvent struct {
+	Link  string           `json:"link"`
+	Type  NetwatchHostType `json:"type"`
+	State string           `json:"state"`
+	Time  time.Time        `json:"time"`
+}
+
+// GraphFilter narrows the events of GET /api/net/graph. An empty field matches every event.
+type GraphFilter struct {
+	Link  string
+	Type  NetwatchHostType
+	State string
 }
 
 // NetStatusResponse represents the probe that stands for one type in the status response.

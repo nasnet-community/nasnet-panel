@@ -274,6 +274,7 @@ export const test = base.extend<TestFixtures>({
       ],
       ['**/api/interface/interfaces', []],
       ['**/api/interface/graph/*', { interfaceName: 'ether1', trafficData: [] }],
+      ['**/api/net/graph', []],
       ['**/api/dhcp/leases', []],
       ['**/api/dhcp/clients', []],
       ['**/api/vpn/users', []],
