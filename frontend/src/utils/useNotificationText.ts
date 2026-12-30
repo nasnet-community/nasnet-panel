@@ -4,23 +4,31 @@ import type { AppNotification } from '../api';
 
 const PANEL_SOURCE = 'panel';
 
-// The text to show for a notification. The panel's own are translated by their code; a plugin's,
-// or one with a code this version doesn't know, keep the text they came with.
+// The text to show for a notification, translated by its code. A plugin's codes are looked up under
+// its id, so it can't use the text of the panel or of another plugin.
 export function useNotificationText() {
   const { t, i18n } = useTranslation('tools');
 
   return useCallback(
     (n: AppNotification) => {
-      const translate = (part: 'title' | 'message', fallback: string) => {
-        const key = `notifications.messages.${n.code ?? ''}.${part}`;
-        if (!n.code || !i18n.exists(key, { ns: 'tools' })) return fallback;
-        return String(t(key as never, n.params as never));
+      const fromPanel = n.source === PANEL_SOURCE;
+      const scope = fromPanel
+        ? `notifications.messages.${n.code}`
+        : `notifications.plugins.${n.source}.${n.code}`;
+      const translate = (part: 'title' | 'message') => {
+        const key = `${scope}.${part}`;
+        if (!n.code || !i18n.exists(key, { ns: 'tools' })) return undefined;
+        // `replace` keeps the params apart from i18next's own options.
+        return String(t(key as never, { replace: n.params ?? {} } as never));
       };
+      const title = translate('title');
+      const unknown = !title && !n.title;
       return {
-        title: translate('title', n.title),
-        message: translate('message', n.message),
-        source:
-          n.source === PANEL_SOURCE ? t('notifications.fromPanel') : (n.sourceName ?? n.source),
+        title: title ?? (n.title || t('notifications.unknown.title')),
+        message:
+          translate('message') ??
+          (unknown ? t('notifications.unknown.message', { code: n.code ?? '' }) : n.message),
+        source: fromPanel ? t('notifications.fromPanel') : (n.sourceName ?? n.source),
       };
     },
     [t, i18n],

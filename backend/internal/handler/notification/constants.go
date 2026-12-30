@@ -1,8 +1,8 @@
 package notification
 
 const (
-	maxTitleLength   = 120
-	maxMessageLength = 1000
+	maxParams      = 10
+	maxParamLength = 200
 
 	defaultPageSize = 50
 )

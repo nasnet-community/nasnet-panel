@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -145,7 +146,8 @@ func HandlePluginListNotifications(c echo.Context) error {
 
 // HandlePluginCreateNotification godoc
 // @Summary Add a notification as a plugin
-// @Description Adds a notification from the calling plugin. With a key, a repeat updates the
+// @Description Adds a notification from the calling plugin. The code names a text the panel has for
+// @Description that plugin and translates, and the params are the values in it. With a key, a repeat updates the
 // @Description plugin's unresolved notification of that key instead of adding another; it becomes
 // @Description unread again only if the severity went up. Needs the plugin's own token and the
 // @Description permission notifications:write.
@@ -179,13 +181,18 @@ func HandlePluginCreateNotification(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid notification", err)
 	}
 
+	params, err := json.Marshal(req.Params)
+	if err != nil || req.Params == nil {
+		params = []byte("{}")
+	}
+
 	stored, err := db.AddNotification(c.Request().Context(), caller.DB, &db.Notification{
 		Source:     caller.PluginID,
 		SourceName: caller.PluginName,
 		Key:        req.Key,
 		Severity:   req.Severity,
-		Title:      req.Title,
-		Message:    req.Message,
+		Code:       req.Code,
+		Params:     string(params),
 	})
 	if err != nil {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to add the notification", err)

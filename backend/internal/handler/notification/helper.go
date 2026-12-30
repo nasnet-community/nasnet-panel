@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"unicode/utf8"
 
 	"nasnet-panel/internal/db"
@@ -13,12 +12,16 @@ import (
 
 var keyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
 
+// A code and a param name are used in translation keys, so neither may have a dot or a colon.
+var (
+	codePattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	paramNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,31}$`)
+)
+
 var errInvalidKey = errors.New("key must be up to 64 letters, digits, dots, colons, dashes or underscores, starting with a letter or digit")
 
-// normalize trims the request, fills in the default severity and checks it.
+// normalize fills in the default severity and checks the request.
 func (r *CreateRequest) normalize() error {
-	r.Title = strings.TrimSpace(r.Title)
-	r.Message = strings.TrimSpace(r.Message)
 	if r.Severity == "" {
 		r.Severity = db.SeverityInfo
 	}
@@ -28,14 +31,19 @@ func (r *CreateRequest) normalize() error {
 	default:
 		return errors.New("severity must be info, warning or critical")
 	}
-	if r.Title == "" {
-		return errors.New("title is required")
+	if !codePattern.MatchString(r.Code) {
+		return errors.New("code is required, as up to 64 lowercase letters, digits or dashes, starting with a letter or digit")
 	}
-	if utf8.RuneCountInString(r.Title) > maxTitleLength {
-		return fmt.Errorf("title is longer than %d characters", maxTitleLength)
+	if len(r.Params) > maxParams {
+		return fmt.Errorf("there are more than %d params", maxParams)
 	}
-	if utf8.RuneCountInString(r.Message) > maxMessageLength {
-		return fmt.Errorf("message is longer than %d characters", maxMessageLength)
+	for name, value := range r.Params {
+		if !paramNamePattern.MatchString(name) {
+			return errors.New("a param name must be up to 32 letters or digits, starting with a letter")
+		}
+		if utf8.RuneCountInString(value) > maxParamLength {
+			return fmt.Errorf("param %s is longer than %d characters", name, maxParamLength)
+		}
 	}
 	if r.Key != "" && !keyPattern.MatchString(r.Key) {
 		return errInvalidKey
