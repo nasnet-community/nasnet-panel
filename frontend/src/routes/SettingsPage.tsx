@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@nasnet-community/ui';
 import { DomesticListUpdateCard } from './settings/DomesticListUpdateCard';
+import { ServicesCard } from './settings/ServicesCard';
 import { useSession } from '../state/SessionContext';
 import { useRouter } from '../state/RouterStoreContext';
 import type { SystemCredentials } from '../api';
@@ -11,7 +12,7 @@ const tabClass =
   'flex w-full cursor-pointer appearance-none items-center gap-2 rounded-sm border-none bg-transparent px-3 py-2.5 text-start text-sm font-medium text-muted-foreground transition-colors duration-[120ms] hover:bg-surface-alt hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary max-[768px]:w-auto max-[768px]:whitespace-nowrap [&_svg]:shrink-0';
 const tabActiveClass = 'bg-surface-alt font-semibold text-foreground';
 
-type SectionId = 'domestic';
+type SectionId = 'domestic' | 'services';
 
 interface Section {
   id: SectionId;
@@ -34,7 +35,10 @@ export function SettingsPage() {
     return { host, username: c.username, password: c.password };
   }, [id, router?.host, getCredentials]);
 
-  const sections: Section[] = [{ id: 'domestic', label: t('settings.tabs.domestic') }];
+  const sections: Section[] = [
+    { id: 'domestic', label: t('settings.tabs.domestic') },
+    { id: 'services', label: t('settings.tabs.services') },
+  ];
   const active = sections.find((s) => s.id === params.get('tab')) ?? sections[0];
 
   const select = (section: Section) =>
@@ -95,6 +99,7 @@ export function SettingsPage() {
         aria-labelledby={`settings-tab-${active.id}`}
       >
         {active.id === 'domestic' ? <DomesticListUpdateCard key={id} creds={creds} /> : null}
+        {active.id === 'services' ? <ServicesCard key={id} creds={creds} /> : null}
       </div>
     </div>
   );
