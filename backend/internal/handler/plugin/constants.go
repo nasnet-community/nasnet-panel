@@ -3,47 +3,27 @@ package plugin
 
 import (
 	"net/http"
+	"net/netip"
 	"os"
-	"strings"
+	"regexp"
 	"sync"
 	"time"
 )
 
-// pluginCatalogURL is the community plugin registry: plugins.json at its root and
-// each plugin's files under plugins/<id>. PLUGIN_CATALOG_URL points a dev router at
-// a local copy instead; PLUGIN_ICON_URL does the same for the icons the browser loads.
 var pluginCatalogURL = catalogURL(os.Getenv("PLUGIN_CATALOG_URL"))
-
-func catalogURL(override string) string {
-	if u := strings.TrimRight(strings.TrimSpace(override), "/"); u != "" {
-		return u
-	}
-	return "https://raw.githubusercontent.com/nasnet-community/nasnet-panel-plugins/main"
-}
 
 var (
 	pluginRegistryURL = pluginCatalogURL + "/plugins.json"
 	pluginFilesURL    = pluginCatalogURL + "/plugins"
 )
 
-// pluginContainersBridge is the bridge every plugin's veth interface is
-// attached to, protected from removal by the wizard's cleanup script, and
-// assumed to already exist on the router by the time a plugin is installed.
 const pluginContainersBridge = "containers"
 
-// pluginViewTargets caches each plugin's resolved proxy target, keyed by
-// plugin id, across HandleViewPlugin calls. Entries never expire: a plugin's
-// container address and web port don't change without a reinstall, and a
-// reinstalled plugin is expected to restart the panel or otherwise pick up a
-// fresh manifest fetch some other way.
 var (
-	pluginViewTargets   = map[string]pluginViewTarget{}
+	pluginViewTargets   = map[string]ViewTarget{}
 	pluginViewTargetsMu sync.RWMutex
 )
 
-// pluginRegistryCache holds the most recent plugin registry fetched by
-// HandleListPlugins, reused by HandleListInstalledPlugins so it isn't forced
-// to fetch the registry itself when a fresh one is already available.
 var (
 	pluginRegistryCache   *Registry
 	pluginRegistryCacheMu sync.RWMutex
@@ -63,95 +43,116 @@ const (
 	pluginScriptStateDone    = "done"
 	pluginScriptStateFailed  = "failed"
 
-	// Grace period between stopping a plugin's container and removing it, so
-	// RouterOS has finished the stop before the remove is issued.
 	pluginUninstallStopDelay = 2 * time.Second
 
-	// Ceiling on a single registry fetch. Manifests, settings schemas and
-	// scripts are a few KB each, so this is generous; it exists because an
-	// install runs detached from any request, and a registry host that accepts
-	// the connection then never finishes the response would otherwise leave the
-	// install goroutine blocked forever. Its task would never reach a terminal
-	// phase, and the plugin could not be installed again until the panel
-	// restarts.
 	pluginFetchTimeout = 30 * time.Second
 
-	// How long a plugin update's repull poll waits for ImageID/ConfigJSON to
-	// confirm a changed image once the container has settled into Stopped,
-	// before giving up on that confirmation and proceeding anyway.
 	pluginUpdateImageChangeGrace = 15 * time.Second
 )
 
-// pluginHTTPClient fetches from the plugin registry. Deliberately not
-// http.DefaultClient, whose Timeout is zero, meaning no bound at all on the
-// whole exchange — dial, TLS, headers and body read included.
 var pluginHTTPClient = &http.Client{Timeout: pluginFetchTimeout}
 
 const (
-	pluginInstallPhasePreparing          pluginInstallPhase = "preparing"
-	pluginInstallPhaseCreatingInterface  pluginInstallPhase = "creating_interface"
-	pluginInstallPhaseCreatingMounts     pluginInstallPhase = "creating_mounts"
-	pluginInstallPhaseRunningPreInstall  pluginInstallPhase = "running_pre_install_script"
-	pluginInstallPhaseCreatingContainer  pluginInstallPhase = "creating_container"
-	pluginInstallPhasePulling            pluginInstallPhase = "pulling"
-	pluginInstallPhaseStartingContainer  pluginInstallPhase = "starting_container"
-	pluginInstallPhaseRunningPostInstall pluginInstallPhase = "running_post_install_script"
-	pluginInstallPhaseDone               pluginInstallPhase = "done"
-	pluginInstallPhaseError              pluginInstallPhase = "error"
+	pluginInstallPhasePreparing          InstallPhase = "preparing"
+	pluginInstallPhaseCreatingInterface  InstallPhase = "creating_interface"
+	pluginInstallPhaseCreatingMounts     InstallPhase = "creating_mounts"
+	pluginInstallPhaseRunningPreInstall  InstallPhase = "running_pre_install_script"
+	pluginInstallPhaseCreatingContainer  InstallPhase = "creating_container"
+	pluginInstallPhasePulling            InstallPhase = "pulling"
+	pluginInstallPhaseStartingContainer  InstallPhase = "starting_container"
+	pluginInstallPhaseRunningPostInstall InstallPhase = "running_post_install_script"
+	pluginInstallPhaseDone               InstallPhase = "done"
+	pluginInstallPhaseError              InstallPhase = "error"
 )
 
-var pluginInstalls = &pluginInstallPool{tasks: make(map[string]*pluginInstallTask)}
+var pluginInstalls = &InstallPool{tasks: make(map[string]*InstallTask)}
 
 const (
-	pluginUpdatePhaseCheckingVersion   pluginUpdatePhase = "checking_version"
-	pluginUpdatePhaseStoppingContainer pluginUpdatePhase = "stopping_container"
-	pluginUpdatePhaseRepulling         pluginUpdatePhase = "repulling"
-	pluginUpdatePhaseStartingContainer pluginUpdatePhase = "starting_container"
-	pluginUpdatePhaseUpdatingComment   pluginUpdatePhase = "updating_comment"
-	pluginUpdatePhaseDone              pluginUpdatePhase = "done"
-	// A terminal phase, like Done and Error: the repull's pull flags cleared
-	// and the container settled, but RouterOS never reported a changed
-	// ImageID/ConfigJSON to confirm the image actually changed. The
-	// container is started again regardless, so the plugin doesn't stay
-	// down over an unconfirmed check, but its comment is left untouched
-	// rather than recording manifest.Version against a repull that was
-	// never confirmed to have replaced anything.
-	pluginUpdatePhaseUnconfirmed pluginUpdatePhase = "unconfirmed"
-	pluginUpdatePhaseError       pluginUpdatePhase = "error"
+	pluginUpdatePhaseCheckingVersion   UpdatePhase = "checking_version"
+	pluginUpdatePhaseStoppingContainer UpdatePhase = "stopping_container"
+	pluginUpdatePhaseRepulling         UpdatePhase = "repulling"
+	pluginUpdatePhaseStartingContainer UpdatePhase = "starting_container"
+	pluginUpdatePhaseUpdatingComment   UpdatePhase = "updating_comment"
+	pluginUpdatePhaseDone              UpdatePhase = "done"
+	pluginUpdatePhaseUnconfirmed       UpdatePhase = "unconfirmed"
+	pluginUpdatePhaseError             UpdatePhase = "error"
 )
 
-var pluginUpdates = &pluginUpdatePool{tasks: make(map[string]*pluginUpdateTask)}
+var pluginUpdates = &UpdatePool{tasks: make(map[string]*UpdateTask)}
 
-// pluginNeedsRepairEnv is set on a plugin container while the router side of the plugin needs a repair.
 const pluginNeedsRepairEnv = "NEEDS_REPAIR"
 
 const (
-	pluginRepairPhaseRunning pluginRepairPhase = "running"
-	pluginRepairPhaseDone    pluginRepairPhase = "done"
-	pluginRepairPhaseError   pluginRepairPhase = "error"
+	pluginRepairPhaseRunning RepairPhase = "running"
+	pluginRepairPhaseDone    RepairPhase = "done"
+	pluginRepairPhaseError   RepairPhase = "error"
 )
 
-var pluginRepairs = &pluginRepairPool{tasks: make(map[string]*pluginRepairTask)}
+var pluginRepairs = &RepairPool{tasks: make(map[string]*RepairTask)}
 
 const (
-	pluginLifecycleOpInstall   pluginLifecycleOp = "installed"
-	pluginLifecycleOpUpdate    pluginLifecycleOp = "updated"
-	pluginLifecycleOpUninstall pluginLifecycleOp = "uninstalled"
-	// Held by the wizard while it runs the plugin's post-wizard script.
-	pluginLifecycleOpPostWizard pluginLifecycleOp = "restored after the wizard"
-	pluginLifecycleOpRepair     pluginLifecycleOp = "repaired"
+	pluginLifecycleOpInstall    LifecycleOp = "installed"
+	pluginLifecycleOpUpdate     LifecycleOp = "updated"
+	pluginLifecycleOpUninstall  LifecycleOp = "uninstalled"
+	pluginLifecycleOpPostWizard LifecycleOp = "restored after the wizard"
+	pluginLifecycleOpRepair     LifecycleOp = "repaired"
 )
 
-var pluginLifecycles = &pluginLifecycle{busy: make(map[string]pluginLifecycleOp)}
+var pluginLifecycles = &Lifecycle{busy: make(map[string]LifecycleOp)}
 
-// Base URL the browser loads each plugin's icon from, keyed by plugin id: the public
-// registry, unless PLUGIN_ICON_URL points a dev browser at a local copy. It is apart
-// from PLUGIN_CATALOG_URL because the browser and the router reach that copy differently.
 var pluginAssetsBaseURL = iconURL(os.Getenv("PLUGIN_ICON_URL"))
 
-func iconURL(override string) string {
-	if u := strings.TrimRight(strings.TrimSpace(override), "/"); u != "" {
-		return u
-	}
-	return "https://raw.githubusercontent.com/nasnet-community/nasnet-panel-plugins/refs/heads/main/plugins"
+var (
+	pluginKeepData   = map[string]bool{}
+	pluginKeepDataMu sync.Mutex
+)
+
+const minContainerMemoryMax = 1 << 20
+
+var (
+	memorySizePattern      = regexp.MustCompile(`^(\d+)([kKmMgG]?)$`)
+	cpuListPattern         = regexp.MustCompile(`^cpu\d{1,3}(,cpu\d{1,3})*$`)
+	userNamePattern        = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,31}$`)
+	deviceNamePattern      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/+-]*$`)
+	restartIntervalPattern = regexp.MustCompile(`^(\d+w)?(\d+d)?(\d+h)?(\d+m)?(\d+s)?$`)
+)
+
+var (
+	routerOS720 = mustParseVersion("7.20")
+	routerOS723 = mustParseVersion("7.23")
+)
+
+const (
+	exitClassGateway   = "192.168.150.254/24"
+	exitClassPrefix    = "Exit-Class-"
+	exitClassLocal     = exitClassPrefix + "Local"
+	exitClassUnclassed = exitClassPrefix + "None"
+	exitClassGatewayID = exitClassPrefix + "Gateway"
+)
+
+var exitClassNetwork = netip.MustParsePrefix("192.168.150.0/24")
+
+var exitClasses = []ExitClass{
+	{"Exit-Class-Domestic-Failover", netip.MustParsePrefix("192.168.150.0/28"), "to-Domestic"},
+	{"Exit-Class-Domestic-1", netip.MustParsePrefix("192.168.150.16/28"), "to-Domestic-Domestic Link"},
+	{"Exit-Class-Domestic-2", netip.MustParsePrefix("192.168.150.32/28"), ""},
+	{"Exit-Class-Domestic-3", netip.MustParsePrefix("192.168.150.48/28"), ""},
+	{"Exit-Class-Domestic-4", netip.MustParsePrefix("192.168.150.64/28"), ""},
+	{"Exit-Class-Foreign-Failover", netip.MustParsePrefix("192.168.150.80/28"), "to-Foreign"},
+	{"Exit-Class-Foreign-1", netip.MustParsePrefix("192.168.150.96/28"), "to-Foreign-Foreign Link"},
+	{"Exit-Class-Foreign-2", netip.MustParsePrefix("192.168.150.112/28"), ""},
+	{"Exit-Class-Foreign-3", netip.MustParsePrefix("192.168.150.128/28"), ""},
+	{"Exit-Class-Foreign-4", netip.MustParsePrefix("192.168.150.144/28"), ""},
+	{"Exit-Class-VPN-Failover", netip.MustParsePrefix("192.168.150.160/28"), "to-VPN"},
+	{"Exit-Class-VPN-Primary", netip.MustParsePrefix("192.168.150.176/28"), "to-VPN"},
+	{"Exit-Class-VPN-Backup-1", netip.MustParsePrefix("192.168.150.192/28"), ""},
+	{"Exit-Class-VPN-Backup-2", netip.MustParsePrefix("192.168.150.208/28"), ""},
 }
+
+var exitClassLocalNets = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
+
+var exitClassMu sync.Mutex
+
+const pluginStatePostWizard = "post-wizard.rsc"
+
+var pluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)

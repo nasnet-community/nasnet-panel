@@ -1,133 +1,105 @@
 package plugin
 
 import (
+	"net/netip"
 	"sync"
 	"time"
 )
 
-// pluginViewTarget is the host/port HandleViewPlugin resolves from a plugin's
-// manifest, cached in pluginViewTargets so it doesn't have to be re-fetched
-// on every proxied request.
-type pluginViewTarget struct {
+// ViewTarget is the host and port a plugin's page is proxied to.
+type ViewTarget struct {
 	Host string
 	Port int
 }
 
-// pluginInstallPhase enumerates the stages of an async plugin installation,
-// tracked in-process so GET /api/plugin/install/status/{pluginId} has something to
-// report while the background goroutine runs independently of the request
-// that started it.
-type pluginInstallPhase string
+// InstallPhase is a stage of an asynchronous plugin installation.
+type InstallPhase string
 
-// pluginInstallTask tracks one in-flight (or completed) async installation,
-// identified by the id of the plugin being installed.
-type pluginInstallTask struct {
+// InstallTask tracks one asynchronous plugin installation.
+type InstallTask struct {
 	mu          sync.RWMutex
 	pluginID    string
-	phase       pluginInstallPhase
+	phase       InstallPhase
 	message     string
 	startedAt   time.Time
 	containerID string
 	iface       string
 }
 
-// pluginInstallPool tracks every plugin installation task, keyed by plugin id.
-// At most one install per plugin may be in flight, so a plugin id is enough to
-// identify its task. Different plugins may install concurrently, and
-// re-installing a plugin replaces its previous, finished task.
-type pluginInstallPool struct {
+// InstallPool holds the installation tasks by plugin id.
+type InstallPool struct {
 	mu    sync.RWMutex
-	tasks map[string]*pluginInstallTask
+	tasks map[string]*InstallTask
 }
 
-// pluginUpdatePhase enumerates the stages of an async plugin update, tracked
-// in-process so GET /api/plugin/update/status/{pluginId} has something to
-// report while the background goroutine runs independently of the request
-// that started it.
-type pluginUpdatePhase string
+// UpdatePhase is a stage of an asynchronous plugin update.
+type UpdatePhase string
 
-// pluginUpdateTask tracks one in-flight (or completed) async update,
-// identified by the id of the plugin being updated.
-type pluginUpdateTask struct {
+// UpdateTask tracks one asynchronous plugin update.
+type UpdateTask struct {
 	mu        sync.RWMutex
 	pluginID  string
-	phase     pluginUpdatePhase
+	phase     UpdatePhase
 	message   string
 	startedAt time.Time
 	version   string
 }
 
-// pluginUpdatePool tracks every plugin update task, keyed by plugin id. Kept
-// separate from pluginInstalls so an in-flight install and an in-flight
-// update for the same plugin id are never conflated with one another.
-type pluginUpdatePool struct {
+// UpdatePool holds the update tasks by plugin id.
+type UpdatePool struct {
 	mu    sync.RWMutex
-	tasks map[string]*pluginUpdateTask
+	tasks map[string]*UpdateTask
 }
 
-// pluginRepairPhase enumerates the stages of an async plugin repair, tracked
-// in-process so GET /api/plugin/repair/status/{pluginId} has something to
-// report while the background goroutine runs.
-type pluginRepairPhase string
+// RepairPhase is a stage of an asynchronous plugin repair.
+type RepairPhase string
 
-// pluginRepairTask tracks one in-flight (or completed) async repair,
-// identified by the id of the plugin being repaired.
-type pluginRepairTask struct {
+// RepairTask tracks one asynchronous plugin repair.
+type RepairTask struct {
 	mu        sync.RWMutex
 	pluginID  string
-	phase     pluginRepairPhase
+	phase     RepairPhase
 	message   string
 	startedAt time.Time
 	errors    []string
 }
 
-// pluginRepairPool tracks every plugin repair task, keyed by plugin id.
-type pluginRepairPool struct {
+// RepairPool holds the repair tasks by plugin id.
+type RepairPool struct {
 	mu    sync.RWMutex
-	tasks map[string]*pluginRepairTask
+	tasks map[string]*RepairTask
 }
 
-// pluginLifecycleOp names one of the three operations pluginLifecycles
-// serializes: an install, update or uninstall in progress for a plugin id.
-type pluginLifecycleOp string
+// LifecycleOp is an operation that reserves a plugin.
+type LifecycleOp string
 
-// pluginLifecycle serializes install/update/uninstall operations per plugin
-// id: at most one of the three may be in flight for a given plugin at a
-// time. The pluginInstalls and pluginUpdates pools each guard against a
-// second instance of their own operation, but that alone leaves install,
-// update and uninstall free to run concurrently against each other, since
-// each is tracked by a different pool (or, for uninstall, not tracked at
-// all). A single reservation, acquired before any of the three does its
-// real work and released only once that operation reaches a terminal state
-// (or, for uninstall, completes), closes that gap.
-type pluginLifecycle struct {
+// Lifecycle keeps one operation running on a plugin at a time.
+type Lifecycle struct {
 	mu   sync.Mutex
-	busy map[string]pluginLifecycleOp
+	busy map[string]LifecycleOp
 }
 
 // Info represents a single plugin entry from the community plugin registry.
 type Info struct {
-	ID               string `json:"id"`
-	Version          string `json:"version"`
-	Name             string `json:"name"`
-	Author           string `json:"author"`
-	Category         string `json:"category"`
-	Tagline          string `json:"tagline"`
-	URL              string `json:"url"`
-	CanInstall       bool   `json:"canInstall"`
-	Visible          bool   `json:"visible"`
-	Icon             string `json:"icon"`
-	Installed        bool   `json:"installed"`
-	InstalledVersion string `json:"installedVersion,omitempty"`
-	UpdateAvailable  bool   `json:"updateAvailable"`
-	Running          bool   `json:"running"`
-	Installing       bool   `json:"installing"`
-	Failed           bool   `json:"failed"`
-	NeedsRepair      bool   `json:"needsRepair,omitempty"`
-	Note             string `json:"note,omitempty"`
-	// KeepDataOnUninstall is read from the manifest of installed plugins only,
-	// so the uninstall dialog knows whether to offer deleting the data.
-	KeepDataOnUninstall bool `json:"keepDataOnUninstall,omitempty"`
+	ID                  string `json:"id"`
+	Version             string `json:"version"`
+	Name                string `json:"name"`
+	Author              string `json:"author"`
+	Category            string `json:"category"`
+	Tagline             string `json:"tagline"`
+	URL                 string `json:"url"`
+	CanInstall          bool   `json:"canInstall"`
+	Visible             bool   `json:"visible"`
+	Icon                string `json:"icon"`
+	Installed           bool   `json:"installed"`
+	InstalledVersion    string `json:"installedVersion,omitempty"`
+	UpdateAvailable     bool   `json:"updateAvailable"`
+	Running             bool   `json:"running"`
+	Installing          bool   `json:"installing"`
+	Failed              bool   `json:"failed"`
+	NeedsRepair         bool   `json:"needsRepair,omitempty"`
+	Note                string `json:"note,omitempty"`
+	KeepDataOnUninstall bool   `json:"keepDataOnUninstall,omitempty"`
 }
 
 // ListResponse is the response for GET /api/plugin/plugins.
@@ -191,17 +163,12 @@ type ManifestContainer struct {
 	Mounts    []ManifestMount   `json:"mounts"`
 	Ports     []ManifestPort    `json:"ports"`
 
-	// The rest are optional container settings. They apply when the container
-	// is created (updating a plugin leaves them alone) and are taken literally,
-	// "{{settings.<key>}}" is not expanded. A bad value fails the install before
-	// the router is touched; leave them out and the container is created as it
-	// always was.
-	MemoryHigh          string   `json:"memoryHigh"`          // size: bytes, or a number with a K, M or G suffix ("128M")
-	MemoryMax           string   `json:"memoryMax"`           // size like memoryHigh, at least 1M and not below memoryHigh
-	CPUList             string   `json:"cpuList"`             // cores to run on, named as RouterOS does: "cpu0" or "cpu0,cpu1"
-	User                string   `json:"user"`                // user[:group], each a name or a numeric id: "1000:1000"
-	Devices             []string `json:"devices"`             // devices to hand through, as RouterOS names them: ["serial0"]
-	AutoRestartInterval string   `json:"autoRestartInterval"` // RouterOS time ("30s", "5m", "1h30m"): restart the container this long after it exits
+	MemoryHigh          string   `json:"memoryHigh"`
+	MemoryMax           string   `json:"memoryMax"`
+	CPUList             string   `json:"cpuList"`
+	User                string   `json:"user"`
+	Devices             []string `json:"devices"`
+	AutoRestartInterval string   `json:"autoRestartInterval"`
 }
 
 // ManifestScripts names RouterOS scripts run at various install and
@@ -211,39 +178,29 @@ type ManifestScripts struct {
 	PreInstall   string `json:"preInstall"`
 	PostInstall  string `json:"postInstall"`
 	PreUninstall string `json:"preUninstall"`
-	// PostWizard runs after the wizard has rebuilt the router, which wipes what
-	// install scripts set up. The panel keeps a copy on the router from install
-	// on, so running it needs no network.
-	PostWizard string `json:"postWizard"`
-	// Repair brings the router side of an installed plugin back. A repair runs it in place
-	// of the pre-install and post-wizard scripts when the manifest has one.
-	Repair string `json:"repair"`
+	PostWizard   string `json:"postWizard"`
+	Repair       string `json:"repair"`
 }
 
 // Manifest is the per-plugin manifest.json fetched from the community
 // plugin registry.
 type Manifest struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Version        string            `json:"version"`
-	Author         string            `json:"author"`
-	License        string            `json:"license"`
-	Website        string            `json:"website"`
-	Category       string            `json:"category"`
-	Tagline        string            `json:"tagline"`
-	Description    string            `json:"description"`
-	Icon           string            `json:"icon"`
-	Architectures  []string          `json:"architectures"`
-	Container      ManifestContainer `json:"container"`
-	Scripts        ManifestScripts   `json:"scripts"`
-	SettingsSchema string            `json:"settingsSchema"`
-	// MinRouterOS is the oldest RouterOS the plugin works on ("7.11"). An install
-	// on an older router is refused.
-	MinRouterOS string `json:"minRouterOS"`
-	// KeepDataOnUninstall is for plugins whose data folder holds something that
-	// is hard to recreate (a certificate authority, say): uninstalling leaves the
-	// folder in place unless the request asks for it to be deleted.
-	KeepDataOnUninstall bool `json:"keepDataOnUninstall"`
+	ID                  string            `json:"id"`
+	Name                string            `json:"name"`
+	Version             string            `json:"version"`
+	Author              string            `json:"author"`
+	License             string            `json:"license"`
+	Website             string            `json:"website"`
+	Category            string            `json:"category"`
+	Tagline             string            `json:"tagline"`
+	Description         string            `json:"description"`
+	Icon                string            `json:"icon"`
+	Architectures       []string          `json:"architectures"`
+	Container           ManifestContainer `json:"container"`
+	Scripts             ManifestScripts   `json:"scripts"`
+	SettingsSchema      string            `json:"settingsSchema"`
+	MinRouterOS         string            `json:"minRouterOS"`
+	KeepDataOnUninstall bool              `json:"keepDataOnUninstall"`
 }
 
 // SettingField describes one configurable setting for a plugin. Default
@@ -293,7 +250,7 @@ type UninstallPluginResponse struct {
 // InstallStatusResponse is the response for GET /api/plugin/install/status/{pluginId}.
 type InstallStatusResponse struct {
 	PluginID    string `json:"pluginId"`
-	Phase       string `json:"phase"` // preparing, creating_interface, creating_mounts, running_pre_install_script, creating_container, pulling, starting_container, running_post_install_script, done, error
+	Phase       string `json:"phase"`
 	Message     string `json:"message,omitempty"`
 	StartedAt   string `json:"startedAt,omitempty"`
 	ContainerID string `json:"containerId,omitempty"`
@@ -310,7 +267,7 @@ type UpdatePluginResponse struct {
 // UpdateStatusResponse is the response for GET /api/plugin/update/status/{pluginId}.
 type UpdateStatusResponse struct {
 	PluginID  string `json:"pluginId"`
-	Phase     string `json:"phase"` // checking_version, stopping_container, repulling, starting_container, updating_comment, done, unconfirmed, error
+	Phase     string `json:"phase"`
 	Message   string `json:"message,omitempty"`
 	StartedAt string `json:"startedAt,omitempty"`
 	Version   string `json:"version,omitempty"`
@@ -332,7 +289,7 @@ type RepairPluginResponse struct {
 // RepairStatusResponse is the response for GET /api/plugin/repair/status/{pluginId}.
 type RepairStatusResponse struct {
 	PluginID  string   `json:"pluginId"`
-	Phase     string   `json:"phase"` // running_pre_install_script, repairing_network, running_post_wizard_script, done, error
+	Phase     string   `json:"phase"`
 	Message   string   `json:"message,omitempty"`
 	StartedAt string   `json:"startedAt,omitempty"`
 	Errors    []string `json:"errors,omitempty"`
@@ -353,4 +310,30 @@ type EnvVar struct {
 type SetPluginEnvVarRequest struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
+}
+
+// ContainerOptions is a manifest container's checked optional settings.
+type ContainerOptions struct {
+	MemoryHigh          int64
+	MemoryMax           int64
+	CPUList             string
+	User                string
+	Devices             string
+	AutoRestartInterval string
+}
+
+// ExitClass is a block of source addresses and the routing table it leaves through.
+type ExitClass struct {
+	Name  string
+	Src   netip.Prefix
+	Table string
+}
+
+// ExitClassRule is one routing rule of the exit class set.
+type ExitClassRule struct {
+	Comment string
+	Src     string
+	Dst     string
+	Action  string
+	Table   string
 }
