@@ -197,6 +197,9 @@ func HandleSetPluginEnvVar(c echo.Context) error {
 	if req.Key == "" {
 		return common.ErrorResponse(c, http.StatusBadRequest, "key is required", nil)
 	}
+	if err := checkEnvVar(req.Key, req.Value); err != nil {
+		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid environment variable", err)
+	}
 	if pluginapi.IsPanelEnv(req.Key) {
 		return common.ErrorResponse(c, http.StatusConflict,
 			fmt.Sprintf("Environment variable %q is not changeable: it is managed by the panel", req.Key), nil)

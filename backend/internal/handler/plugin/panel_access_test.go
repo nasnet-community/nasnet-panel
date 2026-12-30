@@ -44,3 +44,21 @@ func TestPluginResultNotifications(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvVarCanNotSmuggleInAnother(t *testing.T) {
+	for _, tc := range []struct {
+		key, value string
+		ok         bool
+	}{
+		{"LOG_LEVEL", "debug", true},
+		{"URL", "http://host/?a=b", true},
+		{"EMPTY", "", true},
+		{"X", "value,NASNET_PANEL_TOKEN=invalid", false},
+		{"X,NASNET_PANEL_TOKEN", "invalid", false},
+		{"NASNET_PANEL_TOKEN=invalid,X", "", false},
+	} {
+		if err := checkEnvVar(tc.key, tc.value); (err == nil) != tc.ok {
+			t.Errorf("%s=%s: got %v, want ok %v", tc.key, tc.value, err, tc.ok)
+		}
+	}
+}

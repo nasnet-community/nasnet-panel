@@ -1101,6 +1101,19 @@ func joinEnvPairs(env map[string]string) string {
 	return strings.Join(pairs, ",")
 }
 
+// checkEnvVar refuses what joinEnvPairs can't write as one entry: RouterOS has
+// no escaping for the comma, so the rest would become a variable of its own,
+// and could be one the panel manages.
+func checkEnvVar(key, value string) error {
+	if strings.ContainsAny(key, ",=") {
+		return errors.New("the name can't have a comma or an equals sign")
+	}
+	if strings.Contains(value, ",") {
+		return errors.New("the value can't have a comma")
+	}
+	return nil
+}
+
 // parseEnvPairs parses envCurrent, a RouterOS container's `KEY=VALUE,KEY2=VALUE2`
 // env-current string (falling back to env if envCurrent is empty), into an
 // ordered list of EnvVar, one per comma-separated entry, with Changeable set

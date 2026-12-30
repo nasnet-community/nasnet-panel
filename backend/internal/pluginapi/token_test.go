@@ -234,3 +234,44 @@ func TestOwnAddresses(t *testing.T) {
 		}
 	}
 }
+
+func TestReplaceSurvivesAResetBeforeTheSave(t *testing.T) {
+	registry, err := db.NewRegistry(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+	current := func(ctx context.Context) (*sqlx.DB, error) { return registry.ForRouter(ctx, "abcd") }
+	if err := Replace(t.Context(), current, "old", grantOf(), container(func() error { return nil }, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	closed, err := current(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Reset(t.Context(), "abcd", nil); err != nil {
+		t.Fatal(err)
+	}
+	opened := 0
+	open := func(ctx context.Context) (*sqlx.DB, error) {
+		opened++
+		if opened == 1 {
+			return closed, nil // got just before the reset
+		}
+		return current(ctx)
+	}
+	moved := grantOf()
+	moved.Addresses = []string{"192.168.50.20"}
+	failed := errors.New("failed")
+	if err := Replace(t.Context(), open, "new", moved, container(func() error { return failed }, "old")); !errors.Is(err, failed) {
+		t.Fatalf("got %v, want only the delivery to fail", err)
+	}
+	conn, err := current(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := db.PluginTokenByHash(t.Context(), conn, hashToken("old")); err != nil || stored.Addresses != "192.168.50.20" {
+		t.Errorf("got %+v, %v, want the old token at the new address", stored, err)
+	}
+}

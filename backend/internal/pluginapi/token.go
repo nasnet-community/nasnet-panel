@@ -170,15 +170,19 @@ type Container struct {
 // that fails, the token the container still has is made valid again, but with the new grant:
 // what the plugin gave up must not come back.
 func Replace(ctx context.Context, open Database, token string, grant *Grant, container Container) error {
-	conn, err := open(ctx)
+	var previous *db.PluginToken
+	err := open.write(ctx, func(conn *sqlx.DB) error {
+		stored, err := db.GetPluginToken(ctx, conn, grant.PluginID)
+		if err != nil && !errors.Is(err, db.ErrPluginTokenNotFound) {
+			return err
+		}
+		// Not the new token itself, when an earlier attempt did save it.
+		if stored != nil && stored.TokenHash != hashToken(token) {
+			previous = stored
+		}
+		return Save(ctx, conn, token, grant)
+	})
 	if err != nil {
-		return err
-	}
-	previous, err := db.GetPluginToken(ctx, conn, grant.PluginID)
-	if err != nil && !errors.Is(err, db.ErrPluginTokenNotFound) {
-		return err
-	}
-	if err := Save(ctx, conn, token, grant); err != nil {
 		return err
 	}
 
