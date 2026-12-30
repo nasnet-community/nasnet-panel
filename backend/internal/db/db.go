@@ -81,7 +81,7 @@ func (r *Registry) ForRouterRef(ctx context.Context, ref string) (*sqlx.DB, erro
 		if clean, err := SanitizeName(name); err != nil || clean != name {
 			continue
 		}
-		if routerRef(name) == ref {
+		if hashRouterName(name) == ref {
 			return r.openLocked(ctx, name)
 		}
 	}
@@ -95,12 +95,12 @@ func RouterRef(systemID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return routerRef(name), nil
+	return hashRouterName(name), nil
 }
 
 // The prefix keeps the hash apart from the one in the router's api.joinnasnet.com user ID, so the
 // two can't be linked.
-func routerRef(name string) string {
+func hashRouterName(name string) string {
 	sum := sha256.Sum256([]byte("nasnet-panel/plugin-token/" + name))
 	return hex.EncodeToString(sum[:8])
 }
