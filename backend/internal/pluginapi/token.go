@@ -90,16 +90,7 @@ func TokenFor(systemID string) (string, error) {
 }
 
 // Save makes token the one token of the plugin, with the given permissions.
-func Save(ctx context.Context, client *routeros.Client, token, pluginID, pluginName string, permissions []string) error {
-	conn, err := common.DatabaseForClient(ctx, client)
-	if err != nil {
-		return err
-	}
-	return SaveIn(ctx, conn, token, pluginID, pluginName, permissions)
-}
-
-// SaveIn is Save for a router database that is already open.
-func SaveIn(ctx context.Context, conn *sqlx.DB, token, pluginID, pluginName string, permissions []string) error {
+func Save(ctx context.Context, conn *sqlx.DB, token, pluginID, pluginName string, permissions []string) error {
 	if pluginID == PanelSource {
 		return fmt.Errorf("a plugin can't be called %q", pluginID)
 	}
@@ -109,6 +100,29 @@ func SaveIn(ctx context.Context, conn *sqlx.DB, token, pluginID, pluginName stri
 		TokenHash:   hashToken(token),
 		Permissions: strings.Join(permissions, ","),
 	})
+}
+
+// Replace makes token the one token of the plugin and calls deliver, which hands it to the
+// plugin's container. When that fails, the token the container still has is made valid again, but
+// with the new permissions: what the plugin gave up must not come back.
+func Replace(ctx context.Context, conn *sqlx.DB, token, pluginID, pluginName string, permissions []string, deliver func() error) error {
+	previous, err := db.GetPluginToken(ctx, conn, pluginID)
+	if err != nil && !errors.Is(err, db.ErrPluginTokenNotFound) {
+		return err
+	}
+	if err := Save(ctx, conn, token, pluginID, pluginName, permissions); err != nil {
+		return err
+	}
+
+	err = deliver()
+	if err == nil {
+		return nil
+	}
+	if previous == nil {
+		return errors.Join(err, db.DeletePluginToken(ctx, conn, pluginID))
+	}
+	previous.Permissions = strings.Join(permissions, ",")
+	return errors.Join(err, db.SavePluginToken(ctx, conn, previous))
 }
 
 // Revoke removes the plugin's token, if it has one.

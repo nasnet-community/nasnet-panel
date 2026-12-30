@@ -15,17 +15,16 @@ type carryOver struct {
 	tokens        []PluginToken
 }
 
-func readCarryOver(ctx context.Context, conn *sqlx.DB) (*carryOver, error) {
-	var kept carryOver
-	if err := conn.SelectContext(ctx, &kept.notifications,
+func (k *carryOver) read(ctx context.Context, conn sqlx.QueryerContext) error {
+	if err := sqlx.SelectContext(ctx, conn, &k.notifications,
 		`SELECT `+notificationColumns+` FROM notifications ORDER BY id`); err != nil {
-		return nil, fmt.Errorf("failed to read the notifications: %w", err)
+		return fmt.Errorf("failed to read the notifications: %w", err)
 	}
-	if err := conn.SelectContext(ctx, &kept.tokens,
+	if err := sqlx.SelectContext(ctx, conn, &k.tokens,
 		`SELECT plugin_id, plugin_name, token_hash, permissions, created_at FROM plugin_tokens`); err != nil {
-		return nil, fmt.Errorf("failed to read the plugin tokens: %w", err)
+		return fmt.Errorf("failed to read the plugin tokens: %w", err)
 	}
-	return &kept, nil
+	return nil
 }
 
 // write puts the rows into an empty database under the IDs they had, which plugins remember.

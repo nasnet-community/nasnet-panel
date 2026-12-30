@@ -48,6 +48,20 @@ func PluginTokenByHash(ctx context.Context, conn *sqlx.DB, hash string) (*Plugin
 	return &token, nil
 }
 
+// GetPluginToken returns the token of the plugin with the given ID.
+func GetPluginToken(ctx context.Context, conn *sqlx.DB, pluginID string) (*PluginToken, error) {
+	var token PluginToken
+	err := conn.GetContext(ctx, &token,
+		`SELECT plugin_id, plugin_name, token_hash, permissions, created_at FROM plugin_tokens WHERE plugin_id = ?`, pluginID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrPluginTokenNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the token of plugin %s: %w", pluginID, err)
+	}
+	return &token, nil
+}
+
 // DeletePluginToken removes the token of a plugin, if it has one.
 func DeletePluginToken(ctx context.Context, conn *sqlx.DB, pluginID string) error {
 	if _, err := conn.ExecContext(ctx, `DELETE FROM plugin_tokens WHERE plugin_id = ?`, pluginID); err != nil {

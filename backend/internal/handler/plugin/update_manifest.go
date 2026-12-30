@@ -34,10 +34,6 @@ func applyManifestOnUpdate(ctx context.Context, client *routeros.Client, pluginI
 		pluginViewTargetsMu.Unlock()
 	}
 
-	if err := syncPanelAccess(ctx, client, pluginID, manifest); err != nil {
-		return err
-	}
-
 	script := ""
 	if manifest.Scripts.PostWizard != "" {
 		settings := map[string]string{}
@@ -63,6 +59,11 @@ func applyManifestOnUpdate(ctx context.Context, client *routeros.Client, pluginI
 		if err := client.ExecuteScriptString(script); err != nil {
 			return fmt.Errorf("the post-wizard script failed: %w", err)
 		}
+	}
+
+	// Last, so that when it fails the router side is complete and the plugin can run meanwhile.
+	if err := syncPanelAccess(ctx, client, pluginID, manifest); err != nil {
+		return fmt.Errorf("%w: %w", errPanelAccess, err)
 	}
 	return nil
 }

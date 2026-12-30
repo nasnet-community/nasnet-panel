@@ -2,40 +2,50 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
 
+	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/internal/pluginapi"
 	"nasnet-panel/pkg/routeros"
 )
 
-// setPanelAccess puts what the plugin calls the panel with into env: the panel's URL and a new
-// token with the permissions of the manifest. Without permissions, or when that fails, env ends
-// up with neither and the plugin runs without access, which it has to cope with anyway on a panel
-// that predates the plugin API.
-func setPanelAccess(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest, env map[string]string) {
+// errPanelAccess marks an update that failed at the plugin's access to the panel, after
+// everything else was in place.
+var errPanelAccess = errors.New("failed to set the plugin's access to the panel")
+
+// setPanelAccess gives a plugin about to be installed its access to the panel: the panel's URL
+// and a new token with the permissions of the manifest, put into env. A plugin without
+// permissions gets neither.
+func setPanelAccess(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest, env map[string]string) error {
 	delete(env, pluginapi.EnvPanelURL)
 	delete(env, pluginapi.EnvPanelToken)
 
 	permissions := pluginapi.KnownPermissions(manifest.Permissions)
 	if len(permissions) == 0 {
+		// One can only be left by an install that was removed by hand.
 		if err := pluginapi.Revoke(ctx, client, pluginID); err != nil {
-			log.Printf("[plugin-access %s] failed to revoke the token: %v", pluginID, err)
+			log.Printf("[plugin-access %s] failed to check for an old token: %v", pluginID, err)
 		}
-		return
+		return nil
 	}
 
 	token, err := pluginapi.NewToken(client)
-	if err == nil {
-		err = pluginapi.Save(ctx, client, token, pluginID, manifest.Name, permissions)
-	}
 	if err != nil {
-		log.Printf("[plugin-access %s] the plugin has no access to the panel: %v", pluginID, err)
-		return
+		return err
+	}
+	conn, err := common.DatabaseForClient(ctx, client)
+	if err != nil {
+		return err
+	}
+	if err := pluginapi.Save(ctx, conn, token, pluginID, manifest.Name, permissions); err != nil {
+		return err
 	}
 	env[pluginapi.EnvPanelURL] = pluginapi.PanelURL()
 	env[pluginapi.EnvPanelToken] = token
+	return nil
 }
 
 // syncPanelAccess gives an updated plugin a new token with the new manifest's permissions, or
@@ -46,17 +56,47 @@ func syncPanelAccess(ctx context.Context, client *routeros.Client, pluginID stri
 	if err != nil {
 		return fmt.Errorf("failed to read the container's environment: %w", err)
 	}
-
 	env := envToMap(container.Env)
-	setPanelAccess(ctx, client, pluginID, manifest, env)
-	updated := joinEnvPairs(env)
-	if updated == joinEnvPairs(envToMap(container.Env)) {
-		return nil
+	setEnv := func() error {
+		return client.EditContainer(pluginID, map[string]string{"env": joinEnvPairs(env)})
 	}
-	if err := client.EditContainer(pluginID, map[string]string{"env": updated}); err != nil {
-		return fmt.Errorf("failed to set the plugin's access to the panel: %w", err)
+
+	permissions := pluginapi.KnownPermissions(manifest.Permissions)
+	if len(permissions) == 0 {
+		_, hadToken := env[pluginapi.EnvPanelToken]
+		err := pluginapi.Revoke(ctx, client, pluginID)
+		if !hadToken {
+			if err != nil {
+				log.Printf("[plugin-access %s] failed to check for an old token: %v", pluginID, err)
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		delete(env, pluginapi.EnvPanelURL)
+		delete(env, pluginapi.EnvPanelToken)
+		return setEnv()
 	}
-	return nil
+
+	token, err := pluginapi.NewToken(client)
+	if err != nil {
+		return err
+	}
+	conn, err := common.DatabaseForClient(ctx, client)
+	if err != nil {
+		return err
+	}
+	env[pluginapi.EnvPanelURL] = pluginapi.PanelURL()
+	env[pluginapi.EnvPanelToken] = token
+	return pluginapi.Replace(ctx, conn, token, pluginID, manifest.Name, permissions, setEnv)
+}
+
+// revokePluginAccess takes the plugin's token away even if the request that asked for it is gone.
+func revokePluginAccess(ctx context.Context, client *routeros.Client, pluginID string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginRevokeTimeout)
+	defer cancel()
+	return pluginapi.Revoke(ctx, client, pluginID)
 }
 
 // hidePanelEnv drops the variables the panel manages, so the token never reaches a browser.

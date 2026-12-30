@@ -50,7 +50,7 @@ func (a *api) token(pluginID string, permissions ...string) string {
 	a.t.Helper()
 	token, err := pluginapi.TokenFor("ABCD-1234")
 	if err == nil {
-		err = pluginapi.SaveIn(a.t.Context(), a.conn, token, pluginID, pluginID, permissions)
+		err = pluginapi.Save(a.t.Context(), a.conn, token, pluginID, pluginID, permissions)
 	}
 	if err != nil {
 		a.t.Fatal(err)
@@ -213,5 +213,20 @@ func TestPluginWritesAreRateLimited(t *testing.T) {
 	}
 	if rec := a.call("POST", endpoint, quiet, `{"title":"x"}`); rec.Code != 200 {
 		t.Errorf("another plugin was limited too: %d", rec.Code)
+	}
+}
+
+func TestHugeBodyWithoutLengthIsTooLarge(t *testing.T) {
+	a := newAPI(t)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, endpoint,
+		strings.NewReader(`{"title":"`+strings.Repeat("a", 17<<10)+`"}`))
+	req.ContentLength = -1
+	req.RemoteAddr = pluginAddr
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.Header.Set(echo.HeaderAuthorization, "Bearer "+a.token("monitor", pluginapi.PermissionNotificationsWrite))
+	rec := httptest.NewRecorder()
+	a.echo.ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("got %d, want 413", rec.Code)
 	}
 }

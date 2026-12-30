@@ -207,6 +207,12 @@ func HandleSetPluginEnvVar(c echo.Context) error {
 		return err
 	}
 
+	release, err := pluginLifecycles.acquire(pluginID, pluginLifecycleOpSetEnv)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusConflict, "The plugin is busy, try again when it is done", err)
+	}
+	defer release()
+
 	container, err := client.GetContainer(pluginID)
 	if err != nil {
 		return common.ErrorResponse(c, http.StatusNotFound, "Plugin is not installed", err)
@@ -387,8 +393,8 @@ func HandleInstallPlugin(c echo.Context) error {
 	releaseOnReturn = false
 	go func() {
 		installPluginAsync(client, task)
-		notifyInstallResult(client, task)
 		release()
+		notifyInstallResult(client, task)
 	}()
 
 	return common.SuccessResponse(c, http.StatusOK, "Plugin installation started", InstallPluginResponse{
@@ -493,8 +499,8 @@ func HandleUpdatePlugin(c echo.Context) error {
 	releaseOnReturn = false
 	go func() {
 		updatePluginAsync(client, task, manifest)
-		notifyUpdateResult(client, task, manifest)
 		release()
+		notifyUpdateResult(client, task, manifest)
 	}()
 
 	return common.SuccessResponse(c, http.StatusOK, "Plugin update started", UpdatePluginResponse{
@@ -697,6 +703,15 @@ func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepD
 
 	warnings := []string{}
 
+	// First, while a failure can still stop the uninstall and it can be tried again: once the
+	// container is gone there is nothing left to uninstall, and the token would stay valid.
+	if err := revokePluginAccess(ctx, client, name); err != nil {
+		if envKeySet(container.Env)[pluginapi.EnvPanelToken] {
+			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to revoke the plugin's access to the panel", err)
+		}
+		log.Printf("[plugin-uninstall %s] failed to check for a token to revoke: %v", name, err)
+	}
+
 	if manifest.Scripts.PreUninstall != "" {
 		// A failing cleanup script must not block the uninstall, or a plugin
 		// with a broken script could never be removed.
@@ -731,11 +746,6 @@ func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepD
 
 	if err := client.RemoveContainer(name); err != nil {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to remove plugin container", err)
-	}
-
-	if err := pluginapi.Revoke(ctx, client, name); err != nil {
-		warnings = append(warnings, "failed to revoke the plugin's access to the panel: "+err.Error())
-		log.Printf("[plugin-uninstall %s] failed to revoke its token: %v", name, err)
 	}
 
 	// The exit classes are the router's, for every container, so they stay.

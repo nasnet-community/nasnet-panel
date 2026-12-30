@@ -88,6 +88,10 @@ func HandlePluginCreateNotification(c echo.Context) error {
 
 	var req CreateRequest
 	if err := c.Bind(&req); err != nil {
+		// A body sent without its length only turns out too large while it is read.
+		if errors.Is(err, echo.ErrStatusRequestEntityTooLarge) {
+			return common.ErrorResponse(c, http.StatusRequestEntityTooLarge, "The request is too large", err)
+		}
 		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid request body", err)
 	}
 	if err := req.normalize(); err != nil {

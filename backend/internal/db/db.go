@@ -18,8 +18,9 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	// Registers the pure Go "sqlite" driver, which needs no cgo.
-	_ "modernc.org/sqlite"
+	// Also registers the pure Go "sqlite" driver, which needs no cgo.
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 const expiryCleanupTimeout = 10 * time.Second
@@ -149,8 +150,9 @@ func (r *Registry) deleteExpired() {
 }
 
 // Reset replaces the database of the router with the given system ID with a new one that holds
-// only the notifications and plugin tokens of the old, and returns it. It all happens under the
-// registry's lock, so a plugin calling meanwhile waits instead of finding its token gone.
+// only the notifications and plugin tokens of the old, and returns it. The new one is complete
+// before it takes the old one's place, so a reset that fails leaves the old database as it was.
+// Only a damaged database is replaced without keeping anything.
 func (r *Registry) Reset(ctx context.Context, systemID string) (*sqlx.DB, error) {
 	name, err := SanitizeName(systemID)
 	if err != nil {
@@ -161,44 +163,103 @@ func (r *Registry) Reset(ctx context.Context, systemID string) (*sqlx.DB, error)
 	defer r.mu.Unlock()
 
 	kept := &carryOver{}
-	if !r.fileMissing(name) {
-		old, err := r.openLocked(ctx, name)
-		if err == nil {
-			var read *carryOver
-			if read, err = readCarryOver(ctx, old); err == nil {
-				kept = read
-			}
+	var held *sqlx.Conn
+	release := func() {
+		if held != nil {
+			_ = held.Close() // only reports that it is closed already
 		}
-		if err != nil {
-			// A damaged database must not stop the reset, which is what replaces it.
-			log.Printf("The notifications and plugin tokens of database %s are lost: %v", name, err)
+	}
+	defer release()
+	if !r.fileMissing(name) {
+		held, err = r.holdLocked(ctx, name, kept)
+		if isDamaged(err) {
+			log.Printf("Database %s is damaged, its notifications and plugin tokens are lost: %v", name, err)
+			kept = &carryOver{}
+		} else if err != nil {
+			return nil, fmt.Errorf("failed to read what database %s has to keep: %w", name, err)
 		}
 	}
 
-	var errs []error
-	if conn, ok := r.conns[name]; ok {
-		if err := conn.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("failed to close database %s: %w", name, err))
-		}
-		delete(r.conns, name)
+	// A sanitized name has no dot, so this is never the database of another router.
+	replacement := name + replacementSuffix
+	if err := r.removeFiles(replacement); err != nil {
+		return nil, err
 	}
+	if err := r.buildReplacement(ctx, replacement, kept); err != nil {
+		return nil, errors.Join(fmt.Errorf("failed to build the new database %s: %w", name, err), r.removeFiles(replacement))
+	}
+
+	if conn, ok := r.conns[name]; ok {
+		delete(r.conns, name)
+		if err := conn.Close(); err != nil {
+			log.Printf("Failed to close the old database %s: %v", name, err)
+		}
+	}
+	// Now rather than on return: closing the last connection deletes the log next to the database,
+	// which after the swap is the log of the new one.
+	release()
+	return r.swapLocked(ctx, name, replacement)
+}
+
+const replacementSuffix = ".new"
+
+// holdLocked reads what outlives a reset into kept, on the only connection the database has, and
+// returns that connection still open. A write from elsewhere is thus either in kept or waiting for
+// the connection, and then fails when the database is closed: none is confirmed and then lost.
+// The caller must close the connection, which can be there even with an error.
+func (r *Registry) holdLocked(ctx context.Context, name string, kept *carryOver) (*sqlx.Conn, error) {
+	old, err := r.openLocked(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	held, err := old.Connx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return held, kept.read(ctx, held)
+}
+
+func (r *Registry) buildReplacement(ctx context.Context, replacement string, kept *carryOver) error {
+	conn, err := Open(ctx, r.dir, replacement)
+	if err != nil {
+		return err
+	}
+	// Closing it also moves its write-ahead log into the file, which is then all there is to it.
+	return errors.Join(kept.write(ctx, conn), conn.Close())
+}
+
+func (r *Registry) swapLocked(ctx context.Context, name, replacement string) (*sqlx.DB, error) {
+	// SQLite would replay a log of the old database into the new one.
+	for _, suffix := range []string{".db-wal", ".db-shm"} {
+		if err := os.Remove(filepath.Join(r.dir, name+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("failed to delete %s: %w", name+suffix, err)
+		}
+	}
+	if err := os.Rename(filepath.Join(r.dir, replacement+".db"), filepath.Join(r.dir, name+".db")); err != nil {
+		return nil, fmt.Errorf("failed to replace database %s: %w", name, err)
+	}
+	return r.openLocked(ctx, name)
+}
+
+func (r *Registry) removeFiles(name string) error {
+	var errs []error
 	for _, suffix := range []string{".db", ".db-wal", ".db-shm"} {
 		if err := os.Remove(filepath.Join(r.dir, name+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("failed to delete %s: %w", name+suffix, err))
 		}
 	}
-	if err := errors.Join(errs...); err != nil {
-		return nil, err
-	}
+	return errors.Join(errs...)
+}
 
-	conn, err := r.openLocked(ctx, name)
-	if err != nil {
-		return nil, err
+// isDamaged reports whether err says the database file itself is broken, as opposed to a problem
+// that can pass, such as a full disk, a lock or a timeout.
+func isDamaged(err error) bool {
+	var sqliteErr *sqlite.Error
+	if !errors.As(err, &sqliteErr) {
+		return false
 	}
-	if err := kept.write(ctx, conn); err != nil {
-		log.Printf("The notifications and plugin tokens of database %s are lost: %v", name, err)
-	}
-	return conn, nil
+	code := sqliteErr.Code() & 0xff // the rest of an extended code is detail
+	return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_NOTADB
 }
 
 // Close closes every database the registry has opened.

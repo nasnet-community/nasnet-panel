@@ -430,7 +430,11 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 		return
 	}
 	env := resolveEnvPlaceholders(manifest.Container.Env, settingsValues)
-	setPanelAccess(ctx, client, pluginID, manifest, env)
+	if err := setPanelAccess(ctx, client, pluginID, manifest, env); err != nil {
+		task.set(pluginInstallPhaseError, "failed to give the plugin access to the panel: "+err.Error())
+		log.Printf("[plugin-install %s] failed to set up its token: %v", pluginID, err)
+		return
+	}
 	containerID, err := client.AddContainer(routeros.ContainerConfig{
 		Name:        pluginID,
 		Interface:   iface.Name,
@@ -645,6 +649,12 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 		if err := applyManifestOnUpdate(ctx, client, pluginID, manifest); err != nil {
 			task.set(pluginUpdatePhaseError, "failed to bring the router up to date: "+err.Error())
 			log.Printf("[plugin-update %s] failed to apply the new manifest: %v", pluginID, err)
+			// Only the access to the panel is missing then, the router is ready for the plugin.
+			if errors.Is(err, errPanelAccess) {
+				if err := client.StartContainer(pluginID); err != nil {
+					log.Printf("[plugin-update %s] failed to start container again: %v", pluginID, err)
+				}
+			}
 			return
 		}
 
