@@ -53,6 +53,26 @@ var knownPermissions = []string{PermissionNotificationsRead, PermissionNotificat
 
 var errInvalidToken = errors.New("invalid plugin token")
 
+// Grant is what a token gives access to, and to whom. Addresses are the plugin's own IP addresses,
+// the only ones its token works from.
+type Grant struct {
+	PluginID    string
+	PluginName  string
+	Permissions []string
+	Addresses   []string
+}
+
+// Database opens the database of one router. A reset closes the open one at any time, so what has
+// to survive a reset opens it again instead of holding on to a connection.
+type Database func(ctx context.Context) (*sqlx.DB, error)
+
+// Container is the plugin's container as Replace needs it: Deliver hands it the new token, and
+// Token returns the one it has.
+type Container struct {
+	Deliver func() error
+	Token   func(ctx context.Context) (string, error)
+}
+
 // IsPanelEnv reports whether key is a variable the panel manages on plugin containers.
 func IsPanelEnv(key string) bool {
 	return key == EnvPanelURL || key == EnvPanelToken
@@ -84,15 +104,6 @@ func TokenFor(systemID string) (string, error) {
 		return "", err
 	}
 	return tokenPrefix + "_" + router + "_" + hex.EncodeToString(secret), nil
-}
-
-// Grant is what a token gives access to, and to whom.
-type Grant struct {
-	PluginID    string
-	PluginName  string
-	Permissions []string
-	// Addresses are the plugin's own IP addresses, the only ones its token works from.
-	Addresses []string
 }
 
 func (g *Grant) token(hash string) *db.PluginToken {
@@ -129,10 +140,6 @@ func OwnAddresses(veth string) ([]string, error) {
 	return own, nil
 }
 
-// Database opens the database of one router. A reset closes the open one at any time, so what has
-// to survive a reset opens it again instead of holding on to a connection.
-type Database func(ctx context.Context) (*sqlx.DB, error)
-
 // DatabaseOf returns the Database of the router with the given system ID.
 func DatabaseOf(systemID string) Database {
 	return func(ctx context.Context) (*sqlx.DB, error) {
@@ -158,17 +165,13 @@ func (open Database) write(ctx context.Context, fn func(conn *sqlx.DB) error) er
 	return err
 }
 
-// Container is the plugin's container as Replace needs it.
-type Container struct {
-	// Deliver hands the new token to the container.
-	Deliver func() error
-	// Token returns the token the container has.
-	Token func(ctx context.Context) (string, error)
-}
-
 // Replace makes token the one token of the plugin and delivers it to the plugin's container. When
 // that fails, the token the container still has is made valid again, but with the new grant:
-// what the plugin gave up must not come back.
+// what the plugin gave up must not come back. The container is asked which token it has, because
+// the router may have taken the new one with only its answer getting lost.
+//
+// Saving can be repeated after an attempt that did save the token, so the new token is never taken
+// for the previous one.
 func Replace(ctx context.Context, open Database, token string, grant *Grant, container Container) error {
 	var previous *db.PluginToken
 	err := open.write(ctx, func(conn *sqlx.DB) error {
@@ -176,7 +179,6 @@ func Replace(ctx context.Context, open Database, token string, grant *Grant, con
 		if err != nil && !errors.Is(err, db.ErrPluginTokenNotFound) {
 			return err
 		}
-		// Not the new token itself, when an earlier attempt did save it.
 		if stored != nil && stored.TokenHash != hashToken(token) {
 			previous = stored
 		}
@@ -193,7 +195,6 @@ func Replace(ctx context.Context, open Database, token string, grant *Grant, con
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recoveryTimeout)
 	defer cancel()
 
-	// The router may have taken the token with only its answer getting lost.
 	held, heldErr := container.Token(ctx)
 	if heldErr != nil {
 		err = errors.Join(err, fmt.Errorf("failed to check which token the container has: %w", heldErr))

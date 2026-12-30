@@ -682,6 +682,10 @@ func HandleUninstallPlugin(c echo.Context) error {
 // uninstallPlugin is HandleUninstallPlugin from the point it holds the plugin's
 // lifecycle reservation and a router client. A nil keepData means the request
 // didn't say, which leaves the choice to the manifest.
+//
+// The plugin's token is revoked first, while a failure can still stop the
+// uninstall and it can be tried again: once the container is gone there is
+// nothing left to uninstall, and the token would stay valid.
 func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepData *bool) error {
 	ctx := c.Request().Context()
 
@@ -706,8 +710,6 @@ func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepD
 
 	warnings := []string{}
 
-	// First, while a failure can still stop the uninstall and it can be tried again: once the
-	// container is gone there is nothing left to uninstall, and the token would stay valid.
 	revoked, err := revokePluginAccess(ctx, client, name)
 	if err != nil {
 		if revoked != nil || envKeySet(container.Env)[pluginapi.EnvPanelToken] {

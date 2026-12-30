@@ -25,7 +25,8 @@ import (
 	echomiddleware "github.com/labstack/echo/v4/middleware"
 )
 
-// RegisterRoutes registers all API routes.
+// RegisterRoutes registers all API routes. Those under /api/plugin-api are called by the plugins
+// themselves, with the token the panel gave their container.
 func RegisterRoutes(e *echo.Echo) {
 	e.GET("/health", health.HandleHealthCheck)
 	initSwagger(e)
@@ -135,7 +136,6 @@ func RegisterRoutes(e *echo.Echo) {
 	notificationsGroup.POST("/read-all", notification.HandleMarkAllNotificationsRead)
 	notificationsGroup.POST("/:id/read", notification.HandleMarkNotificationRead)
 
-	// Called by the plugins themselves, with the token the panel gave their container.
 	pluginAPIGroup := e.Group("/api/plugin-api")
 	pluginAPIGroup.Use(pluginapi.RequireContainerNetwork, echomiddleware.BodyLimit("16K"))
 	pluginAPIGroup.GET("/notifications", notification.HandlePluginListNotifications, pluginapi.Require(pluginapi.PermissionNotificationsRead))
