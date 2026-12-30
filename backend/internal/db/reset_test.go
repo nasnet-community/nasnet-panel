@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
@@ -197,13 +198,13 @@ type expiringContext struct {
 	context.Context
 	expire      context.CancelFunc
 	replacement string
-	filled      bool
+	filled      atomic.Bool // read by the goroutines of database/sql too
 }
 
 func (c *expiringContext) Err() error {
 	err := c.Context.Err()
 	// Without its log the filled replacement is closed, which leaves only the swap.
-	if _, statErr := os.Stat(c.replacement + "-wal"); c.filled && errors.Is(statErr, os.ErrNotExist) {
+	if _, statErr := os.Stat(c.replacement + "-wal"); c.filled.Load() && errors.Is(statErr, os.ErrNotExist) {
 		c.expire()
 	}
 	return err
@@ -220,7 +221,7 @@ func TestSwapCompletesWhenTheTimeRunsOut(t *testing.T) {
 	ctx := &expiringContext{Context: inner, expire: cancel, replacement: filepath.Join(registry.dir, "abcd1234.new.db")}
 
 	err := registry.Reset(ctx, "ABCD-1234", func(fillCtx context.Context, conn *sqlx.DB) error {
-		ctx.filled = true
+		ctx.filled.Store(true)
 		return UpsertSetting(fillCtx, conn, "setting", "new")
 	})
 	if err != nil {
