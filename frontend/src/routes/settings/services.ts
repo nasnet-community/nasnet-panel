@@ -32,6 +32,8 @@ export function isAddressOrPrefix(value: string): boolean {
   if (/\s/.test(value)) return false;
   const [ip, prefix, ...rest] = value.split('/');
   if (!ip || rest.length > 0) return false;
+  // The backend's Go parser rejects octets with leading zeros, such as 192.168.001.1.
+  if (isIPv4(ip) && /(^|\.)0\d/.test(ip)) return false;
   if (prefix === undefined) return isIPv4(ip) || isIPv6(ip);
   if (!/^\d{1,3}$/.test(prefix)) return false;
   const length = Number(prefix);

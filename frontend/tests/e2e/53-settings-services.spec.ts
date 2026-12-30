@@ -328,6 +328,14 @@ test.describe('Settings page router services', () => {
     await addresses.fill('10.0.0.0/33, example.com');
     await save.click();
     await expect(dialog).toContainText('Enter IP addresses or prefixes such as 192.168.88.0/24');
+
+    for (const invalid of ['192.168.001.1', '192.168.001.0/24']) {
+      await addresses.fill('10.0.0.0/8');
+      await expect(dialog).not.toContainText('Enter IP addresses or prefixes such as');
+      await addresses.fill(invalid);
+      await save.click();
+      await expect(dialog).toContainText('Enter IP addresses or prefixes such as 192.168.88.0/24');
+    }
     expect(calls).toEqual([]);
 
     await addresses.fill('192.168.88.0/24, fd00::/8, 2001:db8::1');
