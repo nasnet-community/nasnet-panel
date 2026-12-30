@@ -483,6 +483,34 @@
     "markRead": "علامت‌گذاری به‌عنوان خوانده‌شده",
     "markAllRead": "علامت‌گذاری همه به‌عنوان خوانده‌شده",
     "markFailed": "علامت‌گذاری به‌عنوان خوانده‌شده ناموفق بود",
+    "fromPanel": "نس‌نت پنل",
+    "resolved": "برطرف‌شده",
+    "severity": {
+      "warning": "هشدار",
+      "critical": "بحرانی"
+    },
+    "messages": {
+      "plugin": {
+        "installed": {
+          "title": "افزونه {{plugin}} نصب شد",
+          "message": "افزونه آماده استفاده است."
+        },
+        "installFailed": {
+          "title": "نصب افزونه {{plugin}} ناموفق بود"
+        },
+        "updated": {
+          "title": "افزونه {{plugin}} به‌روزرسانی شد",
+          "message": "نسخه فعلی افزونه {{version}} است."
+        },
+        "updateFailed": {
+          "title": "به‌روزرسانی افزونه {{plugin}} ناموفق بود"
+        },
+        "updateUnconfirmed": {
+          "title": "به‌روزرسانی افزونه {{plugin}} تأیید نشد",
+          "message": "افزونه دوباره راه‌اندازی شد، اما پنل نتوانست تغییر نسخه آن را تأیید کند."
+        }
+      }
+    },
     "columns": {
       "notification": "اعلان",
       "time": "زمان"

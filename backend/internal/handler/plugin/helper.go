@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,7 +21,10 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"nasnet-panel/internal/buildinfo"
+	"nasnet-panel/internal/db"
 	"nasnet-panel/internal/handler/common"
+	"nasnet-panel/internal/notify"
+	"nasnet-panel/internal/pluginapi"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/utils"
 )
@@ -48,6 +52,14 @@ func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepD
 	}
 
 	warnings := []string{}
+
+	revoked, err := revokePluginAccess(ctx, client, name)
+	if err != nil {
+		if revoked != nil || envKeySet(container.Env)[pluginapi.EnvPanelToken] {
+			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to revoke the plugin's access to the panel", err)
+		}
+		log.Printf("[plugin-uninstall %s] failed to check for a token to revoke: %v", name, err)
+	}
 
 	if manifest.Scripts.PreUninstall != "" {
 		settingsValues := map[string]string{}
@@ -77,6 +89,9 @@ func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepD
 	time.Sleep(pluginUninstallStopDelay)
 
 	if err := client.RemoveContainer(name); err != nil {
+		if err := restorePluginAccess(ctx, client, revoked); err != nil {
+			log.Printf("[plugin-uninstall %s] failed to give back its access to the panel: %v", name, err)
+		}
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to remove plugin container", err)
 	}
 
@@ -518,12 +533,18 @@ func installPluginAsync(client *routeros.Client, task *InstallTask) {
 		log.Printf("[plugin-install %s] failed to prepare root dir: %v", pluginID, err)
 		return
 	}
+	env := resolveEnvPlaceholders(manifest.Container.Env, settingsValues)
+	if err := setPanelAccess(ctx, client, pluginID, manifest, env); err != nil {
+		task.set(pluginInstallPhaseError, "failed to give the plugin access to the panel: "+err.Error())
+		log.Printf("[plugin-install %s] failed to set up its token: %v", pluginID, err)
+		return
+	}
 	containerID, err := client.AddContainer(routeros.ContainerConfig{
 		Name:        pluginID,
 		Interface:   iface.Name,
 		RootDir:     rootDir,
 		RemoteImage: manifest.Container.Image,
-		Env:         joinEnvPairs(resolveEnvPlaceholders(manifest.Container.Env, settingsValues)),
+		Env:         joinEnvPairs(env),
 		MountLists:  strings.Join(mountListNames, ","),
 		MemoryHigh:  containerOpts.MemoryHigh,
 		MemoryMax:   containerOpts.MemoryMax,
@@ -539,6 +560,9 @@ func installPluginAsync(client *routeros.Client, task *InstallTask) {
 	if err != nil {
 		task.set(pluginInstallPhaseError, "failed to create plugin container: "+err.Error())
 		log.Printf("[plugin-install %s] failed to create container: %v", pluginID, err)
+		if err := dropUnusedAccess(ctx, client, pluginID); err != nil {
+			log.Printf("[plugin-install %s] failed to revoke its unused token: %v", pluginID, err)
+		}
 		return
 	}
 	task.setContainer(containerID, iface.Name)
@@ -709,6 +733,11 @@ func updatePluginAsync(client *routeros.Client, task *UpdateTask, manifest *Mani
 		if err := applyManifestOnUpdate(ctx, client, pluginID, manifest); err != nil {
 			task.set(pluginUpdatePhaseError, "failed to bring the router up to date: "+err.Error())
 			log.Printf("[plugin-update %s] failed to apply the new manifest: %v", pluginID, err)
+			if errors.Is(err, errPanelAccess) {
+				if err := client.StartContainer(pluginID); err != nil {
+					log.Printf("[plugin-update %s] failed to start container again: %v", pluginID, err)
+				}
+			}
 			return
 		}
 
@@ -1091,6 +1120,16 @@ func joinEnvPairs(env map[string]string) string {
 		}
 	}
 	return strings.Join(pairs, ",")
+}
+
+func checkEnvVar(key, value string) error {
+	if strings.ContainsAny(key, ",=") {
+		return errors.New("the name can't have a comma or an equals sign")
+	}
+	if strings.Contains(value, ",") {
+		return errors.New("the value can't have a comma")
+	}
+	return nil
 }
 
 func parseEnvPairs(envCurrent, env string) []EnvVar {
@@ -1480,6 +1519,269 @@ func checkMinRouterOS(minVersion, routerVersion string) error {
 	return nil
 }
 
+func setPanelAccess(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest, env map[string]string) error {
+	delete(env, pluginapi.EnvPanelURL)
+	delete(env, pluginapi.EnvPanelToken)
+
+	permissions := pluginapi.KnownPermissions(manifest.Permissions)
+	if len(permissions) == 0 {
+		old, err := revokePluginAccess(ctx, client, pluginID)
+		if err != nil {
+			if old != nil {
+				return fmt.Errorf("failed to revoke the token of an earlier install: %w", err)
+			}
+			log.Printf("[plugin-access %s] failed to check for an old token: %v", pluginID, err)
+		}
+		return nil
+	}
+
+	systemID, err := client.GetSystemID()
+	if err != nil {
+		return err
+	}
+	token, err := pluginapi.TokenFor(systemID)
+	if err != nil {
+		return err
+	}
+	addresses, err := panelAddresses(client, manifest.Container.Interface.Name)
+	if err != nil {
+		return err
+	}
+	conn, err := pluginapi.DatabaseOf(systemID)(ctx)
+	if err != nil {
+		return err
+	}
+	grant := &pluginapi.Grant{PluginID: pluginID, PluginName: manifest.Name, Permissions: permissions, Addresses: addresses}
+	if err := pluginapi.Save(ctx, conn, token, grant); err != nil {
+		return err
+	}
+	env[pluginapi.EnvPanelURL] = pluginapi.PanelURL()
+	env[pluginapi.EnvPanelToken] = token
+	return nil
+}
+
+func syncPanelAccess(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest) error {
+	container, err := client.GetContainer(pluginID)
+	if err != nil {
+		return fmt.Errorf("failed to read the container's environment: %w", err)
+	}
+	env := envToMap(container.Env)
+	setEnv := func() error {
+		return client.EditContainer(pluginID, map[string]string{"env": joinEnvPairs(env)})
+	}
+
+	permissions := pluginapi.KnownPermissions(manifest.Permissions)
+	if len(permissions) == 0 {
+		if _, err := revokePluginAccess(ctx, client, pluginID); err != nil {
+			return err
+		}
+		if _, hadToken := env[pluginapi.EnvPanelToken]; !hadToken {
+			return nil
+		}
+		delete(env, pluginapi.EnvPanelURL)
+		delete(env, pluginapi.EnvPanelToken)
+		return setEnv()
+	}
+
+	systemID, err := client.GetSystemID()
+	if err != nil {
+		return err
+	}
+	token, err := pluginapi.TokenFor(systemID)
+	if err != nil {
+		return err
+	}
+	addresses, err := panelAddresses(client, container.Interface)
+	if err != nil {
+		return err
+	}
+	env[pluginapi.EnvPanelURL] = pluginapi.PanelURL()
+	env[pluginapi.EnvPanelToken] = token
+	grant := &pluginapi.Grant{PluginID: pluginID, PluginName: manifest.Name, Permissions: permissions, Addresses: addresses}
+	return pluginapi.Replace(ctx, pluginapi.DatabaseOf(systemID), token, grant, pluginapi.Container{
+		Deliver: setEnv,
+		Token: func(ctx context.Context) (string, error) {
+			return containerToken(ctx, client, pluginID)
+		},
+	})
+}
+
+func panelAddresses(client *routeros.Client, vethName string) ([]string, error) {
+	veth, err := client.GetVethInterface(vethName)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the plugin's address: %w", err)
+	}
+	return pluginapi.OwnAddresses(veth.Address)
+}
+
+func containerToken(ctx context.Context, client *routeros.Client, pluginID string) (string, error) {
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	container, err := bound.GetContainer(pluginID)
+	if err != nil {
+		return "", err
+	}
+	return envToMap(container.Env)[pluginapi.EnvPanelToken], nil
+}
+
+func revokePluginAccess(ctx context.Context, client *routeros.Client, pluginID string) (*db.PluginToken, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginRevokeTimeout)
+	defer cancel()
+	open, err := boundDatabase(ctx, client)
+	if err != nil {
+		return nil, err
+	}
+	return pluginapi.Revoke(ctx, open, pluginID)
+}
+
+func restorePluginAccess(ctx context.Context, client *routeros.Client, token *db.PluginToken) error {
+	if token == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginRevokeTimeout)
+	defer cancel()
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if _, err := bound.GetContainer(token.PluginID); err != nil {
+		if errors.Is(err, routeros.ErrContainerNotFound) {
+			return nil
+		}
+		return err
+	}
+	systemID, err := bound.GetSystemID()
+	if err != nil {
+		return err
+	}
+	return pluginapi.Restore(ctx, pluginapi.DatabaseOf(systemID), token)
+}
+
+func dropUnusedAccess(ctx context.Context, client *routeros.Client, pluginID string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginRevokeTimeout)
+	defer cancel()
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if _, err := bound.GetContainer(pluginID); !errors.Is(err, routeros.ErrContainerNotFound) {
+		return err
+	}
+	systemID, err := bound.GetSystemID()
+	if err != nil {
+		return err
+	}
+	_, err = pluginapi.Revoke(ctx, pluginapi.DatabaseOf(systemID), pluginID)
+	return err
+}
+
+func boundDatabase(ctx context.Context, client *routeros.Client) (pluginapi.Database, error) {
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	systemID, err := bound.GetSystemID()
+	if err != nil {
+		return nil, err
+	}
+	return pluginapi.DatabaseOf(systemID), nil
+}
+
+func hidePanelEnv(vars []EnvVar) []EnvVar {
+	return slices.DeleteFunc(vars, func(v EnvVar) bool { return pluginapi.IsPanelEnv(v.Key) })
+}
+
+func notifyInstallResult(client *routeros.Client, task *InstallTask) {
+	status := task.snapshot()
+	publishPluginResult(client, installNotification(pluginDisplayName(task.pluginID), InstallPhase(status.Phase), status.Message))
+}
+
+func notifyUpdateResult(client *routeros.Client, task *UpdateTask, manifest *Manifest) {
+	status := task.snapshot()
+	name := manifest.Name
+	if name == "" {
+		name = task.pluginID
+	}
+	publishPluginResult(client, updateNotification(name, manifest.Version, UpdatePhase(status.Phase), status.Message))
+}
+
+func publishPluginResult(client *routeros.Client, n *notify.Notification) {
+	ctx, cancel := context.WithTimeout(context.Background(), pluginNotifyTimeout)
+	defer cancel()
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		log.Printf("Failed to save the notification %s: %v", n.Code, err)
+		return
+	}
+	defer release()
+	notify.Publish(ctx, bound, n)
+}
+
+func installNotification(name string, phase InstallPhase, message string) *notify.Notification {
+	if phase == pluginInstallPhaseDone {
+		return &notify.Notification{
+			Severity: db.SeverityInfo,
+			Title:    name + " installed",
+			Message:  "The plugin is ready to use.",
+			Code:     notify.CodePluginInstalled,
+			Params:   map[string]string{"plugin": name},
+		}
+	}
+	return &notify.Notification{
+		Severity: db.SeverityWarning,
+		Title:    "Failed to install " + name,
+		Message:  message,
+		Code:     notify.CodePluginInstallFailed,
+		Params:   map[string]string{"plugin": name, "error": message},
+	}
+}
+
+func updateNotification(name, version string, phase UpdatePhase, message string) *notify.Notification {
+	switch phase {
+	case pluginUpdatePhaseDone:
+		return &notify.Notification{
+			Severity: db.SeverityInfo,
+			Title:    name + " updated",
+			Message:  "The plugin is now on version " + version + ".",
+			Code:     notify.CodePluginUpdated,
+			Params:   map[string]string{"plugin": name, "version": version},
+		}
+	case pluginUpdatePhaseUnconfirmed:
+		return &notify.Notification{
+			Severity: db.SeverityWarning,
+			Title:    "Update of " + name + " not confirmed",
+			Message:  "The plugin is running again, but the panel could not confirm that its version changed.",
+			Code:     notify.CodePluginUpdateUnconfirmed,
+			Params:   map[string]string{"plugin": name},
+		}
+	default:
+		return &notify.Notification{
+			Severity: db.SeverityWarning,
+			Title:    "Failed to update " + name,
+			Message:  message,
+			Code:     notify.CodePluginUpdateFailed,
+			Params:   map[string]string{"plugin": name, "error": message},
+		}
+	}
+}
+
+func pluginDisplayName(pluginID string) string {
+	if registry := cachedPluginRegistry(); registry != nil {
+		for i := range registry.Plugins {
+			if registry.Plugins[i].ID == pluginID && registry.Plugins[i].Name != "" {
+				return registry.Plugins[i].Name
+			}
+		}
+	}
+	return pluginID
+}
+
 func exitClassRules(hasTable func(string) bool) []ExitClassRule {
 	network := exitClassNetwork.String()
 	rules := make([]ExitClassRule, 0, len(exitClassLocalNets)+len(exitClasses)+1)
@@ -1735,6 +2037,10 @@ func applyManifestOnUpdate(ctx context.Context, client *routeros.Client, pluginI
 		if err := client.ExecuteScriptString(script); err != nil {
 			return fmt.Errorf("the post-wizard script failed: %w", err)
 		}
+	}
+
+	if err := syncPanelAccess(ctx, client, pluginID, manifest); err != nil {
+		return fmt.Errorf("%w: %w", errPanelAccess, err)
 	}
 	return nil
 }

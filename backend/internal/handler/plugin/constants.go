@@ -2,6 +2,7 @@
 package plugin
 
 import (
+	"errors"
 	"net/http"
 	"net/netip"
 	"os"
@@ -44,6 +45,9 @@ const (
 	pluginScriptStateFailed  = "failed"
 
 	pluginUninstallStopDelay = 2 * time.Second
+
+	pluginRevokeTimeout = 30 * time.Second
+	pluginNotifyTimeout = 30 * time.Second
 
 	pluginFetchTimeout = 30 * time.Second
 
@@ -96,11 +100,14 @@ const (
 	pluginLifecycleOpUninstall  LifecycleOp = "uninstalled"
 	pluginLifecycleOpPostWizard LifecycleOp = "restored after the wizard"
 	pluginLifecycleOpRepair     LifecycleOp = "repaired"
+	pluginLifecycleOpSetEnv     LifecycleOp = "reconfigured"
 )
 
 var pluginLifecycles = &Lifecycle{busy: make(map[string]LifecycleOp)}
 
 var pluginAssetsBaseURL = iconURL(os.Getenv("PLUGIN_ICON_URL"))
+
+var errPanelAccess = errors.New("failed to set the plugin's access to the panel")
 
 var (
 	pluginKeepData   = map[string]bool{}

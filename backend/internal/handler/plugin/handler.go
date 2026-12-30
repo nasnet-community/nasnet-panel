@@ -10,6 +10,7 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"nasnet-panel/internal/handler/common"
+	"nasnet-panel/internal/pluginapi"
 	"nasnet-panel/pkg/proxy"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/utils"
@@ -131,7 +132,8 @@ func HandleListInstalledPlugins(c echo.Context) error {
 // @Description container's resolved env-current when set, falling back to its own env
 // @Description otherwise. Each entry's changeable flag is true only if its key is also set
 // @Description directly on the container's own env property, since only those can be edited;
-// @Description a key present only via a resolved /container/envs list cannot be.
+// @Description a key present only via a resolved /container/envs list cannot be. The variables the
+// @Description panel itself sets for the plugin API, one of them a token, are left out.
 // @Tags Plugin
 // @Security BearerAuth
 // @Param pluginId path string true "Plugin id"
@@ -156,7 +158,7 @@ func HandleListPluginEnvVars(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusNotFound, "Plugin is not installed", err)
 	}
 
-	envVars := parseEnvPairs(container.EnvCurrent, container.Env)
+	envVars := hidePanelEnv(parseEnvPairs(container.EnvCurrent, container.Env))
 
 	return common.SuccessResponse(c, http.StatusOK, "Plugin environment variables retrieved", envVars)
 }
@@ -193,11 +195,24 @@ func HandleSetPluginEnvVar(c echo.Context) error {
 	if req.Key == "" {
 		return common.ErrorResponse(c, http.StatusBadRequest, "key is required", nil)
 	}
+	if err := checkEnvVar(req.Key, req.Value); err != nil {
+		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid environment variable", err)
+	}
+	if pluginapi.IsPanelEnv(req.Key) {
+		return common.ErrorResponse(c, http.StatusConflict,
+			fmt.Sprintf("Environment variable %q is not changeable: it is managed by the panel", req.Key), nil)
+	}
 
 	client, err := common.GetRouterOSClient(c)
 	if err != nil {
 		return err
 	}
+
+	release, err := pluginLifecycles.acquire(pluginID, pluginLifecycleOpSetEnv)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusConflict, "The plugin is busy, try again when it is done", err)
+	}
+	defer release()
 
 	container, err := client.GetContainer(pluginID)
 	if err != nil {
@@ -376,6 +391,7 @@ func HandleInstallPlugin(c echo.Context) error {
 	go func() {
 		installPluginAsync(client, task)
 		release()
+		notifyInstallResult(client, task)
 	}()
 
 	return common.SuccessResponse(c, http.StatusOK, "Plugin installation started", InstallPluginResponse{
@@ -481,6 +497,7 @@ func HandleUpdatePlugin(c echo.Context) error {
 	go func() {
 		updatePluginAsync(client, task, manifest)
 		release()
+		notifyUpdateResult(client, task, manifest)
 	}()
 
 	return common.SuccessResponse(c, http.StatusOK, "Plugin update started", UpdatePluginResponse{

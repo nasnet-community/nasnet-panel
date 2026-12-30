@@ -7,6 +7,12 @@ interface Notification {
   message: string;
   createdAt: string;
   read: boolean;
+  source?: string;
+  sourceName?: string;
+  severity?: string;
+  code?: string;
+  params?: Record<string, string>;
+  resolvedAt?: string;
 }
 
 async function signIn(context: BrowserContext) {
@@ -105,6 +111,73 @@ test.describe('Notifications', () => {
     await expect(page.getByTestId('notifications-unread-count')).toHaveCount(0);
     await expect(card.getByRole('button', { name: 'Mark as read' })).toHaveCount(0);
     expect(calls).toContain('read-all');
+  });
+
+  test('shows severity and source, and translates the notifications of the panel', async ({
+    page,
+    context,
+    resetMocks,
+  }) => {
+    await resetMocks();
+    await signIn(context);
+    const base = { message: '', read: true };
+    await mockNotifications(context, [
+      {
+        ...base,
+        id: '4',
+        title: 'English fallback',
+        source: 'panel',
+        severity: 'info',
+        code: 'plugin.updated',
+        params: { plugin: 'NASNET Monitor', version: '1.1.0' },
+        createdAt: minutesAgo(1),
+      },
+      {
+        ...base,
+        id: '3',
+        title: 'Text of a newer panel',
+        source: 'panel',
+        severity: 'info',
+        code: 'plugin.somethingNew',
+        createdAt: minutesAgo(2),
+      },
+      {
+        ...base,
+        id: '2',
+        title: 'Starlink is offline',
+        source: 'nasnet-monitor',
+        sourceName: 'NASNET Monitor',
+        severity: 'critical',
+        createdAt: minutesAgo(3),
+      },
+      {
+        ...base,
+        id: '1',
+        title: 'Starlink was offline',
+        source: 'nasnet-monitor',
+        sourceName: 'NASNET Monitor',
+        severity: 'critical',
+        createdAt: minutesAgo(4),
+        resolvedAt: minutesAgo(3),
+      },
+    ]);
+
+    await page.goto('/notifications');
+    const row = (i: number) => page.getByTestId('notification-row').nth(i);
+    await expect(row(0)).toContainText('NASNET Monitor updated');
+    await expect(row(0)).toContainText('The plugin is now on version 1.1.0.');
+    await expect(row(0)).toContainText('NasNet Panel');
+    await expect(row(1)).toContainText('Text of a newer panel');
+    await expect(row(2)).toContainText('Critical');
+    await expect(row(2)).toContainText('NASNET Monitor');
+    await expect(row(3)).toContainText('Resolved');
+    await expect(row(3)).not.toContainText('Critical');
+
+    await page.evaluate(() => window.localStorage.setItem('nasnet-panel.language', 'fa'));
+    await page.reload();
+    await expect(row(0)).toContainText('افزونه NASNET Monitor به‌روزرسانی شد');
+    await expect(row(2)).toContainText('Starlink is offline');
+    await expect(row(2)).toContainText('بحرانی');
   });
 
   test('a missing endpoint shows an empty state', async ({ page, context, resetMocks }) => {

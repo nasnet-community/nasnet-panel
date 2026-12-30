@@ -183,7 +183,9 @@ type ManifestScripts struct {
 }
 
 // Manifest is the per-plugin manifest.json fetched from the community
-// plugin registry.
+// plugin registry. Permissions are what the plugin may do through the panel's
+// plugin API, such as "notifications:write". With any, its container gets the
+// panel's URL and a token.
 type Manifest struct {
 	ID                  string            `json:"id"`
 	Name                string            `json:"name"`
@@ -201,6 +203,7 @@ type Manifest struct {
 	SettingsSchema      string            `json:"settingsSchema"`
 	MinRouterOS         string            `json:"minRouterOS"`
 	KeepDataOnUninstall bool              `json:"keepDataOnUninstall"`
+	Permissions         []string          `json:"permissions"`
 }
 
 // SettingField describes one configurable setting for a plugin. Default

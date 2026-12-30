@@ -244,6 +244,7 @@ export {
   markNotificationRead,
   markAllNotificationsRead,
   type AppNotification,
+  type NotificationSeverity,
 } from './notifications';
 export {
   fetchNetStatus,

@@ -104,6 +104,12 @@ linters:
       - path: internal/middleware
         linters:
           - misspell
+      - path: internal/notify
+        linters:
+          - misspell
+      - path: internal/pluginapi
+        linters:
+          - misspell
       - path: internal/preinit
         linters:
           - misspell
