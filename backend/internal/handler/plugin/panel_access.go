@@ -89,7 +89,27 @@ func syncPanelAccess(ctx context.Context, client *routeros.Client, pluginID stri
 	}
 	env[pluginapi.EnvPanelURL] = pluginapi.PanelURL()
 	env[pluginapi.EnvPanelToken] = token
-	return pluginapi.Replace(ctx, pluginapi.DatabaseOf(systemID), token, pluginID, manifest.Name, permissions, setEnv)
+	return pluginapi.Replace(ctx, pluginapi.DatabaseOf(systemID), token, pluginID, manifest.Name, permissions, pluginapi.Container{
+		Deliver: setEnv,
+		Token: func(ctx context.Context) (string, error) {
+			return containerToken(ctx, client, pluginID)
+		},
+	})
+}
+
+// containerToken returns the token in the environment of the plugin's container, giving up when
+// ctx ends.
+func containerToken(ctx context.Context, client *routeros.Client, pluginID string) (string, error) {
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	container, err := bound.GetContainer(pluginID)
+	if err != nil {
+		return "", err
+	}
+	return envToMap(container.Env)[pluginapi.EnvPanelToken], nil
 }
 
 // revokePluginAccess takes the plugin's token away, even if the request that asked for it is gone,
@@ -133,10 +153,21 @@ func restorePluginAccess(ctx context.Context, client *routeros.Client, token *db
 // dropUnusedAccess revokes the token of an install that failed to create its container. When the
 // router may have created it after all, the token stays.
 func dropUnusedAccess(ctx context.Context, client *routeros.Client, pluginID string) error {
-	if _, err := client.GetContainer(pluginID); !errors.Is(err, routeros.ErrContainerNotFound) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginRevokeTimeout)
+	defer cancel()
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
 		return err
 	}
-	_, err := revokePluginAccess(ctx, client, pluginID)
+	defer release()
+	if _, err := bound.GetContainer(pluginID); !errors.Is(err, routeros.ErrContainerNotFound) {
+		return err
+	}
+	systemID, err := bound.GetSystemID()
+	if err != nil {
+		return err
+	}
+	_, err = pluginapi.Revoke(ctx, pluginapi.DatabaseOf(systemID), pluginID)
 	return err
 }
 

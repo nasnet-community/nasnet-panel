@@ -37,6 +37,7 @@ var ErrUnknownRouter = errors.New("the router has no database")
 // after the router's system ID, and keeps the opened connections.
 type Registry struct {
 	dir      string
+	resetMu  sync.Mutex // one reset at a time, taken before mu
 	mu       sync.Mutex
 	conns    map[string]*sqlx.DB
 	stop     chan struct{}
@@ -79,7 +80,8 @@ func (r *Registry) ForRouterRef(ctx context.Context, ref string) (*sqlx.DB, erro
 		return nil, err
 	}
 	for _, file := range files {
-		name := strings.TrimSuffix(filepath.Base(file), ".db")
+		// Opening it puts back an original that an interrupted reset has set aside.
+		name := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(file), ".db"), originalSuffix)
 		// Skips what is no router's database, such as one a reset is building.
 		if clean, err := SanitizeName(name); err != nil || clean != name {
 			continue
@@ -180,21 +182,48 @@ func (r *Registry) deleteExpired() {
 	}
 }
 
-// Reset replaces the database of the router with the given system ID with a new one that holds
-// only the notifications and plugin tokens of the old, and returns it. The new one is complete
+// Reset replaces the database of the router with the given system ID with a new one, which holds
+// what fill puts in it and the notifications and plugin tokens of the old. The new one is complete
 // before it takes the old one's place, so a reset that fails leaves the old database as it was.
-// Only a damaged database is replaced without keeping anything.
-func (r *Registry) Reset(ctx context.Context, systemID string) (*sqlx.DB, error) {
+// Only a damaged database is replaced without keeping anything. A nil fill puts nothing in.
+func (r *Registry) Reset(ctx context.Context, systemID string, fill func(ctx context.Context, conn *sqlx.DB) error) error {
 	name, err := SanitizeName(systemID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
+	r.resetMu.Lock()
+	defer r.resetMu.Unlock()
+
+	// fill can take long, so it runs while the databases stay in use.
+	replacement := name + replacementSuffix
+	if err := r.removeFiles(replacement); err != nil {
+		return err
+	}
+	conn, err := Open(ctx, r.dir, replacement)
+	if err == nil {
+		if fill != nil {
+			err = fill(ctx, conn)
+		}
+		if err == nil {
+			err = r.replace(ctx, name, conn)
+		}
+		_ = conn.Close() // closed already unless something failed
+	}
+	if err != nil {
+		return errors.Join(fmt.Errorf("failed to reset database %s: %w", name, err), r.removeFiles(replacement))
+	}
+	return nil
+}
+
+// replace completes the replacement, which conn is open on, with what outlives a reset, closes it
+// and puts it in the place of the database.
+func (r *Registry) replace(ctx context.Context, name string, conn *sqlx.DB) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	if err := r.recoverLocked(name); err != nil {
-		return nil, err
+		return err
 	}
 
 	kept := &carryOver{}
@@ -206,36 +235,31 @@ func (r *Registry) Reset(ctx context.Context, systemID string) (*sqlx.DB, error)
 	}
 	defer release()
 	if !r.fileMissing(name) {
+		var err error
 		held, err = r.holdLocked(ctx, name, kept)
 		if isDamaged(err) {
 			log.Printf("Database %s is damaged, its notifications and plugin tokens are lost: %v", name, err)
 			kept = &carryOver{}
 		} else if err != nil {
-			return nil, fmt.Errorf("failed to read what database %s has to keep: %w", name, err)
+			return fmt.Errorf("failed to read what it has to keep: %w", err)
 		}
 	}
 
-	replacement := name + replacementSuffix
-	if err := r.removeFiles(replacement); err != nil {
-		return nil, err
-	}
-	if err := r.buildReplacement(ctx, replacement, kept); err != nil {
-		return nil, errors.Join(fmt.Errorf("failed to build the new database %s: %w", name, err), r.removeFiles(replacement))
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, errors.Join(err, r.removeFiles(replacement))
+	// Closing it also moves its write-ahead log into the file, which is then all there is to it.
+	if err := errors.Join(kept.write(ctx, conn), conn.Close(), ctx.Err()); err != nil {
+		return err
 	}
 
-	if conn, ok := r.conns[name]; ok {
+	if old, ok := r.conns[name]; ok {
 		delete(r.conns, name)
-		if err := conn.Close(); err != nil {
+		if err := old.Close(); err != nil {
 			log.Printf("Failed to close the old database %s: %v", name, err)
 		}
 	}
 	// Now rather than on return: closing the last connection deletes the log next to the database,
 	// which after the swap is the log of the new one.
 	release()
-	return r.swapLocked(ctx, name, replacement)
+	return r.swapLocked(ctx, name, name+replacementSuffix)
 }
 
 // A sanitized name has no dot, so these are never the database of another router.
@@ -260,41 +284,31 @@ func (r *Registry) holdLocked(ctx context.Context, name string, kept *carryOver)
 	return held, kept.read(ctx, held)
 }
 
-func (r *Registry) buildReplacement(ctx context.Context, replacement string, kept *carryOver) error {
-	conn, err := Open(ctx, r.dir, replacement)
-	if err != nil {
-		return err
-	}
-	// Closing it also moves its write-ahead log into the file, which is then all there is to it.
-	return errors.Join(kept.write(ctx, conn), conn.Close())
-}
-
 // swapLocked puts the replacement in the place of the database, which must be closed. The original
 // is only deleted once the replacement has opened, and is put back when it doesn't.
-func (r *Registry) swapLocked(ctx context.Context, name, replacement string) (*sqlx.DB, error) {
+func (r *Registry) swapLocked(ctx context.Context, name, replacement string) error {
 	// From here on the swap is completed or undone, whatever happens to the request.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reopenTimeout)
 	defer cancel()
 
 	original := name + originalSuffix
 	if err := r.removeFiles(original); err != nil {
-		return nil, err
+		return err
 	}
 	if err := r.moveFiles(name, original); err != nil {
-		return nil, errors.Join(err, r.moveFiles(original, name))
+		return errors.Join(err, r.moveFiles(original, name))
 	}
 
 	err := r.moveFiles(replacement, name)
 	if err == nil {
-		var conn *sqlx.DB
-		if conn, err = r.openLocked(ctx, name); err == nil {
+		if _, err = r.openLocked(ctx, name); err == nil {
 			if err := r.removeFiles(original); err != nil {
 				log.Printf("Failed to clean up after replacing database %s: %v", name, err)
 			}
-			return conn, nil
+			return nil
 		}
 	}
-	return nil, errors.Join(fmt.Errorf("failed to replace database %s: %w", name, err),
+	return errors.Join(fmt.Errorf("failed to put the new one in place: %w", err),
 		r.removeFiles(name), r.moveFiles(original, name))
 }
 

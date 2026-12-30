@@ -127,10 +127,18 @@ func (open Database) write(ctx context.Context, fn func(conn *sqlx.DB) error) er
 	return err
 }
 
-// Replace makes token the one token of the plugin and calls deliver, which hands it to the
-// plugin's container. When that fails, the token the container still has is made valid again, but
-// with the new permissions: what the plugin gave up must not come back.
-func Replace(ctx context.Context, open Database, token, pluginID, pluginName string, permissions []string, deliver func() error) error {
+// Container is the plugin's container as Replace needs it.
+type Container struct {
+	// Deliver hands the new token to the container.
+	Deliver func() error
+	// Token returns the token the container has.
+	Token func(ctx context.Context) (string, error)
+}
+
+// Replace makes token the one token of the plugin and delivers it to the plugin's container. When
+// that fails, the token the container still has is made valid again, but with the new permissions:
+// what the plugin gave up must not come back.
+func Replace(ctx context.Context, open Database, token, pluginID, pluginName string, permissions []string, container Container) error {
 	conn, err := open(ctx)
 	if err != nil {
 		return err
@@ -143,12 +151,20 @@ func Replace(ctx context.Context, open Database, token, pluginID, pluginName str
 		return err
 	}
 
-	err = deliver()
+	err = container.Deliver()
 	if err == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recoveryTimeout)
 	defer cancel()
+
+	// The router may have taken the token with only its answer getting lost.
+	held, heldErr := container.Token(ctx)
+	if heldErr != nil {
+		err = errors.Join(err, fmt.Errorf("failed to check which token the container has: %w", heldErr))
+	} else if held == token {
+		return nil
+	}
 	return errors.Join(err, open.write(ctx, func(conn *sqlx.DB) error {
 		if previous == nil {
 			return db.DeletePluginToken(ctx, conn, pluginID)
@@ -158,7 +174,8 @@ func Replace(ctx context.Context, open Database, token, pluginID, pluginName str
 	}))
 }
 
-// Revoke removes the plugin's token and returns it for Restore, or nil if it had none.
+// Revoke removes the plugin's token and returns it for Restore, or nil if it had none. A token
+// returned with an error is still valid.
 func Revoke(ctx context.Context, open Database, pluginID string) (*db.PluginToken, error) {
 	conn, err := open(ctx)
 	if err != nil {

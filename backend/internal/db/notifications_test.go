@@ -137,12 +137,9 @@ func TestResetKeepsNotificationsAndTokensOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fresh, err := registry.Reset(t.Context(), "ABCD-1234")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if current, err := registry.ForRouter(t.Context(), "ABCD-1234"); err != nil || current != fresh {
-		t.Errorf("the registry does not serve the new database: %v", err)
+	fresh := reset(t, registry)
+	if fresh == conn {
+		t.Error("the registry still serves the old database")
 	}
 	list, err := ListNotifications(t.Context(), fresh)
 	if err != nil || len(list) != 2 || list[0].ID != open.ID || list[0].ReadAt == nil {
@@ -181,6 +178,17 @@ func TestForRouterRefFindsTheRouterAndCreatesNothing(t *testing.T) {
 	}
 	if _, err := registry.ForRouterRef(t.Context(), ref); err != nil {
 		t.Errorf("known router after a restart: %v", err)
+	}
+
+	// Nor after a panel that was stopped in the middle of a reset.
+	if err := registry.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.moveFiles("abcd1234", "abcd1234.old"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.ForRouterRef(t.Context(), ref); err != nil {
+		t.Errorf("known router after an interrupted reset: %v", err)
 	}
 
 	for _, unknown := range []string{"", "abcd1234", "ABCD-1234", "../..", "0000000000000000"} {

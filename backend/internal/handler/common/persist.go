@@ -84,22 +84,24 @@ func DatabaseForClient(ctx context.Context, client *routeros.Client) (*sqlx.DB, 
 }
 
 // ResetDatabaseForClient replaces the database of the router the client is connected to with a
-// new one, which keeps only the notifications and plugin tokens.
-func ResetDatabaseForClient(ctx context.Context, client *routeros.Client) (*sqlx.DB, error) {
+// new one, which holds the router's configuration with cfg on top, and of the old only the
+// notifications and plugin tokens. When it fails, the old database stays as it was.
+func ResetDatabaseForClient(ctx context.Context, client *routeros.Client, cfg *db.Config) error {
 	systemID, err := client.GetSystemID()
 	if err != nil {
-		return nil, fmt.Errorf("failed to read the router system ID: %w", err)
+		return fmt.Errorf("failed to read the router system ID: %w", err)
 	}
 
 	registry := AppDatabases
 	if registry == nil {
-		return nil, errors.New("the router database is not available")
+		return errors.New("the router database is not available")
 	}
-	if _, err := registry.Reset(ctx, systemID); err != nil {
-		return nil, err
-	}
-
-	return DatabaseForClient(ctx, client)
+	return registry.Reset(ctx, systemID, func(ctx context.Context, conn *sqlx.DB) error {
+		if err := dbsync.InitialSync(ctx, client, conn); err != nil {
+			return err
+		}
+		return db.SaveConfig(ctx, conn, cfg)
+	})
 }
 
 // PersistInRouterDB runs a save function against the router database and logs failures.

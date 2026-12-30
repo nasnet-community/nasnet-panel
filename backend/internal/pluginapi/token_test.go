@@ -10,6 +10,45 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
+func container(deliver func() error, held string) Container {
+	return Container{Deliver: deliver, Token: func(context.Context) (string, error) { return held, nil }}
+}
+
+func TestReplaceKeepsTheTokenTheContainerHas(t *testing.T) {
+	registry, err := db.NewRegistry(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+	open := func(ctx context.Context) (*sqlx.DB, error) { return registry.ForRouter(ctx, "abcd") }
+	replace := func(token string, c Container) error {
+		return Replace(t.Context(), open, token, "monitor", "Monitor", []string{PermissionNotificationsWrite}, c)
+	}
+	valid := func(token string) bool {
+		t.Helper()
+		conn, err := open(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.PluginTokenByHash(t.Context(), conn, hashToken(token))
+		return err == nil
+	}
+	lost, unreachable := errors.New("answer lost"), errors.New("router unreachable")
+
+	// The router took the token, but its answer never arrived.
+	if err := replace("old", container(func() error { return lost }, "old")); err != nil || !valid("old") {
+		t.Errorf("the token in the container must be the valid one: %v", err)
+	}
+	// Nobody can tell which one the container has.
+	err = replace("new", Container{
+		Deliver: func() error { return lost },
+		Token:   func(context.Context) (string, error) { return "", unreachable },
+	})
+	if !errors.Is(err, lost) || !errors.Is(err, unreachable) || !valid("old") || valid("new") {
+		t.Errorf("got %v, want both errors and the old token valid", err)
+	}
+}
+
 func TestReplaceRecoversTheTokenTheContainerStillHas(t *testing.T) {
 	registry, err := db.NewRegistry(t.TempDir())
 	if err != nil {
@@ -33,7 +72,7 @@ func TestReplaceRecoversTheTokenTheContainerStillHas(t *testing.T) {
 		return stored.Permissions
 	}
 	replace := func(token string, permissions []string, delivery error) error {
-		return Replace(t.Context(), open, token, "monitor", "Monitor", permissions, func() error { return delivery })
+		return Replace(t.Context(), open, token, "monitor", "Monitor", permissions, container(func() error { return delivery }, ""))
 	}
 	failed := errors.New("router unreachable")
 	both := []string{PermissionNotificationsRead, PermissionNotificationsWrite}
@@ -75,19 +114,19 @@ func TestReplaceRecoversAfterAReset(t *testing.T) {
 	failed := errors.New("router unreachable")
 	// The wizard replaces the database while the container is being edited.
 	resetThenFail := func() error {
-		if _, err := registry.Reset(t.Context(), "abcd"); err != nil {
+		if err := registry.Reset(t.Context(), "abcd", nil); err != nil {
 			t.Fatal(err)
 		}
 		return failed
 	}
 
-	if err := Replace(t.Context(), open, "first", "monitor", "Monitor", permissions, resetThenFail); !errors.Is(err, failed) || valid("first") {
+	if err := Replace(t.Context(), open, "first", "monitor", "Monitor", permissions, container(resetThenFail, "")); !errors.Is(err, failed) || valid("first") {
 		t.Errorf("a first token that was not delivered must not stay valid: %v", err)
 	}
-	if err := Replace(t.Context(), open, "old", "monitor", "Monitor", permissions, func() error { return nil }); err != nil {
+	if err := Replace(t.Context(), open, "old", "monitor", "Monitor", permissions, container(func() error { return nil }, "")); err != nil {
 		t.Fatal(err)
 	}
-	if err := Replace(t.Context(), open, "new", "monitor", "Monitor", permissions, resetThenFail); !errors.Is(err, failed) {
+	if err := Replace(t.Context(), open, "new", "monitor", "Monitor", permissions, container(resetThenFail, "")); !errors.Is(err, failed) {
 		t.Errorf("got %v, want the delivery error", err)
 	}
 	if !valid("old") || valid("new") {
@@ -125,5 +164,28 @@ func TestRevokedTokenCanBeRestored(t *testing.T) {
 	stored, err := db.PluginTokenByHash(t.Context(), conn, hashToken("token"))
 	if err != nil || stored.Permissions != PermissionNotificationsWrite {
 		t.Errorf("after the restore: %v, %v", stored, err)
+	}
+}
+
+func TestTokenThatCannotBeRevokedIsReported(t *testing.T) {
+	registry, err := db.NewRegistry(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+	open := func(ctx context.Context) (*sqlx.DB, error) { return registry.ForRouter(ctx, "abcd") }
+	conn, err := open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(t.Context(), conn, "token", "monitor", "Monitor", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(t.Context(),
+		`CREATE TRIGGER keep BEFORE DELETE ON plugin_tokens BEGIN SELECT RAISE(ABORT, 'no'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if token, err := Revoke(t.Context(), open, "monitor"); err == nil || token == nil {
+		t.Errorf("got %v, %v, want the token that is still valid and an error", token, err)
 	}
 }

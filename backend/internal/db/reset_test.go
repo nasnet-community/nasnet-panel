@@ -2,12 +2,27 @@ package db
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/jmoiron/sqlx"
 )
+
+func reset(t *testing.T, registry *Registry) *sqlx.DB {
+	t.Helper()
+	if err := registry.Reset(t.Context(), "ABCD-1234", nil); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := registry.ForRouter(t.Context(), "ABCD-1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return conn
+}
 
 func TestResetLosesNoConfirmedWrite(t *testing.T) {
 	registry, conn := openTestRegistry(t)
@@ -38,10 +53,7 @@ func TestResetLosesNoConfirmedWrite(t *testing.T) {
 		}()
 	}
 	<-writing
-	fresh, err := registry.Reset(t.Context(), "ABCD-1234")
-	if err != nil {
-		t.Fatal(err)
-	}
+	fresh := reset(t, registry)
 	wg.Wait()
 
 	list, err := ListNotifications(t.Context(), fresh)
@@ -62,10 +74,7 @@ func TestResetLosesNoConfirmedWrite(t *testing.T) {
 func TestResetReleasesTheOldFilesBeforeTheSwap(t *testing.T) {
 	registry, conn := openTestRegistry(t)
 	add(t, conn, "panel", "", SeverityInfo, "Before")
-	fresh, err := registry.Reset(t.Context(), "ABCD-1234")
-	if err != nil {
-		t.Fatal(err)
-	}
+	fresh := reset(t, registry)
 	add(t, fresh, "panel", "", SeverityInfo, "After")
 	if _, err := os.Stat(filepath.Join(registry.dir, "abcd1234.db-wal")); err != nil {
 		t.Errorf("the new database lost its log: %v", err)
@@ -108,7 +117,7 @@ func TestFailedResetLeavesTheDatabaseAlone(t *testing.T) {
 			}
 			breakIt(t, registry)
 
-			if _, err := registry.Reset(t.Context(), "ABCD-1234"); err == nil {
+			if err := registry.Reset(t.Context(), "ABCD-1234", nil); err == nil {
 				t.Fatal("the reset reported success")
 			}
 			after, err := registry.ForRouter(t.Context(), "ABCD-1234")
@@ -132,10 +141,55 @@ func TestCanceledResetLeavesTheDatabaseAlone(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := registry.Reset(ctx, "ABCD-1234"); err == nil {
+	if err := registry.Reset(ctx, "ABCD-1234", nil); err == nil {
 		t.Fatal("the reset reported success")
 	}
 	wantSetting(t, registry)
+}
+
+func TestResetIsFilledBeforeItReplaces(t *testing.T) {
+	registry, conn := openTestRegistry(t)
+	if err := UpsertSetting(t.Context(), conn, "setting", "old"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stored := func() string {
+		t.Helper()
+		conn, err := registry.ForRouter(t.Context(), "ABCD-1234")
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, err := GetSetting(t.Context(), conn, "setting")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value.Value
+	}
+	fill := func(after error) func(context.Context, *sqlx.DB) error {
+		return func(ctx context.Context, conn *sqlx.DB) error {
+			if got := stored(); got != "old" {
+				t.Errorf("while filling, the database in use has %q, want old", got)
+			}
+			return errors.Join(UpsertSetting(ctx, conn, "setting", "new"), after)
+		}
+	}
+
+	failed := errors.New("disk full")
+	if err := registry.Reset(ctx, "ABCD-1234", fill(failed)); !errors.Is(err, failed) || stored() != "old" {
+		t.Errorf("after a failed fill: %v, setting %q, want old", err, stored())
+	}
+	// The wizard's time runs out right after its configuration was saved.
+	expire := func(ctx context.Context, conn *sqlx.DB) error {
+		defer cancel()
+		return fill(nil)(ctx, conn)
+	}
+	if err := registry.Reset(ctx, "ABCD-1234", expire); err == nil || stored() != "old" {
+		t.Errorf("after the time ran out: %v, setting %q, want old", err, stored())
+	}
+	if err := registry.Reset(t.Context(), "ABCD-1234", fill(nil)); err != nil || stored() != "new" {
+		t.Errorf("after a reset: %v, setting %q, want new", err, stored())
+	}
 }
 
 func TestReplacementThatDoesNotOpenIsUndone(t *testing.T) {
@@ -150,7 +204,7 @@ func TestReplacementThatDoesNotOpenIsUndone(t *testing.T) {
 	if err := os.WriteFile(broken, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := registry.swapLocked(t.Context(), "abcd1234", "abcd1234.new"); err == nil {
+	if err := registry.swapLocked(t.Context(), "abcd1234", "abcd1234.new"); err == nil {
 		t.Fatal("the swap reported success")
 	}
 	wantSetting(t, registry)
@@ -194,10 +248,7 @@ func TestResetReplacesADamagedDatabase(t *testing.T) {
 	if err := os.WriteFile(path, []byte("this is not a database, but long enough to have a header to check, which fails. Padding padding padding."), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	conn, err := registry.Reset(t.Context(), "ABCD-1234")
-	if err != nil {
-		t.Fatal(err)
-	}
+	conn := reset(t, registry)
 	add(t, conn, "panel", "", SeverityInfo, "Works again")
 	files, _ := filepath.Glob(filepath.Join(registry.dir, "*.new*"))
 	if len(files) != 0 {
