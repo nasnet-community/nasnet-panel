@@ -3,12 +3,17 @@ package pluginapi
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"nasnet-panel/internal/db"
 
 	"github.com/jmoiron/sqlx"
 )
+
+func grantOf(permissions ...string) *Grant {
+	return &Grant{PluginID: "monitor", PluginName: "Monitor", Permissions: permissions, Addresses: []string{"192.168.50.15"}}
+}
 
 func container(deliver func() error, held string) Container {
 	return Container{Deliver: deliver, Token: func(context.Context) (string, error) { return held, nil }}
@@ -22,7 +27,7 @@ func TestReplaceKeepsTheTokenTheContainerHas(t *testing.T) {
 	t.Cleanup(func() { _ = registry.Close() })
 	open := func(ctx context.Context) (*sqlx.DB, error) { return registry.ForRouter(ctx, "abcd") }
 	replace := func(token string, c Container) error {
-		return Replace(t.Context(), open, token, "monitor", "Monitor", []string{PermissionNotificationsWrite}, c)
+		return Replace(t.Context(), open, token, grantOf(PermissionNotificationsWrite), c)
 	}
 	valid := func(token string) bool {
 		t.Helper()
@@ -72,7 +77,7 @@ func TestReplaceRecoversTheTokenTheContainerStillHas(t *testing.T) {
 		return stored.Permissions
 	}
 	replace := func(token string, permissions []string, delivery error) error {
-		return Replace(t.Context(), open, token, "monitor", "Monitor", permissions, container(func() error { return delivery }, ""))
+		return Replace(t.Context(), open, token, grantOf(permissions...), container(func() error { return delivery }, ""))
 	}
 	failed := errors.New("router unreachable")
 	both := []string{PermissionNotificationsRead, PermissionNotificationsWrite}
@@ -120,13 +125,13 @@ func TestReplaceRecoversAfterAReset(t *testing.T) {
 		return failed
 	}
 
-	if err := Replace(t.Context(), open, "first", "monitor", "Monitor", permissions, container(resetThenFail, "")); !errors.Is(err, failed) || valid("first") {
+	if err := Replace(t.Context(), open, "first", grantOf(permissions...), container(resetThenFail, "")); !errors.Is(err, failed) || valid("first") {
 		t.Errorf("a first token that was not delivered must not stay valid: %v", err)
 	}
-	if err := Replace(t.Context(), open, "old", "monitor", "Monitor", permissions, container(func() error { return nil }, "")); err != nil {
+	if err := Replace(t.Context(), open, "old", grantOf(permissions...), container(func() error { return nil }, "")); err != nil {
 		t.Fatal(err)
 	}
-	if err := Replace(t.Context(), open, "new", "monitor", "Monitor", permissions, container(resetThenFail, "")); !errors.Is(err, failed) {
+	if err := Replace(t.Context(), open, "new", grantOf(permissions...), container(resetThenFail, "")); !errors.Is(err, failed) {
 		t.Errorf("got %v, want the delivery error", err)
 	}
 	if !valid("old") || valid("new") {
@@ -148,7 +153,7 @@ func TestRevokedTokenCanBeRestored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Save(t.Context(), conn, "token", "monitor", "Monitor", []string{PermissionNotificationsWrite}); err != nil {
+	if err := Save(t.Context(), conn, "token", grantOf(PermissionNotificationsWrite)); err != nil {
 		t.Fatal(err)
 	}
 	revoked, err := Revoke(t.Context(), open, "monitor")
@@ -178,7 +183,7 @@ func TestTokenThatCannotBeRevokedIsReported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Save(t.Context(), conn, "token", "monitor", "Monitor", nil); err != nil {
+	if err := Save(t.Context(), conn, "token", grantOf()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.ExecContext(t.Context(),
@@ -187,5 +192,45 @@ func TestTokenThatCannotBeRevokedIsReported(t *testing.T) {
 	}
 	if token, err := Revoke(t.Context(), open, "monitor"); err == nil || token == nil {
 		t.Errorf("got %v, %v, want the token that is still valid and an error", token, err)
+	}
+}
+
+func TestRecoveredTokenWorksFromTheNewAddress(t *testing.T) {
+	registry, err := db.NewRegistry(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+	open := func(ctx context.Context) (*sqlx.DB, error) { return registry.ForRouter(ctx, "abcd") }
+	if err := Replace(t.Context(), open, "old", grantOf(), container(func() error { return nil }, "")); err != nil {
+		t.Fatal(err)
+	}
+	// The update has moved the plugin by the time it delivers the token.
+	moved := grantOf()
+	moved.Addresses = []string{"192.168.50.20"}
+	if err := Replace(t.Context(), open, "new", moved, container(func() error { return errors.New("failed") }, "old")); err == nil {
+		t.Fatal("the failed delivery was not reported")
+	}
+	conn, err := open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := db.PluginTokenByHash(t.Context(), conn, hashToken("old")); err != nil || stored.Addresses != "192.168.50.20" {
+		t.Errorf("got %+v, %v, want the old token at the new address", stored, err)
+	}
+}
+
+func TestOwnAddresses(t *testing.T) {
+	for veth, want := range map[string]string{
+		"192.168.50.15/24":                   "192.168.50.15",
+		"192.168.50.13/24,192.168.50.14/24":  "192.168.50.13,192.168.50.14",
+		"192.168.50.16/24, 192.168.150.1/24": "192.168.50.16",
+		"192.168.150.1/24":                   "",
+		"":                                   "",
+	} {
+		own, err := OwnAddresses(veth)
+		if strings.Join(own, ",") != want || (err == nil) != (want != "") {
+			t.Errorf("%q: got %v, %v, want %q", veth, own, err, want)
+		}
 	}
 }

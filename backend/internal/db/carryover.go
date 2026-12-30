@@ -21,7 +21,7 @@ func (k *carryOver) read(ctx context.Context, conn sqlx.QueryerContext) error {
 		return fmt.Errorf("failed to read the notifications: %w", err)
 	}
 	if err := sqlx.SelectContext(ctx, conn, &k.tokens,
-		`SELECT plugin_id, plugin_name, token_hash, permissions, created_at FROM plugin_tokens`); err != nil {
+		`SELECT `+pluginTokenColumns+` FROM plugin_tokens`); err != nil {
 		return fmt.Errorf("failed to read the plugin tokens: %w", err)
 	}
 	return nil
@@ -44,8 +44,8 @@ func (k *carryOver) write(ctx context.Context, conn *sqlx.DB) error {
 	}
 	for i := range k.tokens {
 		_, err := tx.NamedExecContext(ctx,
-			`INSERT INTO plugin_tokens (plugin_id, plugin_name, token_hash, permissions, created_at)
-			VALUES (:plugin_id, :plugin_name, :token_hash, :permissions, :created_at)`, &k.tokens[i])
+			`INSERT INTO plugin_tokens (`+pluginTokenColumns+`)
+			VALUES (:plugin_id, :plugin_name, :token_hash, :permissions, :addresses, :created_at)`, &k.tokens[i])
 		errs = append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {

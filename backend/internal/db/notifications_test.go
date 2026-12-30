@@ -130,7 +130,7 @@ func TestResetKeepsNotificationsAndTokensOnly(t *testing.T) {
 	if err := MarkNotificationRead(t.Context(), conn, open.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := SavePluginToken(t.Context(), conn, &PluginToken{PluginID: "monitor", TokenHash: "hash", Permissions: "p"}); err != nil {
+	if err := SavePluginToken(t.Context(), conn, &PluginToken{PluginID: "monitor", TokenHash: "hash", Permissions: "p", Addresses: "192.168.50.15"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := UpsertSetting(t.Context(), conn, "setting", "value"); err != nil {
@@ -145,7 +145,7 @@ func TestResetKeepsNotificationsAndTokensOnly(t *testing.T) {
 	if err != nil || len(list) != 2 || list[0].ID != open.ID || list[0].ReadAt == nil {
 		t.Errorf("notifications after the reset: %+v, %v", list, err)
 	}
-	if token, err := PluginTokenByHash(t.Context(), fresh, "hash"); err != nil || token.PluginID != "monitor" {
+	if token, err := PluginTokenByHash(t.Context(), fresh, "hash"); err != nil || token.PluginID != "monitor" || token.Addresses != "192.168.50.15" {
 		t.Errorf("token after the reset: %+v, %v", token, err)
 	}
 	if _, err := GetSetting(t.Context(), fresh, "setting"); !errors.Is(err, ErrSettingNotFound) {

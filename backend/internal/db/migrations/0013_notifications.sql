@@ -15,11 +15,3 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE UNIQUE INDEX IF NOT EXISTS notifications_open_key
     ON notifications (source, key) WHERE key <> '' AND resolved_at IS NULL;
-
-CREATE TABLE IF NOT EXISTS plugin_tokens (
-    plugin_id   TEXT PRIMARY KEY,
-    plugin_name TEXT NOT NULL DEFAULT '',
-    token_hash  TEXT NOT NULL,
-    permissions TEXT NOT NULL DEFAULT '',
-    created_at  TEXT NOT NULL
-);

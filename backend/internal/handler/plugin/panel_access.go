@@ -40,11 +40,16 @@ func setPanelAccess(ctx context.Context, client *routeros.Client, pluginID strin
 	if err != nil {
 		return err
 	}
+	addresses, err := panelAddresses(client, manifest.Container.Interface.Name)
+	if err != nil {
+		return err
+	}
 	conn, err := pluginapi.DatabaseOf(systemID)(ctx)
 	if err != nil {
 		return err
 	}
-	if err := pluginapi.Save(ctx, conn, token, pluginID, manifest.Name, permissions); err != nil {
+	grant := &pluginapi.Grant{PluginID: pluginID, PluginName: manifest.Name, Permissions: permissions, Addresses: addresses}
+	if err := pluginapi.Save(ctx, conn, token, grant); err != nil {
 		return err
 	}
 	env[pluginapi.EnvPanelURL] = pluginapi.PanelURL()
@@ -87,14 +92,29 @@ func syncPanelAccess(ctx context.Context, client *routeros.Client, pluginID stri
 	if err != nil {
 		return err
 	}
+	addresses, err := panelAddresses(client, container.Interface)
+	if err != nil {
+		return err
+	}
 	env[pluginapi.EnvPanelURL] = pluginapi.PanelURL()
 	env[pluginapi.EnvPanelToken] = token
-	return pluginapi.Replace(ctx, pluginapi.DatabaseOf(systemID), token, pluginID, manifest.Name, permissions, pluginapi.Container{
+	grant := &pluginapi.Grant{PluginID: pluginID, PluginName: manifest.Name, Permissions: permissions, Addresses: addresses}
+	return pluginapi.Replace(ctx, pluginapi.DatabaseOf(systemID), token, grant, pluginapi.Container{
 		Deliver: setEnv,
 		Token: func(ctx context.Context) (string, error) {
 			return containerToken(ctx, client, pluginID)
 		},
 	})
+}
+
+// panelAddresses returns the addresses the plugin calls the panel from. It asks the router, as an
+// install keeps a veth that is already there, whatever address the manifest has.
+func panelAddresses(client *routeros.Client, vethName string) ([]string, error) {
+	veth, err := client.GetVethInterface(vethName)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the plugin's address: %w", err)
+	}
+	return pluginapi.OwnAddresses(veth.Address)
 }
 
 // containerToken returns the token in the environment of the plugin's container, giving up when

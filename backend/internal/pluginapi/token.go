@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -85,17 +86,47 @@ func TokenFor(systemID string) (string, error) {
 	return tokenPrefix + "_" + router + "_" + hex.EncodeToString(secret), nil
 }
 
-// Save makes token the one token of the plugin, with the given permissions.
-func Save(ctx context.Context, conn *sqlx.DB, token, pluginID, pluginName string, permissions []string) error {
-	if pluginID == PanelSource {
-		return fmt.Errorf("a plugin can't be called %q", pluginID)
+// Grant is what a token gives access to, and to whom.
+type Grant struct {
+	PluginID    string
+	PluginName  string
+	Permissions []string
+	// Addresses are the plugin's own IP addresses, the only ones its token works from.
+	Addresses []string
+}
+
+func (g *Grant) token(hash string) *db.PluginToken {
+	return &db.PluginToken{
+		PluginID:    g.PluginID,
+		PluginName:  g.PluginName,
+		TokenHash:   hash,
+		Permissions: strings.Join(g.Permissions, ","),
+		Addresses:   strings.Join(g.Addresses, ","),
 	}
-	return db.SavePluginToken(ctx, conn, &db.PluginToken{
-		PluginID:    pluginID,
-		PluginName:  pluginName,
-		TokenHash:   hashToken(token),
-		Permissions: strings.Join(permissions, ","),
-	})
+}
+
+// Save makes token the one token of the plugin.
+func Save(ctx context.Context, conn *sqlx.DB, token string, grant *Grant) error {
+	if grant.PluginID == PanelSource {
+		return fmt.Errorf("a plugin can't be called %q", grant.PluginID)
+	}
+	return db.SavePluginToken(ctx, conn, grant.token(hashToken(token)))
+}
+
+// OwnAddresses returns the IP addresses a plugin calls the panel from: those of its veth, given as
+// RouterOS lists them, that are on the panel's network.
+func OwnAddresses(veth string) ([]string, error) {
+	var own []string
+	for _, address := range strings.Split(veth, ",") {
+		prefix, err := netip.ParsePrefix(strings.TrimSpace(address))
+		if err == nil && containerNetwork.Contains(prefix.Addr()) {
+			own = append(own, prefix.Addr().String())
+		}
+	}
+	if len(own) == 0 {
+		return nil, fmt.Errorf("the plugin has no address in %s, where the panel is", containerNetwork)
+	}
+	return own, nil
 }
 
 // Database opens the database of one router. A reset closes the open one at any time, so what has
@@ -136,18 +167,18 @@ type Container struct {
 }
 
 // Replace makes token the one token of the plugin and delivers it to the plugin's container. When
-// that fails, the token the container still has is made valid again, but with the new permissions:
+// that fails, the token the container still has is made valid again, but with the new grant:
 // what the plugin gave up must not come back.
-func Replace(ctx context.Context, open Database, token, pluginID, pluginName string, permissions []string, container Container) error {
+func Replace(ctx context.Context, open Database, token string, grant *Grant, container Container) error {
 	conn, err := open(ctx)
 	if err != nil {
 		return err
 	}
-	previous, err := db.GetPluginToken(ctx, conn, pluginID)
+	previous, err := db.GetPluginToken(ctx, conn, grant.PluginID)
 	if err != nil && !errors.Is(err, db.ErrPluginTokenNotFound) {
 		return err
 	}
-	if err := Save(ctx, conn, token, pluginID, pluginName, permissions); err != nil {
+	if err := Save(ctx, conn, token, grant); err != nil {
 		return err
 	}
 
@@ -167,10 +198,9 @@ func Replace(ctx context.Context, open Database, token, pluginID, pluginName str
 	}
 	return errors.Join(err, open.write(ctx, func(conn *sqlx.DB) error {
 		if previous == nil {
-			return db.DeletePluginToken(ctx, conn, pluginID)
+			return db.DeletePluginToken(ctx, conn, grant.PluginID)
 		}
-		previous.Permissions = strings.Join(permissions, ",")
-		return db.SavePluginToken(ctx, conn, previous)
+		return db.SavePluginToken(ctx, conn, grant.token(previous.TokenHash))
 	}))
 }
 

@@ -50,7 +50,10 @@ func (a *api) token(pluginID string, permissions ...string) string {
 	a.t.Helper()
 	token, err := pluginapi.TokenFor("ABCD-1234")
 	if err == nil {
-		err = pluginapi.Save(a.t.Context(), a.conn, token, pluginID, pluginID, permissions)
+		err = pluginapi.Save(a.t.Context(), a.conn, token, &pluginapi.Grant{
+			PluginID: pluginID, PluginName: pluginID, Permissions: permissions,
+			Addresses: []string{"192.168.50.15", "192.168.50.17"},
+		})
 	}
 	if err != nil {
 		a.t.Fatal(err)
@@ -100,6 +103,9 @@ func TestPluginAccess(t *testing.T) {
 		{"no token", pluginAddr, "POST", endpoint, "", 401},
 		{"garbage token", pluginAddr, "POST", endpoint, "nnp_abcd1234_zz", 401},
 		{"token for an unknown router", pluginAddr, "POST", endpoint, other, 401},
+		{"from the plugin's second address", "192.168.50.17:40000", "POST", endpoint, writer, 200},
+		{"from the plugin over IPv6-mapped IPv4", "[::ffff:192.168.50.15]:40000", "POST", endpoint, writer, 200},
+		{"stolen by another plugin", "192.168.50.16:40000", "POST", endpoint, writer, 403},
 		{"valid token from the LAN", "192.168.10.20:40000", "POST", endpoint, writer, 403},
 		{"plugin token on the panel's own API", pluginAddr, "GET", "/api/notifications", reader, 401},
 	} {

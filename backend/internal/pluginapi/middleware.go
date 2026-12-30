@@ -62,8 +62,9 @@ func fromContainerNetwork(remoteAddr string) bool {
 	return err == nil && containerNetwork.Contains(addr.Addr().Unmap())
 }
 
-// Require lets a request through when it carries the token of a plugin with the permission, and
-// puts the plugin in the context for GetCaller.
+// Require lets a request through when it carries the token of a plugin with the permission and
+// comes from that plugin's own address, and puts the plugin in the context for GetCaller. Like the
+// containers' network, the address is not checked by a development panel.
 func Require(permission string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
@@ -72,14 +73,17 @@ func Require(permission string) echo.MiddlewareFunc {
 				return common.ErrorResponse(c, http.StatusUnauthorized, "Authentication failed", err)
 			}
 
-			caller, permissions, err := authenticate(c, token)
+			caller, stored, err := authenticate(c, token)
 			if errors.Is(err, errInvalidToken) {
 				return common.ErrorResponse(c, http.StatusUnauthorized, "Authentication failed", err)
 			}
 			if err != nil {
 				return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to check the plugin token", err)
 			}
-			if !slices.Contains(permissions, permission) {
+			if config.IsProduction() && !fromOneOf(c.Request().RemoteAddr, stored.Addresses) {
+				return common.ErrorResponse(c, http.StatusForbidden, "The token belongs to a plugin at another address", nil)
+			}
+			if !slices.Contains(strings.Split(stored.Permissions, ","), permission) {
 				return common.ErrorResponse(c, http.StatusForbidden, "The plugin does not have the permission "+permission, nil)
 			}
 			if !limiterFor(token, c.Request().Method).Allow() {
@@ -92,13 +96,18 @@ func Require(permission string) echo.MiddlewareFunc {
 	}
 }
 
+func fromOneOf(remoteAddr, addresses string) bool {
+	addr, err := netip.ParseAddrPort(remoteAddr)
+	return err == nil && slices.Contains(strings.Split(addresses, ","), addr.Addr().Unmap().String())
+}
+
 // GetCaller returns the plugin Require let through.
 func GetCaller(c echo.Context) (*Caller, bool) {
 	caller, ok := c.Get(callerKey).(*Caller)
 	return caller, ok && caller != nil
 }
 
-func authenticate(c echo.Context, token string) (*Caller, []string, error) {
+func authenticate(c echo.Context, token string) (*Caller, *db.PluginToken, error) {
 	router, err := tokenRouter(token)
 	if err != nil {
 		return nil, nil, err
@@ -125,8 +134,7 @@ func authenticate(c echo.Context, token string) (*Caller, []string, error) {
 		return nil, nil, err
 	}
 
-	return &Caller{PluginID: stored.PluginID, PluginName: stored.PluginName, DB: conn},
-		strings.Split(stored.Permissions, ","), nil
+	return &Caller{PluginID: stored.PluginID, PluginName: stored.PluginName, DB: conn}, stored, nil
 }
 
 // limiterFor returns the limiter of a token that has been checked, so the map only grows with
