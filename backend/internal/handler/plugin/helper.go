@@ -1618,14 +1618,19 @@ func checkMinRouterOS(minVersion, routerVersion string) error {
 
 // setPanelAccess gives a plugin about to be installed its access to the panel: the panel's URL
 // and a new token with the permissions of the manifest, put into env. A plugin without
-// permissions gets neither, and loses a token left by an install that was removed by hand.
+// permissions gets neither, and loses a token left by an install that was removed by hand. When
+// there is one that can't be deleted, setPanelAccess fails, as it would stay valid.
 func setPanelAccess(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest, env map[string]string) error {
 	delete(env, pluginapi.EnvPanelURL)
 	delete(env, pluginapi.EnvPanelToken)
 
 	permissions := pluginapi.KnownPermissions(manifest.Permissions)
 	if len(permissions) == 0 {
-		if _, err := revokePluginAccess(ctx, client, pluginID); err != nil {
+		old, err := revokePluginAccess(ctx, client, pluginID)
+		if err != nil {
+			if old != nil {
+				return fmt.Errorf("failed to revoke the token of an earlier install: %w", err)
+			}
 			log.Printf("[plugin-access %s] failed to check for an old token: %v", pluginID, err)
 		}
 		return nil
@@ -1823,10 +1828,18 @@ func notifyUpdateResult(client *routeros.Client, task *pluginUpdateTask, manifes
 	publishPluginResult(client, updateNotification(name, manifest.Version, pluginUpdatePhase(status.Phase), status.Message))
 }
 
+// publishPluginResult publishes n over a connection of its own, so a router that stops answering
+// holds up no other request.
 func publishPluginResult(client *routeros.Client, n *notify.Notification) {
 	ctx, cancel := context.WithTimeout(context.Background(), pluginNotifyTimeout)
 	defer cancel()
-	notify.Publish(ctx, client, n)
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		log.Printf("Failed to save the notification %s: %v", n.Code, err)
+		return
+	}
+	defer release()
+	notify.Publish(ctx, bound, n)
 }
 
 func installNotification(name string, phase pluginInstallPhase, message string) *notify.Notification {
