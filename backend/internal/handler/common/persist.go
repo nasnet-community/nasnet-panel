@@ -83,8 +83,8 @@ func DatabaseForClient(ctx context.Context, client *routeros.Client) (*sqlx.DB, 
 	return conn, nil
 }
 
-// ResetDatabaseForClient deletes the database of the router the client is connected to and
-// returns a new, empty one.
+// ResetDatabaseForClient replaces the database of the router the client is connected to with a
+// new one, which keeps only the notifications and plugin tokens.
 func ResetDatabaseForClient(ctx context.Context, client *routeros.Client) (*sqlx.DB, error) {
 	systemID, err := client.GetSystemID()
 	if err != nil {
@@ -95,7 +95,7 @@ func ResetDatabaseForClient(ctx context.Context, client *routeros.Client) (*sqlx
 	if registry == nil {
 		return nil, errors.New("the router database is not available")
 	}
-	if err := registry.Reset(systemID); err != nil {
+	if _, err := registry.Reset(ctx, systemID); err != nil {
 		return nil, err
 	}
 

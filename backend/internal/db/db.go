@@ -24,6 +24,9 @@ import (
 
 const expiryCleanupTimeout = 10 * time.Second
 
+// ErrUnknownRouter is returned when a router has no database.
+var ErrUnknownRouter = errors.New("the router has no database")
+
 // Registry opens one SQLite database per router, each in its own file named
 // after the router's system ID, and keeps the opened connections.
 type Registry struct {
@@ -56,6 +59,27 @@ func (r *Registry) ForRouter(ctx context.Context, systemID string) (*sqlx.DB, er
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	return r.openLocked(ctx, name)
+}
+
+// ForExistingRouter is ForRouter for a system ID that comes from outside, such as a plugin's
+// token: it fails with ErrUnknownRouter instead of creating a database.
+func (r *Registry) ForExistingRouter(ctx context.Context, systemID string) (*sqlx.DB, error) {
+	name, err := SanitizeName(systemID)
+	if err != nil {
+		return nil, ErrUnknownRouter
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.fileMissing(name) {
+		return nil, ErrUnknownRouter
+	}
+	return r.openLocked(ctx, name)
+}
+
+func (r *Registry) openLocked(ctx context.Context, name string) (*sqlx.DB, error) {
 	if conn, ok := r.conns[name]; ok {
 		if !r.fileMissing(name) {
 			return conn, nil
@@ -124,16 +148,32 @@ func (r *Registry) deleteExpired() {
 	}
 }
 
-// Reset closes the database of the router with the given system ID and deletes its files, so the
-// next ForRouter call creates and migrates an empty one.
-func (r *Registry) Reset(systemID string) error {
+// Reset replaces the database of the router with the given system ID with a new one that holds
+// only the notifications and plugin tokens of the old, and returns it. It all happens under the
+// registry's lock, so a plugin calling meanwhile waits instead of finding its token gone.
+func (r *Registry) Reset(ctx context.Context, systemID string) (*sqlx.DB, error) {
 	name, err := SanitizeName(systemID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	kept := &carryOver{}
+	if !r.fileMissing(name) {
+		old, err := r.openLocked(ctx, name)
+		if err == nil {
+			var read *carryOver
+			if read, err = readCarryOver(ctx, old); err == nil {
+				kept = read
+			}
+		}
+		if err != nil {
+			// A damaged database must not stop the reset, which is what replaces it.
+			log.Printf("The notifications and plugin tokens of database %s are lost: %v", name, err)
+		}
+	}
 
 	var errs []error
 	if conn, ok := r.conns[name]; ok {
@@ -147,8 +187,18 @@ func (r *Registry) Reset(systemID string) error {
 			errs = append(errs, fmt.Errorf("failed to delete %s: %w", name+suffix, err))
 		}
 	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
 
-	return errors.Join(errs...)
+	conn, err := r.openLocked(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := kept.write(ctx, conn); err != nil {
+		log.Printf("The notifications and plugin tokens of database %s are lost: %v", name, err)
+	}
+	return conn, nil
 }
 
 // Close closes every database the registry has opened.

@@ -429,12 +429,14 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 		log.Printf("[plugin-install %s] failed to prepare root dir: %v", pluginID, err)
 		return
 	}
+	env := resolveEnvPlaceholders(manifest.Container.Env, settingsValues)
+	setPanelAccess(ctx, client, pluginID, manifest, env)
 	containerID, err := client.AddContainer(routeros.ContainerConfig{
 		Name:        pluginID,
 		Interface:   iface.Name,
 		RootDir:     rootDir,
 		RemoteImage: manifest.Container.Image,
-		Env:         joinEnvPairs(resolveEnvPlaceholders(manifest.Container.Env, settingsValues)),
+		Env:         joinEnvPairs(env),
 		MountLists:  strings.Join(mountListNames, ","),
 		MemoryHigh:  containerOpts.MemoryHigh,
 		MemoryMax:   containerOpts.MemoryMax,

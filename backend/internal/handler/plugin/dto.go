@@ -244,6 +244,9 @@ type Manifest struct {
 	// is hard to recreate (a certificate authority, say): uninstalling leaves the
 	// folder in place unless the request asks for it to be deleted.
 	KeepDataOnUninstall bool `json:"keepDataOnUninstall"`
+	// Permissions are what the plugin may do through the panel's plugin API, such as
+	// "notifications:write". With any, its container gets the panel's URL and a token.
+	Permissions []string `json:"permissions"`
 }
 
 // SettingField describes one configurable setting for a plugin. Default

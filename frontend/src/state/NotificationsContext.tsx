@@ -35,7 +35,9 @@ interface NotificationsContextValue {
 const Ctx = createContext<NotificationsContextValue | null>(null);
 
 const byNewest = (a: AppNotification, b: AppNotification) =>
-  (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
+  (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) ||
+  Number(b.id) - Number(a.id) ||
+  0;
 
 export const NotificationsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { activeRouterId, getCredentials } = useSession();
@@ -59,7 +61,7 @@ export const NotificationsProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!controller.signal.aborted) setNotifications([...list].sort(byNewest));
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) return;
-      // Until the backend serves notifications, a failed request reads as an empty list.
+      // An older backend has no notifications, so a failed first load reads as an empty list.
       setNotifications((prev) => prev ?? []);
     }
   }, [auth]);

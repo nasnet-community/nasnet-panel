@@ -1,13 +1,25 @@
 import { apiRequest } from './http';
 import type { SystemCredentials } from './system';
 
+export type NotificationSeverity = 'info' | 'warning' | 'critical';
+
 export interface AppNotification {
   id: string;
+  /** `panel`, or the id of the plugin that sent it. */
+  source?: string;
+  /** Display name of that plugin. */
+  sourceName?: string;
+  severity?: NotificationSeverity;
   title: string;
   message: string;
   /** RFC 3339 timestamp. */
   createdAt: string;
   read: boolean;
+  /** Set on the panel's own notifications; the text is translated by it. */
+  code?: string;
+  params?: Record<string, string>;
+  /** RFC 3339 timestamp of when the problem went away. */
+  resolvedAt?: string;
 }
 
 export async function fetchNotifications(

@@ -12,7 +12,7 @@ import (
 // applyManifestOnUpdate brings what install made from the manifest in line
 // with the new one, while the container is stopped: the container's memory
 // limits and restart, the veth's addresses and gateway, the exit classes when
-// one of them is in 192.168.150.0/24, and the post-wizard script. That script is kept for the wizard and also run once
+// one of them is in 192.168.150.0/24, the plugin's access to the panel, and the post-wizard script. That script is kept for the wizard and also run once
 // now, since it puts back what the plugin sets up on the router, and the new
 // version may set up something else.
 func applyManifestOnUpdate(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest) error {
@@ -32,6 +32,10 @@ func applyManifestOnUpdate(ctx context.Context, client *routeros.Client, pluginI
 		pluginViewTargetsMu.Lock()
 		delete(pluginViewTargets, pluginID)
 		pluginViewTargetsMu.Unlock()
+	}
+
+	if err := syncPanelAccess(ctx, client, pluginID, manifest); err != nil {
+		return err
 	}
 
 	script := ""
