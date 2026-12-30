@@ -14,6 +14,7 @@ import {
   Inline,
   Skeleton,
   Switch,
+  Tooltip,
   useToast,
   type DataTableColumn,
 } from '@nasnet/ui';
@@ -214,17 +215,19 @@ export function ServicesCard({ creds }: Props) {
       key: 'actions',
       header: '',
       sortable: false,
-      width: '110px',
+      width: '64px',
       render: (row) => (
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!creds || !row.editable || toggling.has(row.id)}
-          aria-label={t('settings.services.editFor', { name: row.name })}
-          onClick={() => setEditing(row)}
-        >
-          <Pencil size={14} aria-hidden /> {t('settings.services.edit')}
-        </Button>
+        <Tooltip label={t('settings.services.edit')}>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!creds || !row.editable || toggling.has(row.id)}
+            aria-label={t('settings.services.editFor', { name: row.name })}
+            onClick={() => setEditing(row)}
+          >
+            <Pencil size={14} aria-hidden />
+          </Button>
+        </Tooltip>
       ),
     },
   ];
