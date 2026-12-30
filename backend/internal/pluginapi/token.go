@@ -74,11 +74,11 @@ func NewToken(client *routeros.Client) (string, error) {
 	return TokenFor(systemID)
 }
 
-// TokenFor is NewToken for a router whose system ID is known. The router's database name is part
-// of the token: plugin requests carry no router login,
-// so it is what tells the panel which database to check the token against.
+// TokenFor is NewToken for a router whose system ID is known. Plugin requests carry no router
+// login, so the token says which router's database to check it against, by a hash that doesn't
+// give the plugin the system ID.
 func TokenFor(systemID string) (string, error) {
-	router, err := db.SanitizeName(systemID)
+	router, err := db.RouterRef(systemID)
 	if err != nil {
 		return "", err
 	}

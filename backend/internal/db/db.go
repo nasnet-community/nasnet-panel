@@ -3,7 +3,9 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -63,21 +65,44 @@ func (r *Registry) ForRouter(ctx context.Context, systemID string) (*sqlx.DB, er
 	return r.openLocked(ctx, name)
 }
 
-// ForExistingRouter is ForRouter for a system ID that comes from outside, such as a plugin's
-// token: it fails with ErrUnknownRouter instead of creating a database.
-func (r *Registry) ForExistingRouter(ctx context.Context, systemID string) (*sqlx.DB, error) {
-	name, err := SanitizeName(systemID)
-	if err != nil {
-		return nil, ErrUnknownRouter
-	}
-
+// ForRouterRef returns the database of the router RouterRef made ref for. The ref comes from
+// outside, in a plugin's token, so an unknown one fails with ErrUnknownRouter and creates nothing.
+func (r *Registry) ForRouterRef(ctx context.Context, ref string) (*sqlx.DB, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if r.fileMissing(name) {
-		return nil, ErrUnknownRouter
+	files, err := filepath.Glob(filepath.Join(r.dir, "*.db"))
+	if err != nil {
+		return nil, err
 	}
-	return r.openLocked(ctx, name)
+	for _, file := range files {
+		name := strings.TrimSuffix(filepath.Base(file), ".db")
+		// Skips what is no router's database, such as one a reset is building.
+		if clean, err := SanitizeName(name); err != nil || clean != name {
+			continue
+		}
+		if routerRef(name) == ref {
+			return r.openLocked(ctx, name)
+		}
+	}
+	return nil, ErrUnknownRouter
+}
+
+// RouterRef returns a short hash that stands for the router with the given system ID where the ID
+// itself should not be seen.
+func RouterRef(systemID string) (string, error) {
+	name, err := SanitizeName(systemID)
+	if err != nil {
+		return "", err
+	}
+	return routerRef(name), nil
+}
+
+// The prefix keeps the hash apart from the one in the router's api.joinnasnet.com user ID, so the
+// two can't be linked.
+func routerRef(name string) string {
+	sum := sha256.Sum256([]byte("nasnet-panel/plugin-token/" + name))
+	return hex.EncodeToString(sum[:8])
 }
 
 func (r *Registry) openLocked(ctx context.Context, name string) (*sqlx.DB, error) {

@@ -109,7 +109,7 @@ func authenticate(c echo.Context, token string) (*Caller, []string, error) {
 	}
 
 	ctx := c.Request().Context()
-	conn, err := registry.ForExistingRouter(ctx, router)
+	conn, err := registry.ForRouterRef(ctx, router)
 	if errors.Is(err, db.ErrUnknownRouter) {
 		return nil, nil, errInvalidToken
 	}

@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
@@ -161,17 +162,33 @@ func TestResetKeepsNotificationsAndTokensOnly(t *testing.T) {
 	}
 }
 
-func TestForExistingRouterCreatesNothing(t *testing.T) {
+func TestForRouterRefFindsTheRouterAndCreatesNothing(t *testing.T) {
 	registry, conn := openTestRegistry(t)
-	if got, err := registry.ForExistingRouter(t.Context(), "abcd1234"); err != nil || got != conn {
+	if _, err := registry.ForRouter(t.Context(), "OTHER-9"); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := RouterRef("ABCD-1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := registry.ForRouterRef(t.Context(), ref); err != nil || got != conn {
 		t.Errorf("known router: %v", err)
 	}
-	for _, id := range []string{"unknown", "", "../.."} {
-		if _, err := registry.ForExistingRouter(t.Context(), id); !errors.Is(err, ErrUnknownRouter) {
-			t.Errorf("%q: got %v, want ErrUnknownRouter", id, err)
+
+	// After a restart nothing is open yet, and only the files tell which routers there are.
+	if err := registry.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.ForRouterRef(t.Context(), ref); err != nil {
+		t.Errorf("known router after a restart: %v", err)
+	}
+
+	for _, unknown := range []string{"", "abcd1234", "ABCD-1234", "../..", "0000000000000000"} {
+		if _, err := registry.ForRouterRef(t.Context(), unknown); !errors.Is(err, ErrUnknownRouter) {
+			t.Errorf("%q: got %v, want ErrUnknownRouter", unknown, err)
 		}
 	}
-	if !registry.fileMissing("unknown") {
-		t.Error("a database was created for an unknown router")
+	if files, _ := filepath.Glob(filepath.Join(registry.dir, "*.db")); len(files) != 2 {
+		t.Errorf("databases: %v, want the 2 there were", files)
 	}
 }

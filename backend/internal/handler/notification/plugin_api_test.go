@@ -80,7 +80,11 @@ func TestPluginAccess(t *testing.T) {
 	a := newAPI(t)
 	writer := a.token("monitor", pluginapi.PermissionNotificationsWrite)
 	reader := a.token("telegram", pluginapi.PermissionNotificationsRead)
-	other := strings.Replace(writer, "abcd1234", "ffff9999", 1)
+	if strings.Contains(strings.ToLower(writer), "abcd1234") {
+		t.Error("the token gives away the router's system ID")
+	}
+	parts := strings.Split(writer, "_")
+	other := parts[0] + "_0000000000000000_" + parts[2]
 	body := `{"title":"Hello"}`
 
 	for _, tc := range []struct {
