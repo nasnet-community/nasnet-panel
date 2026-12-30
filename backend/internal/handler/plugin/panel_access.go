@@ -7,7 +7,7 @@ import (
 	"log"
 	"slices"
 
-	"nasnet-panel/internal/handler/common"
+	"nasnet-panel/internal/db"
 	"nasnet-panel/internal/pluginapi"
 	"nasnet-panel/pkg/routeros"
 )
@@ -26,17 +26,21 @@ func setPanelAccess(ctx context.Context, client *routeros.Client, pluginID strin
 	permissions := pluginapi.KnownPermissions(manifest.Permissions)
 	if len(permissions) == 0 {
 		// One can only be left by an install that was removed by hand.
-		if err := pluginapi.Revoke(ctx, client, pluginID); err != nil {
+		if _, err := revokePluginAccess(ctx, client, pluginID); err != nil {
 			log.Printf("[plugin-access %s] failed to check for an old token: %v", pluginID, err)
 		}
 		return nil
 	}
 
-	token, err := pluginapi.NewToken(client)
+	systemID, err := client.GetSystemID()
 	if err != nil {
 		return err
 	}
-	conn, err := common.DatabaseForClient(ctx, client)
+	token, err := pluginapi.TokenFor(systemID)
+	if err != nil {
+		return err
+	}
+	conn, err := pluginapi.DatabaseOf(systemID)(ctx)
 	if err != nil {
 		return err
 	}
@@ -63,40 +67,91 @@ func syncPanelAccess(ctx context.Context, client *routeros.Client, pluginID stri
 
 	permissions := pluginapi.KnownPermissions(manifest.Permissions)
 	if len(permissions) == 0 {
-		_, hadToken := env[pluginapi.EnvPanelToken]
-		err := pluginapi.Revoke(ctx, client, pluginID)
-		if !hadToken {
-			if err != nil {
-				log.Printf("[plugin-access %s] failed to check for an old token: %v", pluginID, err)
-			}
-			return nil
-		}
-		if err != nil {
+		// Also without a token in the container: one can be left by an earlier install.
+		if _, err := revokePluginAccess(ctx, client, pluginID); err != nil {
 			return err
+		}
+		if _, hadToken := env[pluginapi.EnvPanelToken]; !hadToken {
+			return nil
 		}
 		delete(env, pluginapi.EnvPanelURL)
 		delete(env, pluginapi.EnvPanelToken)
 		return setEnv()
 	}
 
-	token, err := pluginapi.NewToken(client)
+	systemID, err := client.GetSystemID()
 	if err != nil {
 		return err
 	}
-	conn, err := common.DatabaseForClient(ctx, client)
+	token, err := pluginapi.TokenFor(systemID)
 	if err != nil {
 		return err
 	}
 	env[pluginapi.EnvPanelURL] = pluginapi.PanelURL()
 	env[pluginapi.EnvPanelToken] = token
-	return pluginapi.Replace(ctx, conn, token, pluginID, manifest.Name, permissions, setEnv)
+	return pluginapi.Replace(ctx, pluginapi.DatabaseOf(systemID), token, pluginID, manifest.Name, permissions, setEnv)
 }
 
-// revokePluginAccess takes the plugin's token away even if the request that asked for it is gone.
-func revokePluginAccess(ctx context.Context, client *routeros.Client, pluginID string) error {
+// revokePluginAccess takes the plugin's token away, even if the request that asked for it is gone,
+// and returns it, or nil if there was none.
+func revokePluginAccess(ctx context.Context, client *routeros.Client, pluginID string) (*db.PluginToken, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginRevokeTimeout)
 	defer cancel()
-	return pluginapi.Revoke(ctx, client, pluginID)
+	open, err := boundDatabase(ctx, client)
+	if err != nil {
+		return nil, err
+	}
+	return pluginapi.Revoke(ctx, open, pluginID)
+}
+
+// restorePluginAccess gives the plugin back the token it had before an uninstall that failed, if
+// its container is certain to be still there. A nil token is nothing to restore.
+func restorePluginAccess(ctx context.Context, client *routeros.Client, token *db.PluginToken) error {
+	if token == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginRevokeTimeout)
+	defer cancel()
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if _, err := bound.GetContainer(token.PluginID); err != nil {
+		if errors.Is(err, routeros.ErrContainerNotFound) {
+			return nil
+		}
+		return err
+	}
+	systemID, err := bound.GetSystemID()
+	if err != nil {
+		return err
+	}
+	return pluginapi.Restore(ctx, pluginapi.DatabaseOf(systemID), token)
+}
+
+// dropUnusedAccess revokes the token of an install that failed to create its container. When the
+// router may have created it after all, the token stays.
+func dropUnusedAccess(ctx context.Context, client *routeros.Client, pluginID string) error {
+	if _, err := client.GetContainer(pluginID); !errors.Is(err, routeros.ErrContainerNotFound) {
+		return err
+	}
+	_, err := revokePluginAccess(ctx, client, pluginID)
+	return err
+}
+
+// boundDatabase asks the router which database is its own, giving up when ctx ends.
+func boundDatabase(ctx context.Context, client *routeros.Client) (pluginapi.Database, error) {
+	bound, release, err := client.Bound(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	systemID, err := bound.GetSystemID()
+	if err != nil {
+		return nil, err
+	}
+	return pluginapi.DatabaseOf(systemID), nil
 }
 
 // hidePanelEnv drops the variables the panel manages, so the token never reaches a browser.

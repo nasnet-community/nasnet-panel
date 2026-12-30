@@ -12,10 +12,10 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"nasnet-panel/internal/db"
 	"nasnet-panel/internal/handler/common"
-	"nasnet-panel/pkg/routeros"
 
 	"github.com/jmoiron/sqlx"
 )
@@ -43,6 +43,11 @@ const (
 	tokenBytes  = 32
 )
 
+const (
+	writeAttempts   = 3
+	recoveryTimeout = 30 * time.Second
+)
+
 var knownPermissions = []string{PermissionNotificationsRead, PermissionNotificationsWrite}
 
 var errInvalidToken = errors.New("invalid plugin token")
@@ -64,17 +69,8 @@ func KnownPermissions(declared []string) []string {
 	return known
 }
 
-// NewToken makes a token for a plugin on the router the client is connected to. Nothing accepts
-// it until Save is called.
-func NewToken(client *routeros.Client) (string, error) {
-	systemID, err := client.GetSystemID()
-	if err != nil {
-		return "", fmt.Errorf("failed to read the router system ID: %w", err)
-	}
-	return TokenFor(systemID)
-}
-
-// TokenFor is NewToken for a router whose system ID is known. Plugin requests carry no router
+// TokenFor makes a token for a plugin on the router with the given system ID. Nothing accepts it
+// until Save is called. Plugin requests carry no router
 // login, so the token says which router's database to check it against, by a hash that doesn't
 // give the plugin the system ID.
 func TokenFor(systemID string) (string, error) {
@@ -102,10 +98,43 @@ func Save(ctx context.Context, conn *sqlx.DB, token, pluginID, pluginName string
 	})
 }
 
+// Database opens the database of one router. A reset closes the open one at any time, so what has
+// to survive a reset opens it again instead of holding on to a connection.
+type Database func(ctx context.Context) (*sqlx.DB, error)
+
+// DatabaseOf returns the Database of the router with the given system ID.
+func DatabaseOf(systemID string) Database {
+	return func(ctx context.Context) (*sqlx.DB, error) {
+		if common.AppDatabases == nil {
+			return nil, errors.New("the router database is not available")
+		}
+		return common.AppDatabases.ForRouter(ctx, systemID)
+	}
+}
+
+// write runs fn, which must be safe to repeat, again on a newly opened database when it fails.
+func (open Database) write(ctx context.Context, fn func(conn *sqlx.DB) error) error {
+	var err error
+	for range writeAttempts {
+		var conn *sqlx.DB
+		if conn, err = open(ctx); err != nil {
+			continue
+		}
+		if err = fn(conn); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
 // Replace makes token the one token of the plugin and calls deliver, which hands it to the
 // plugin's container. When that fails, the token the container still has is made valid again, but
 // with the new permissions: what the plugin gave up must not come back.
-func Replace(ctx context.Context, conn *sqlx.DB, token, pluginID, pluginName string, permissions []string, deliver func() error) error {
+func Replace(ctx context.Context, open Database, token, pluginID, pluginName string, permissions []string, deliver func() error) error {
+	conn, err := open(ctx)
+	if err != nil {
+		return err
+	}
 	previous, err := db.GetPluginToken(ctx, conn, pluginID)
 	if err != nil && !errors.Is(err, db.ErrPluginTokenNotFound) {
 		return err
@@ -118,20 +147,36 @@ func Replace(ctx context.Context, conn *sqlx.DB, token, pluginID, pluginName str
 	if err == nil {
 		return nil
 	}
-	if previous == nil {
-		return errors.Join(err, db.DeletePluginToken(ctx, conn, pluginID))
-	}
-	previous.Permissions = strings.Join(permissions, ",")
-	return errors.Join(err, db.SavePluginToken(ctx, conn, previous))
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recoveryTimeout)
+	defer cancel()
+	return errors.Join(err, open.write(ctx, func(conn *sqlx.DB) error {
+		if previous == nil {
+			return db.DeletePluginToken(ctx, conn, pluginID)
+		}
+		previous.Permissions = strings.Join(permissions, ",")
+		return db.SavePluginToken(ctx, conn, previous)
+	}))
 }
 
-// Revoke removes the plugin's token, if it has one.
-func Revoke(ctx context.Context, client *routeros.Client, pluginID string) error {
-	conn, err := common.DatabaseForClient(ctx, client)
+// Revoke removes the plugin's token and returns it for Restore, or nil if it had none.
+func Revoke(ctx context.Context, open Database, pluginID string) (*db.PluginToken, error) {
+	conn, err := open(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return db.DeletePluginToken(ctx, conn, pluginID)
+	token, err := db.GetPluginToken(ctx, conn, pluginID)
+	if errors.Is(err, db.ErrPluginTokenNotFound) {
+		return nil, nil //nolint:nilnil // documented: no token and no error
+	}
+	if err != nil {
+		return nil, err
+	}
+	return token, db.DeletePluginToken(ctx, conn, pluginID)
+}
+
+// Restore makes a revoked token valid again.
+func Restore(ctx context.Context, open Database, token *db.PluginToken) error {
+	return open.write(ctx, func(conn *sqlx.DB) error { return db.SavePluginToken(ctx, conn, token) })
 }
 
 // PanelURL is where plugins reach the panel. PLUGIN_PANEL_URL overrides it for a panel that does

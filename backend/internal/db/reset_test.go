@@ -1,8 +1,10 @@
 package db
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -120,6 +122,65 @@ func TestFailedResetLeavesTheDatabaseAlone(t *testing.T) {
 				t.Errorf("the setting is gone: %v", err)
 			}
 		})
+	}
+}
+
+func TestCanceledResetLeavesTheDatabaseAlone(t *testing.T) {
+	registry, conn := openTestRegistry(t)
+	if err := UpsertSetting(t.Context(), conn, "setting", "value"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := registry.Reset(ctx, "ABCD-1234"); err == nil {
+		t.Fatal("the reset reported success")
+	}
+	wantSetting(t, registry)
+}
+
+func TestReplacementThatDoesNotOpenIsUndone(t *testing.T) {
+	registry, conn := openTestRegistry(t)
+	if err := UpsertSetting(t.Context(), conn, "setting", "value"); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Close(); err != nil {
+		t.Fatal(err)
+	}
+	broken := filepath.Join(registry.dir, "abcd1234.new.db")
+	if err := os.WriteFile(broken, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.swapLocked(t.Context(), "abcd1234", "abcd1234.new"); err == nil {
+		t.Fatal("the swap reported success")
+	}
+	wantSetting(t, registry)
+}
+
+func TestInterruptedSwapIsRecovered(t *testing.T) {
+	registry, conn := openTestRegistry(t)
+	if err := UpsertSetting(t.Context(), conn, "setting", "value"); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.moveFiles("abcd1234", "abcd1234.old"); err != nil {
+		t.Fatal(err)
+	}
+	wantSetting(t, registry)
+}
+
+func wantSetting(t *testing.T, registry *Registry) {
+	t.Helper()
+	conn, err := registry.ForRouter(t.Context(), "ABCD-1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetSetting(t.Context(), conn, "setting"); err != nil {
+		t.Errorf("the setting is gone: %v", err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(registry.dir, "*.old*")); len(files) != 0 {
+		t.Errorf("left behind: %v", files)
 	}
 }
 

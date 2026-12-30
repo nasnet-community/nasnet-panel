@@ -705,7 +705,8 @@ func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepD
 
 	// First, while a failure can still stop the uninstall and it can be tried again: once the
 	// container is gone there is nothing left to uninstall, and the token would stay valid.
-	if err := revokePluginAccess(ctx, client, name); err != nil {
+	revoked, err := revokePluginAccess(ctx, client, name)
+	if err != nil {
 		if envKeySet(container.Env)[pluginapi.EnvPanelToken] {
 			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to revoke the plugin's access to the panel", err)
 		}
@@ -745,6 +746,9 @@ func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepD
 	time.Sleep(pluginUninstallStopDelay)
 
 	if err := client.RemoveContainer(name); err != nil {
+		if err := restorePluginAccess(ctx, client, revoked); err != nil {
+			log.Printf("[plugin-uninstall %s] failed to give back its access to the panel: %v", name, err)
+		}
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to remove plugin container", err)
 	}
 

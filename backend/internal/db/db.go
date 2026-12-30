@@ -25,7 +25,10 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-const expiryCleanupTimeout = 10 * time.Second
+const (
+	expiryCleanupTimeout = 10 * time.Second
+	reopenTimeout        = 30 * time.Second
+)
 
 // ErrUnknownRouter is returned when a router has no database.
 var ErrUnknownRouter = errors.New("the router has no database")
@@ -113,6 +116,9 @@ func (r *Registry) openLocked(ctx context.Context, name string) (*sqlx.DB, error
 		r.discard(name, conn)
 	}
 
+	if err := r.recoverLocked(name); err != nil {
+		return nil, err
+	}
 	conn, err := Open(ctx, r.dir, name)
 	if err != nil {
 		return nil, err
@@ -187,6 +193,10 @@ func (r *Registry) Reset(ctx context.Context, systemID string) (*sqlx.DB, error)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	if err := r.recoverLocked(name); err != nil {
+		return nil, err
+	}
+
 	kept := &carryOver{}
 	var held *sqlx.Conn
 	release := func() {
@@ -205,13 +215,15 @@ func (r *Registry) Reset(ctx context.Context, systemID string) (*sqlx.DB, error)
 		}
 	}
 
-	// A sanitized name has no dot, so this is never the database of another router.
 	replacement := name + replacementSuffix
 	if err := r.removeFiles(replacement); err != nil {
 		return nil, err
 	}
 	if err := r.buildReplacement(ctx, replacement, kept); err != nil {
 		return nil, errors.Join(fmt.Errorf("failed to build the new database %s: %w", name, err), r.removeFiles(replacement))
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Join(err, r.removeFiles(replacement))
 	}
 
 	if conn, ok := r.conns[name]; ok {
@@ -226,7 +238,11 @@ func (r *Registry) Reset(ctx context.Context, systemID string) (*sqlx.DB, error)
 	return r.swapLocked(ctx, name, replacement)
 }
 
-const replacementSuffix = ".new"
+// A sanitized name has no dot, so these are never the database of another router.
+const (
+	replacementSuffix = ".new"
+	originalSuffix    = ".old"
+)
 
 // holdLocked reads what outlives a reset into kept, on the only connection the database has, and
 // returns that connection still open. A write from elsewhere is thus either in kept or waiting for
@@ -253,17 +269,54 @@ func (r *Registry) buildReplacement(ctx context.Context, replacement string, kep
 	return errors.Join(kept.write(ctx, conn), conn.Close())
 }
 
+// swapLocked puts the replacement in the place of the database, which must be closed. The original
+// is only deleted once the replacement has opened, and is put back when it doesn't.
 func (r *Registry) swapLocked(ctx context.Context, name, replacement string) (*sqlx.DB, error) {
-	// SQLite would replay a log of the old database into the new one.
-	for _, suffix := range []string{".db-wal", ".db-shm"} {
-		if err := os.Remove(filepath.Join(r.dir, name+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("failed to delete %s: %w", name+suffix, err)
+	// From here on the swap is completed or undone, whatever happens to the request.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reopenTimeout)
+	defer cancel()
+
+	original := name + originalSuffix
+	if err := r.removeFiles(original); err != nil {
+		return nil, err
+	}
+	if err := r.moveFiles(name, original); err != nil {
+		return nil, errors.Join(err, r.moveFiles(original, name))
+	}
+
+	err := r.moveFiles(replacement, name)
+	if err == nil {
+		var conn *sqlx.DB
+		if conn, err = r.openLocked(ctx, name); err == nil {
+			if err := r.removeFiles(original); err != nil {
+				log.Printf("Failed to clean up after replacing database %s: %v", name, err)
+			}
+			return conn, nil
 		}
 	}
-	if err := os.Rename(filepath.Join(r.dir, replacement+".db"), filepath.Join(r.dir, name+".db")); err != nil {
-		return nil, fmt.Errorf("failed to replace database %s: %w", name, err)
+	return nil, errors.Join(fmt.Errorf("failed to replace database %s: %w", name, err),
+		r.removeFiles(name), r.moveFiles(original, name))
+}
+
+// recoverLocked puts back the original of a swap that the panel was stopped in the middle of.
+func (r *Registry) recoverLocked(name string) error {
+	if !r.fileMissing(name) || r.fileMissing(name+originalSuffix) {
+		return nil
 	}
-	return r.openLocked(ctx, name)
+	log.Printf("Putting back database %s, whose replacement was interrupted", name)
+	return r.moveFiles(name+originalSuffix, name)
+}
+
+// moveFiles renames a closed database. Its log goes first, as the database file is what tells
+// whether there is a database to recover.
+func (r *Registry) moveFiles(from, to string) error {
+	for _, suffix := range []string{".db-wal", ".db-shm", ".db"} {
+		err := os.Rename(filepath.Join(r.dir, from+suffix), filepath.Join(r.dir, to+suffix))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("failed to rename %s: %w", from+suffix, err)
+		}
+	}
+	return nil
 }
 
 func (r *Registry) removeFiles(name string) error {

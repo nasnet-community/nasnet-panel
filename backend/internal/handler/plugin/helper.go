@@ -456,6 +456,9 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 	if err != nil {
 		task.set(pluginInstallPhaseError, "failed to create plugin container: "+err.Error())
 		log.Printf("[plugin-install %s] failed to create container: %v", pluginID, err)
+		if err := dropUnusedAccess(ctx, client, pluginID); err != nil {
+			log.Printf("[plugin-install %s] failed to revoke its unused token: %v", pluginID, err)
+		}
 		return
 	}
 	task.setContainer(containerID, iface.Name)
