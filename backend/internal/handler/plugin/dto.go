@@ -89,6 +89,8 @@ type pluginRepairPool struct {
 
 // pluginLifecycleOp names one of the three operations pluginLifecycles
 // serializes: an install, update or uninstall in progress for a plugin id.
+// Setting an environment variable is one too: it rewrites the whole environment
+// and would put back a panel token an update just replaced.
 type pluginLifecycleOp string
 
 // pluginLifecycle serializes install/update/uninstall operations per plugin
@@ -221,7 +223,9 @@ type ManifestScripts struct {
 }
 
 // Manifest is the per-plugin manifest.json fetched from the community
-// plugin registry.
+// plugin registry. Permissions are what the plugin may do through the panel's
+// plugin API, such as "notifications:write". With any, its container gets the
+// panel's URL and a token.
 type Manifest struct {
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
@@ -243,7 +247,8 @@ type Manifest struct {
 	// KeepDataOnUninstall is for plugins whose data folder holds something that
 	// is hard to recreate (a certificate authority, say): uninstalling leaves the
 	// folder in place unless the request asks for it to be deleted.
-	KeepDataOnUninstall bool `json:"keepDataOnUninstall"`
+	KeepDataOnUninstall bool     `json:"keepDataOnUninstall"`
+	Permissions         []string `json:"permissions"`
 }
 
 // SettingField describes one configurable setting for a plugin. Default

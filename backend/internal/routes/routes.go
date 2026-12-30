@@ -12,17 +12,21 @@ import (
 	"nasnet-panel/internal/handler/iface"
 	"nasnet-panel/internal/handler/logs"
 	"nasnet-panel/internal/handler/net"
+	"nasnet-panel/internal/handler/notification"
 	"nasnet-panel/internal/handler/plugin"
 	"nasnet-panel/internal/handler/scan"
 	"nasnet-panel/internal/handler/system"
 	"nasnet-panel/internal/handler/vpn"
 	"nasnet-panel/internal/handler/wifi"
 	"nasnet-panel/internal/middleware"
+	"nasnet-panel/internal/pluginapi"
 
 	"github.com/labstack/echo/v4"
+	echomiddleware "github.com/labstack/echo/v4/middleware"
 )
 
-// RegisterRoutes registers all API routes.
+// RegisterRoutes registers all API routes. Those under /api/plugin-api are called by the plugins
+// themselves, with the token the panel gave their container.
 func RegisterRoutes(e *echo.Echo) {
 	e.GET("/health", health.HandleHealthCheck)
 	initSwagger(e)
@@ -125,6 +129,18 @@ func RegisterRoutes(e *echo.Echo) {
 	netGroup.Use(middleware.RouterOSAuth)
 	netGroup.GET("/status", net.HandleGetNetStatus)
 	netGroup.GET("/graph", net.HandleGetNetGraph)
+
+	notificationsGroup := e.Group("/api/notifications")
+	notificationsGroup.Use(middleware.RouterOSAuth)
+	notificationsGroup.GET("", notification.HandleListNotifications)
+	notificationsGroup.POST("/read-all", notification.HandleMarkAllNotificationsRead)
+	notificationsGroup.POST("/:id/read", notification.HandleMarkNotificationRead)
+
+	pluginAPIGroup := e.Group("/api/plugin-api")
+	pluginAPIGroup.Use(pluginapi.RequireContainerNetwork, echomiddleware.BodyLimit("16K"))
+	pluginAPIGroup.GET("/notifications", notification.HandlePluginListNotifications, pluginapi.Require(pluginapi.PermissionNotificationsRead))
+	pluginAPIGroup.POST("/notifications", notification.HandlePluginCreateNotification, pluginapi.Require(pluginapi.PermissionNotificationsWrite))
+	pluginAPIGroup.DELETE("/notifications/:key", notification.HandlePluginResolveNotification, pluginapi.Require(pluginapi.PermissionNotificationsWrite))
 
 	// Registered directly on e, not pluginGroup, so it skips RouterOSAuth: this
 	// endpoint proxies a plugin's own web UI and doesn't touch RouterOS itself.

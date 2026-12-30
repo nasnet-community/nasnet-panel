@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -147,6 +148,18 @@ func (c *Client) reconnectLocked() error {
 	return c.clearCacheAndReconnect()
 }
 
+// loggable returns the sentence without the environment of a container, which holds tokens.
+func loggable(sentence []string) []string {
+	const env = "=env="
+	safe := slices.Clone(sentence)
+	for i, word := range safe {
+		if strings.HasPrefix(word, env) {
+			safe[i] = env + "[redacted]"
+		}
+	}
+	return safe
+}
+
 // Run executes a sentence with 10 retries on connection errors.
 // Connection errors (EOF, broken pipe, etc.) are retried; command errors are returned immediately.
 // Note: caller must hold c.mu lock.
@@ -178,7 +191,7 @@ func (c *Client) Run(sentence []string) (*ros.Reply, error) {
 			}
 		}
 		if !config.IsProduction() {
-			log.Printf("command: %v", sentence)
+			log.Printf("command: %v", loggable(sentence))
 		}
 		reply, err := c.conn.Run(sentence...)
 		if err == nil {
@@ -187,7 +200,7 @@ func (c *Client) Run(sentence []string) (*ros.Reply, error) {
 
 		// Protocol error: log, reconnect and return without retry
 		if isProtocolError(err) {
-			log.Printf("[RouterOS] %v Protocol error: %v", sentence, err)
+			log.Printf("[RouterOS] %v Protocol error: %v", loggable(sentence), err)
 			if rerr := c.reconnectLocked(); rerr != nil {
 				log.Printf("[RouterOS] Reconnect failed: %v", rerr)
 			}
@@ -196,7 +209,7 @@ func (c *Client) Run(sentence []string) (*ros.Reply, error) {
 
 		// Command/response error: log and return immediately without retry
 		if !isNetworkError(err) {
-			log.Printf("[RouterOS] %v Command error: %v", sentence, err)
+			log.Printf("[RouterOS] %v Command error: %v", loggable(sentence), err)
 			return nil, err
 		}
 

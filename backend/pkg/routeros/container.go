@@ -1,6 +1,7 @@
 package routeros
 
 import (
+	"errors"
 	"fmt"
 
 	ros "nasnet-panel/pkg/rosapi"
@@ -183,6 +184,9 @@ func parseContainerInfo(result map[string]string, pairs []ros.Pair) ContainerInf
 	}
 }
 
+// ErrContainerNotFound is returned when the router answered that it has no such container.
+var ErrContainerNotFound = errors.New("no results found")
+
 // AddContainer creates a new container from the given configuration and
 // returns its RouterOS .id.
 func (c *Client) AddContainer(config ContainerConfig) (string, error) {
@@ -339,7 +343,7 @@ func (c *Client) GetContainer(nameOrID string) (*ContainerInfo, error) {
 		return nil, fmt.Errorf("failed to get container %s: %w", nameOrID, err)
 	}
 	if len(reply.Re) == 0 {
-		return nil, fmt.Errorf("failed to get container %s: no results found", nameOrID)
+		return nil, fmt.Errorf("failed to get container %s: %w", nameOrID, ErrContainerNotFound)
 	}
 
 	info := parseContainerInfo(reply.Re[0].Map, reply.Re[0].List)

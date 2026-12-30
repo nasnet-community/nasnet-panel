@@ -106,11 +106,7 @@ func saveWizardConfig(ctx context.Context, client *routeros.Client, data *Wizard
 	cfg.BridgePorts = wizardBridgePorts(data)
 	cfg.DNSServers = wizardDNSServers(data.DomesticEnabled)
 
-	conn, err := common.ResetDatabaseForClient(ctx, client)
-	if err == nil {
-		err = db.SaveConfig(ctx, conn, &cfg)
-	}
-	if err != nil {
+	if err := common.ResetDatabaseForClient(ctx, client, &cfg); err != nil {
 		log.Printf("Failed to save the wizard configuration: %v", err)
 	}
 }

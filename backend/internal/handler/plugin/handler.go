@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nasnet-panel/internal/handler/common"
+	"nasnet-panel/internal/pluginapi"
 	"nasnet-panel/pkg/proxy"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/utils"
@@ -133,7 +134,8 @@ func HandleListInstalledPlugins(c echo.Context) error {
 // @Description container's resolved env-current when set, falling back to its own env
 // @Description otherwise. Each entry's changeable flag is true only if its key is also set
 // @Description directly on the container's own env property, since only those can be edited;
-// @Description a key present only via a resolved /container/envs list cannot be.
+// @Description a key present only via a resolved /container/envs list cannot be. The variables the
+// @Description panel itself sets for the plugin API, one of them a token, are left out.
 // @Tags Plugin
 // @Security BearerAuth
 // @Param pluginId path string true "Plugin id"
@@ -158,7 +160,7 @@ func HandleListPluginEnvVars(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusNotFound, "Plugin is not installed", err)
 	}
 
-	envVars := parseEnvPairs(container.EnvCurrent, container.Env)
+	envVars := hidePanelEnv(parseEnvPairs(container.EnvCurrent, container.Env))
 
 	return common.SuccessResponse(c, http.StatusOK, "Plugin environment variables retrieved", envVars)
 }
@@ -195,11 +197,24 @@ func HandleSetPluginEnvVar(c echo.Context) error {
 	if req.Key == "" {
 		return common.ErrorResponse(c, http.StatusBadRequest, "key is required", nil)
 	}
+	if err := checkEnvVar(req.Key, req.Value); err != nil {
+		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid environment variable", err)
+	}
+	if pluginapi.IsPanelEnv(req.Key) {
+		return common.ErrorResponse(c, http.StatusConflict,
+			fmt.Sprintf("Environment variable %q is not changeable: it is managed by the panel", req.Key), nil)
+	}
 
 	client, err := common.GetRouterOSClient(c)
 	if err != nil {
 		return err
 	}
+
+	release, err := pluginLifecycles.acquire(pluginID, pluginLifecycleOpSetEnv)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusConflict, "The plugin is busy, try again when it is done", err)
+	}
+	defer release()
 
 	container, err := client.GetContainer(pluginID)
 	if err != nil {
@@ -382,6 +397,7 @@ func HandleInstallPlugin(c echo.Context) error {
 	go func() {
 		installPluginAsync(client, task)
 		release()
+		notifyInstallResult(client, task)
 	}()
 
 	return common.SuccessResponse(c, http.StatusOK, "Plugin installation started", InstallPluginResponse{
@@ -487,6 +503,7 @@ func HandleUpdatePlugin(c echo.Context) error {
 	go func() {
 		updatePluginAsync(client, task, manifest)
 		release()
+		notifyUpdateResult(client, task, manifest)
 	}()
 
 	return common.SuccessResponse(c, http.StatusOK, "Plugin update started", UpdatePluginResponse{
@@ -665,6 +682,10 @@ func HandleUninstallPlugin(c echo.Context) error {
 // uninstallPlugin is HandleUninstallPlugin from the point it holds the plugin's
 // lifecycle reservation and a router client. A nil keepData means the request
 // didn't say, which leaves the choice to the manifest.
+//
+// The plugin's token is revoked first, while a failure can still stop the
+// uninstall and it can be tried again: once the container is gone there is
+// nothing left to uninstall, and the token would stay valid.
 func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepData *bool) error {
 	ctx := c.Request().Context()
 
@@ -688,6 +709,14 @@ func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepD
 	}
 
 	warnings := []string{}
+
+	revoked, err := revokePluginAccess(ctx, client, name)
+	if err != nil {
+		if revoked != nil || envKeySet(container.Env)[pluginapi.EnvPanelToken] {
+			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to revoke the plugin's access to the panel", err)
+		}
+		log.Printf("[plugin-uninstall %s] failed to check for a token to revoke: %v", name, err)
+	}
 
 	if manifest.Scripts.PreUninstall != "" {
 		// A failing cleanup script must not block the uninstall, or a plugin
@@ -722,6 +751,9 @@ func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepD
 	time.Sleep(pluginUninstallStopDelay)
 
 	if err := client.RemoveContainer(name); err != nil {
+		if err := restorePluginAccess(ctx, client, revoked); err != nil {
+			log.Printf("[plugin-uninstall %s] failed to give back its access to the panel: %v", name, err)
+		}
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to remove plugin container", err)
 	}
 

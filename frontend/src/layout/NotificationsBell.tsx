@@ -5,6 +5,7 @@ import { Bell, BellOff } from 'lucide-react';
 import { Skeleton } from '@nasnet/ui';
 import { useNotifications } from '../state/NotificationsContext';
 import { useFormat } from '../utils/useFormat';
+import { useNotificationText } from '../utils/useNotificationText';
 import { cn } from '@nasnet-community/ui';
 
 const PREVIEW_COUNT = 5;
@@ -13,6 +14,7 @@ export function NotificationsBell() {
   const { notifications, unreadCount, available, markRead } = useNotifications();
   const { t } = useTranslation('tools');
   const format = useFormat();
+  const textOf = useNotificationText();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [panelTop, setPanelTop] = useState(0);
@@ -43,7 +45,7 @@ export function NotificationsBell() {
     setOpen((v) => !v);
   };
 
-  const preview = notifications?.slice(0, PREVIEW_COUNT);
+  const preview = notifications?.slice(0, PREVIEW_COUNT).map((n) => ({ ...n, ...textOf(n) }));
   const badge = unreadCount > 9 ? `${format.number(9)}+` : format.number(unreadCount);
 
   return (

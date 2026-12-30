@@ -483,6 +483,34 @@
     "markRead": "Mark as read",
     "markAllRead": "Mark all as read",
     "markFailed": "Failed to mark as read",
+    "fromPanel": "NasNet Panel",
+    "resolved": "Resolved",
+    "severity": {
+      "warning": "Warning",
+      "critical": "Critical"
+    },
+    "messages": {
+      "plugin": {
+        "installed": {
+          "title": "{{plugin}} installed",
+          "message": "The plugin is ready to use."
+        },
+        "installFailed": {
+          "title": "Failed to install {{plugin}}"
+        },
+        "updated": {
+          "title": "{{plugin}} updated",
+          "message": "The plugin is now on version {{version}}."
+        },
+        "updateFailed": {
+          "title": "Failed to update {{plugin}}"
+        },
+        "updateUnconfirmed": {
+          "title": "Update of {{plugin}} not confirmed",
+          "message": "The plugin is running again, but the panel could not confirm that its version changed."
+        }
+      }
+    },
     "columns": {
       "notification": "Notification",
       "time": "Time"

@@ -67,6 +67,9 @@ const (
 	// RouterOS has finished the stop before the remove is issued.
 	pluginUninstallStopDelay = 2 * time.Second
 
+	pluginRevokeTimeout = 30 * time.Second
+	pluginNotifyTimeout = 30 * time.Second
+
 	// Ceiling on a single registry fetch. Manifests, settings schemas and
 	// scripts are a few KB each, so this is generous; it exists because an
 	// install runs detached from any request, and a registry host that accepts
@@ -140,6 +143,7 @@ const (
 	// Held by the wizard while it runs the plugin's post-wizard script.
 	pluginLifecycleOpPostWizard pluginLifecycleOp = "restored after the wizard"
 	pluginLifecycleOpRepair     pluginLifecycleOp = "repaired"
+	pluginLifecycleOpSetEnv     pluginLifecycleOp = "reconfigured"
 )
 
 var pluginLifecycles = &pluginLifecycle{busy: make(map[string]pluginLifecycleOp)}
