@@ -14,9 +14,11 @@ concurrency:
   group: pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+# Bot PRs (Renovate, Dependabot) skip every job: the runners are paid.
 jobs:
   up-to-date:
     name: Up-to-date with ${{ github.base_ref }}
+    if: github.event.pull_request.user.type != 'Bot'
     runs-on: depot-ubuntu-24.04
     timeout-minutes: 1
     steps:
@@ -33,6 +35,7 @@ jobs:
 
   changes:
     name: Detect changed areas
+    if: github.event.pull_request.user.type != 'Bot'
     runs-on: depot-ubuntu-24.04
     timeout-minutes: 2
     outputs:
@@ -247,7 +250,7 @@ jobs:
     name: PR Status
     runs-on: depot-ubuntu-24.04
     needs: [up-to-date, changes, frontend, eslint, backend, nilaway, installer, e2e]
-    if: always()
+    if: always() && github.event.pull_request.user.type != 'Bot'
     steps:
       - name: Check job results
         env:
