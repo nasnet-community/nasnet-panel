@@ -192,6 +192,55 @@ func TestResetIsFilledBeforeItReplaces(t *testing.T) {
 	}
 }
 
+// expiringContext ends as soon as the reset has checked it for the last time, before the swap.
+type expiringContext struct {
+	context.Context
+	expire      context.CancelFunc
+	replacement string
+	filled      bool
+}
+
+func (c *expiringContext) Err() error {
+	err := c.Context.Err()
+	// Without its log the filled replacement is closed, which leaves only the swap.
+	if _, statErr := os.Stat(c.replacement + "-wal"); c.filled && errors.Is(statErr, os.ErrNotExist) {
+		c.expire()
+	}
+	return err
+}
+
+func TestSwapCompletesWhenTheTimeRunsOut(t *testing.T) {
+	registry, conn := openTestRegistry(t)
+	add(t, conn, "monitor", "offline", SeverityCritical, "Offline")
+	if err := UpsertSetting(t.Context(), conn, "setting", "old"); err != nil {
+		t.Fatal(err)
+	}
+	inner, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ctx := &expiringContext{Context: inner, expire: cancel, replacement: filepath.Join(registry.dir, "abcd1234.new.db")}
+
+	err := registry.Reset(ctx, "ABCD-1234", func(fillCtx context.Context, conn *sqlx.DB) error {
+		ctx.filled = true
+		return UpsertSetting(fillCtx, conn, "setting", "new")
+	})
+	if err != nil {
+		t.Fatalf("the swap was not completed: %v", err)
+	}
+	if inner.Err() == nil {
+		t.Fatal("the time did not run out")
+	}
+	fresh, err := registry.ForRouter(t.Context(), "ABCD-1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if setting, err := GetSetting(t.Context(), fresh, "setting"); err != nil || setting.Value != "new" {
+		t.Errorf("setting after the reset: %+v, %v, want new", setting, err)
+	}
+	if got := count(t, fresh); got != 1 {
+		t.Errorf("%d notifications after the reset, want 1", got)
+	}
+}
+
 func TestReplacementThatDoesNotOpenIsUndone(t *testing.T) {
 	registry, conn := openTestRegistry(t)
 	if err := UpsertSetting(t.Context(), conn, "setting", "value"); err != nil {
