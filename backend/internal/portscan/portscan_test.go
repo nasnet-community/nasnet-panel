@@ -102,6 +102,9 @@ func (r *fakeRouter) run(words []string) [][]string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.commands++
+	if len(words) == 0 {
+		return [][]string{{"!done"}}
+	}
 
 	slash := strings.LastIndex(words[0], "/")
 	menu, verb := words[0][:slash], words[0][slash+1:]
@@ -213,7 +216,7 @@ func TestEnablePutsTheRulesFirst(t *testing.T) {
 		"Panel access: block router management",
 	}
 	rows := router.menus[filterMenu]
-	if got := comments(rows); !slices.Equal(got, want) {
+	if got := comments(rows); len(rows) != len(want) || !slices.Equal(got, want) {
 		t.Fatalf("rules are\n%s", strings.Join(got, "\n"))
 	}
 
@@ -242,7 +245,11 @@ func TestStatusReportsAChangedRule(t *testing.T) {
 	if err := Enable(client); err != nil {
 		t.Fatal(err)
 	}
-	router.menus[filterMenu][2]["disabled"] = "true"
+	rows := router.menus[filterMenu]
+	if len(rows) < 3 {
+		t.Fatalf("rules are %v", comments(rows))
+	}
+	rows[2]["disabled"] = "true"
 	if enabled, partial, err := Status(client); err != nil || enabled || !partial {
 		t.Errorf("status is %v, %v, %v", enabled, partial, err)
 	}
@@ -261,7 +268,7 @@ func TestEnableLeavesNothingBehindWhenItFails(t *testing.T) {
 
 func TestEnableNeedsTheInterfaceLists(t *testing.T) {
 	router, client := newFakeRouter(t)
-	router.menus[listMenu] = router.menus[listMenu][:1]
+	router.menus[listMenu] = []map[string]string{{".id": "*1", "name": "WAN"}}
 	if err := Enable(client); !errors.Is(err, ErrNoInterfaceLists) {
 		t.Errorf("error is %v", err)
 	}
