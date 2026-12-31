@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type SystemInfo struct {
@@ -354,6 +355,15 @@ func (c *Client) GetClockInfo() (*ClockInfo, error) {
 		DstActive: parseRouterOSBool(result["dst-active"]),
 		GmtOffset: result["gmt-offset"],
 	}, nil
+}
+
+// OffsetFrom returns how far the router's clock is ahead of trueTime.
+func (clock *ClockInfo) OffsetFrom(trueTime time.Time) (time.Duration, error) {
+	routerTime, err := time.Parse("2006-01-02 15:04:05 -07:00", clock.Date+" "+clock.Time+" "+clock.GmtOffset)
+	if err != nil {
+		return 0, fmt.Errorf("failed to read the router clock: %w", err)
+	}
+	return routerTime.Sub(trueTime), nil
 }
 
 func (c *Client) SetSystemClock(date string, time string) error {
