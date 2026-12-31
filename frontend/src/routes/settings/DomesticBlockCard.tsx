@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, ConfirmDialog, Divider, Switch, useToast } from '@nasnet/ui';
-import { cn } from '@nasnet-community/ui';
+import { Ban } from 'lucide-react';
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ConfirmDialog,
+  Inline,
+  Switch,
+  useToast,
+} from '@nasnet/ui';
 import {
   ApiError,
+  fetchDomesticAddressListInfo,
   fetchDomesticBlock,
   setDomesticBlock,
   type DomesticAddressListInfo,
@@ -14,14 +24,14 @@ import { useFormat } from '../../utils/useFormat';
 
 interface Props {
   creds: FirewallCredentials | null;
-  info: DomesticAddressListInfo | null;
 }
 
-export function DomesticBlockCard({ creds, info }: Props) {
+export function DomesticBlockCard({ creds }: Props) {
   const { t } = useTranslation('network');
   const format = useFormat();
   const toast = useToast();
   const [block, setBlock] = useState<DomesticBlockResponse | null>(null);
+  const [info, setInfo] = useState<DomesticAddressListInfo | null>(null);
   const [busy, setBusy] = useState(false);
   // Blocks a second confirm click that lands before `busy` re-renders.
   const busyRef = useRef(false);
@@ -40,6 +50,17 @@ export function DomesticBlockCard({ creds, info }: Props) {
         setError(err instanceof Error ? err.message : t('firewall.domestic.blockLoadFailed'));
       });
   }, [creds, t]);
+
+  useEffect(() => {
+    if (!creds) return;
+    const controller = new AbortController();
+    fetchDomesticAddressListInfo(creds, controller.signal)
+      .then(setInfo)
+      .catch(() => {
+        // The counts only add detail; the switch works without them.
+      });
+    return () => controller.abort();
+  }, [creds]);
 
   const apply = async (next: boolean) => {
     if (!creds || busyRef.current) return;
@@ -101,10 +122,17 @@ export function DomesticBlockCard({ creds, info }: Props) {
 
   return (
     <Card data-testid="domestic-block-card">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-base/normal font-medium text-foreground">
-          {t('firewall.domestic.block')}
-        </span>
+      <CardHeader className="flex-row items-start justify-between gap-3 [&>:first-child]:min-w-0">
+        <div>
+          <CardTitle>
+            <Inline>
+              <Ban size={16} aria-hidden /> {t('firewall.domestic.block')}
+            </Inline>
+          </CardTitle>
+          <CardDescription>
+            {partial ? t('firewall.domestic.blockPartial') : t('firewall.domestic.blockHint')}
+          </CardDescription>
+        </div>
         <Switch
           aria-label={t('firewall.domestic.block')}
           checked={!!block?.block}
@@ -114,36 +142,25 @@ export function DomesticBlockCard({ creds, info }: Props) {
             else void apply(false);
           }}
         />
-      </div>
-      <p className="mt-2 mb-0 text-sm/normal text-muted-foreground">
-        {partial ? t('firewall.domestic.blockPartial') : t('firewall.domestic.blockHint')}
-      </p>
-      {error ? (
+      </CardHeader>
+
+      {!creds || error ? (
         <div className="rounded-sm bg-[rgba(239,68,68,0.08)] px-3 py-2 text-sm/normal text-destructive">
-          {error}
+          {error ?? t('common.missingCredentials')}
         </div>
       ) : null}
 
       {summary.length ? (
-        <>
-          <Divider className="my-3" />
-          <dl className="m-0 grid grid-cols-2 gap-3">
-            {summary.map((item) => (
-              <div
-                key={item.key}
-                className={cn(
-                  'flex min-w-0 flex-col gap-1 [&>dt]:text-xs/normal [&>dt]:text-muted-foreground [&>dd]:m-0 [&>dd]:text-foreground [&>dd]:font-medium',
-                  item.key === 'lastUpdate'
-                    ? '[&>dd]:text-xs/normal [&>dd]:whitespace-nowrap [&>dd]:wrap-normal'
-                    : '[&>dd]:text-base/normal [&>dd]:wrap-anywhere',
-                )}
-              >
-                <dt>{item.label}</dt>
-                <dd dir={item.key === 'lastUpdate' ? 'ltr' : undefined}>{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </>
+        <dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
+          {summary.map((item) => (
+            <div key={item.key} className="flex min-w-0 flex-col gap-1">
+              <dt className="text-xs text-muted-foreground">{item.label}</dt>
+              <dd className="m-0 text-base font-medium wrap-anywhere text-foreground">
+                {item.key === 'lastUpdate' ? <span dir="ltr">{item.value}</span> : item.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
       ) : null}
 
       <ConfirmDialog

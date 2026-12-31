@@ -114,6 +114,59 @@ export async function setDomesticBlock(
   });
 }
 
+export interface PortScanBlocked {
+  id: string;
+  address: string;
+  source: 'internet' | 'home';
+  /** Name of a home device, when the router knows one. */
+  name?: string;
+  /** Time left, as the router reports it. */
+  timeout?: string;
+  blockedAt: string;
+}
+
+export interface PortScanState {
+  enabled: boolean;
+  /** Only some of the firewall rules are on the router. */
+  partial: boolean;
+  /** Oldest first within each source. */
+  blocked: PortScanBlocked[];
+}
+
+export async function fetchPortScan(
+  creds: FirewallCredentials,
+  signal?: AbortSignal,
+): Promise<PortScanState> {
+  return apiRequest<PortScanState>('/api/firewall/port-scan', {
+    method: 'GET',
+    auth: creds,
+    cache: 'no-store',
+    signal,
+  });
+}
+
+/** Rejects with a 409 when the router has not been set up yet. */
+export async function setPortScan(
+  creds: FirewallCredentials,
+  enabled: boolean,
+): Promise<PortScanState> {
+  return apiRequest<PortScanState>('/api/firewall/port-scan', {
+    method: 'PUT',
+    auth: creds,
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export async function unblockPortScanAddress(
+  creds: FirewallCredentials,
+  id: string,
+): Promise<void> {
+  await apiRequest<void>(`/api/firewall/port-scan/blocked/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    auth: creds,
+  });
+}
+
 export async function fetchDomesticAddresses(
   creds: FirewallCredentials,
   signal?: AbortSignal,

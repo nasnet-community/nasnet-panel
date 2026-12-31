@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Flame, ShieldOff } from 'lucide-react';
@@ -17,17 +17,12 @@ import {
   Skeleton,
   Stack,
 } from '@nasnet/ui';
-import {
-  fetchFirewallRules,
-  type DomesticAddressListInfo,
-  type FirewallCredentials,
-  type FirewallRule,
-} from '../api';
+import { fetchFirewallRules, type FirewallCredentials, type FirewallRule } from '../api';
 import { useSession } from '../state/SessionContext';
 import { useRouter } from '../state/RouterStoreContext';
 import { useFormat } from '../utils/useFormat';
 import { DomesticAddressCard } from './firewall/DomesticAddressCard';
-import { DomesticBlockCard } from './firewall/DomesticBlockCard';
+import { PortScanBlockedCard } from './firewall/PortScanBlockedCard';
 
 const CHAINS = ['input', 'forward', 'output'] as const;
 
@@ -69,6 +64,7 @@ function addressLines(address?: string, port?: string): string[] {
 export function FirewallPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter(id);
+  const navigate = useNavigate();
   const { getCredentials } = useSession();
   const { t } = useTranslation('network');
   const format = useFormat();
@@ -85,13 +81,6 @@ export function FirewallPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [chain, setChain] = useState<string>('');
-  const [domesticInfo, setDomesticInfo] = useState<DomesticAddressListInfo | null>(null);
-  // Drop the previous router's summary as soon as the router changes.
-  const [domesticRouter, setDomesticRouter] = useState(id);
-  if (domesticRouter !== id) {
-    setDomesticRouter(id);
-    setDomesticInfo(null);
-  }
   const inFlightRef = useRef(false);
 
   const creds = useMemo<FirewallCredentials | null>(() => {
@@ -276,14 +265,13 @@ export function FirewallPage() {
     </div>
   );
 
+  const openSettings = () => navigate(`/router/${id}/settings?tab=security`);
+
   return (
     <Stack>
-      <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-4 max-[960px]:grid-cols-[minmax(0,1fr)]">
-        <DomesticAddressCard key={id} creds={creds} onInfo={setDomesticInfo} />
-        <aside>
-          <DomesticBlockCard key={id} creds={creds} info={domesticInfo} />
-        </aside>
-      </div>
+      <DomesticAddressCard key={`domestic-${id}`} creds={creds} onOpenSettings={openSettings} />
+
+      <PortScanBlockedCard key={`port-scan-${id}`} creds={creds} onOpenSettings={openSettings} />
 
       <Card data-testid="firewall-rules">
         <CardHeader className="flex-row items-start justify-between gap-3 max-[768px]:flex-col max-[768px]:items-stretch [&>:first-child]:min-w-0">

@@ -8,6 +8,7 @@ import (
 
 	"nasnet-panel/internal/db"
 	"nasnet-panel/internal/failover"
+	"nasnet-panel/internal/portscan"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/utils"
 
@@ -203,6 +204,13 @@ func syncExistingSettings(ctx context.Context, client *routeros.Client, conn *sq
 		errs = append(errs, err)
 	case len(rules) > 0:
 		errs = append(errs, db.UpsertSetting(ctx, conn, SettingKeyDomesticBlockEnabled, strconv.FormatBool(DomesticBlockRulesMatch(rules, true))))
+	}
+
+	portScanEnabled, _, err := portscan.Status(client)
+	if err != nil {
+		errs = append(errs, err)
+	} else {
+		errs = append(errs, db.UpsertSetting(ctx, conn, portscan.SettingKey, strconv.FormatBool(portScanEnabled)))
 	}
 
 	return errors.Join(errs...)

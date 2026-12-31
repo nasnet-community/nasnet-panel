@@ -104,6 +104,9 @@ func RegisterRoutes(e *echo.Echo) {
 	firewallGroup.GET("/domestic", firewall.HandleGetDomesticBlock)
 	firewallGroup.PUT("/domestic", firewall.HandleSetDomesticBlock)
 	firewallGroup.GET("/filter", firewall.HandleListFirewallFilterRules)
+	firewallGroup.GET("/port-scan", firewall.HandleGetPortScan)
+	firewallGroup.PUT("/port-scan", firewall.HandleSetPortScan)
+	firewallGroup.DELETE("/port-scan/blocked/:id", firewall.HandleUnblockPortScanAddress)
 
 	interfaceGroup := e.Group("/api/interface")
 	interfaceGroup.Use(middleware.RouterOSAuth)
