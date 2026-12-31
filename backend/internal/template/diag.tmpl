@@ -204,42 +204,41 @@
     :put ("General internet ping to " . $internetTestIP . ":")
     :do { /tool ping address=$internetTestIP count=5 interval=500ms } on-error={ :put "FAIL: General internet ping could not run." }
 
-    :put "Foreign / Starlink WAN test (interface name ends with -Foreign Link):"
-    :local foreignLinkFound 0
-    :foreach foreignId in=[/interface find] do={
-        :local foreignName [/interface get $foreignId name]
-        :local foreignNameLength [:len $foreignName]
-        :if (($foreignNameLength >= 13) && ([:pick $foreignName ($foreignNameLength - 13) $foreignNameLength] = "-Foreign Link")) do={
-            :set foreignLinkFound 1
-            :put ("Foreign / Starlink interface: " . $foreignName)
-            :do {
-                /tool ping address=149.112.112.112 count=5 interval=500ms interface=$foreignName
-            } on-error={
-                :put ("FAIL: Could not ping 149.112.112.112 via " . $foreignName)
+    # Each WAN link has its own route to its test address in the main table, so a ping to that
+    # address leaves through the link and is not answered through the other one.
+    :foreach wanLink in={"Foreign";"Domestic"} do={
+        :put ($wanLink . " WAN test:")
+        :local wanIds [/interface find where comment=("WAN - " . $wanLink . " Link")]
+        :if ([:len $wanIds] = 0) do={
+            :put ("INFO: " . $wanLink . " WAN is not configured.")
+        } else={
+            :foreach wanId in=$wanIds do={
+                :put ($wanLink . " WAN interface: " . [/interface get $wanId name] . ", running: " . [/interface get $wanId running])
+            }
+            :local wanTestIP ""
+            :foreach wanRoute in=[/ip route find where comment=("Route-to-" . $wanLink . "-" . $wanLink . " Link") and routing-table="main" and dst-address!="0.0.0.0/0"] do={
+                :set wanTestIP [:tostr [/ip route get $wanRoute dst-address]]
+            }
+            :if ([:typeof [:find $wanTestIP "/"]] = "num") do={
+                :set wanTestIP [:pick $wanTestIP 0 [:find $wanTestIP "/"]]
+            }
+            :if ([:len $wanTestIP] = 0) do={
+                :put ("FAIL: " . $wanLink . " WAN has no route to its test address.")
+            } else={
+                :local wanReplies 0
+                :do {
+                    :set wanReplies [/tool ping address=$wanTestIP count=5 interval=500ms]
+                } on-error={
+                    :put ("INFO: ping to " . $wanTestIP . " could not run.")
+                }
+                :if ($wanReplies > 0) do={
+                    :put ("OK: " . $wanLink . " WAN reaches " . $wanTestIP . " (" . $wanReplies . " of 5 replies)")
+                } else={
+                    :put ("FAIL: " . $wanLink . " WAN does not reach " . $wanTestIP)
+                }
             }
         }
-    }
-    :if ($foreignLinkFound = 0) do={
-        :put "FAIL: No interface ending with -Foreign Link was found."
-    }
-    :set DiagProgress 80
-    :put "Domestic WAN test (interface name ends with -Domestic Link):"
-    :local domesticLinkFound 0
-    :foreach domesticId in=[/interface find] do={
-        :local domesticName [/interface get $domesticId name]
-        :local domesticNameLength [:len $domesticName]
-        :if (($domesticNameLength >= 14) && ([:pick $domesticName ($domesticNameLength - 14) $domesticNameLength] = "-Domestic Link")) do={
-            :set domesticLinkFound 1
-            :put ("Domestic interface: " . $domesticName)
-            :do {
-                /tool ping address=217.218.127.127 count=5 interval=500ms interface=$domesticName
-            } on-error={
-                :put ("FAIL: Could not ping 217.218.127.127 via " . $domesticName)
-            }
-        }
-    }
-    :if ($domesticLinkFound = 0) do={
-        :put "FAIL: No interface ending with -Domestic Link was found."
+        :if ($wanLink = "Foreign") do={ :set DiagProgress 80 }
     }
     :set DiagProgress 85
     :put "VPN client test (L2TP and WireGuard):"
