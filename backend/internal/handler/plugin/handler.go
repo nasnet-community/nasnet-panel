@@ -2,20 +2,18 @@ package plugin
 
 import (
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
-	"time"
+
+	"github.com/labstack/echo/v4"
 
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/internal/pluginapi"
 	"nasnet-panel/pkg/proxy"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/utils"
-
-	"github.com/labstack/echo/v4"
 )
 
 // HandleListPlugins godoc
@@ -221,10 +219,6 @@ func HandleSetPluginEnvVar(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusNotFound, "Plugin is not installed", err)
 	}
 
-	// A key already in effect only via a resolved /container/envs list isn't
-	// settable here: it doesn't exist on the container's own env yet writing
-	// it would silently shadow, rather than actually change, the list-derived
-	// value the container currently sees.
 	if envKeySet(container.EnvCurrent)[req.Key] && !envKeySet(container.Env)[req.Key] {
 		return common.ErrorResponse(c, http.StatusConflict,
 			fmt.Sprintf("Environment variable %q is not changeable: it is set via a container envs list, not directly", req.Key), nil)
@@ -287,7 +281,7 @@ func HandleViewPlugin(c echo.Context) error {
 			return common.ErrorResponse(c, http.StatusInternalServerError, "Plugin manifest has no web port", nil)
 		}
 
-		cached = pluginViewTarget{Host: host, Port: webPort.ContainerPort}
+		cached = ViewTarget{Host: host, Port: webPort.ContainerPort}
 
 		pluginViewTargetsMu.Lock()
 		pluginViewTargets[pluginID] = cached
@@ -660,11 +654,6 @@ func HandleUninstallPlugin(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid keepData value", err)
 	}
 
-	// Reserved for the rest of this handler, which runs synchronously: an
-	// install or update goroutine still creating/polling or repulling the
-	// very container about to be removed (or vice versa, a new install/update
-	// starting against a container this handler is mid-removal on) is
-	// rejected until this uninstall fully completes and releases it.
 	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpUninstall)
 	if err != nil {
 		return common.ErrorResponse(c, http.StatusConflict, "Plugin uninstall already in progress", err)
@@ -677,144 +666,4 @@ func HandleUninstallPlugin(c echo.Context) error {
 	}
 
 	return uninstallPlugin(c, client, name, keepData)
-}
-
-// uninstallPlugin is HandleUninstallPlugin from the point it holds the plugin's
-// lifecycle reservation and a router client. A nil keepData means the request
-// didn't say, which leaves the choice to the manifest.
-//
-// The plugin's token is revoked first, while a failure can still stop the
-// uninstall and it can be tried again: once the container is gone there is
-// nothing left to uninstall, and the token would stay valid.
-func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepData *bool) error {
-	ctx := c.Request().Context()
-
-	registry, err := getCachedPluginRegistry(ctx)
-	if err != nil {
-		return common.ErrorResponse(c, http.StatusBadGateway, "Failed to fetch plugin registry", err)
-	}
-	if !registryHasPlugin(registry, name) {
-		return common.ErrorResponse(c, http.StatusNotFound, "Plugin not found in registry",
-			fmt.Errorf("no plugin with id %s in the registry", name))
-	}
-
-	container, err := client.GetContainer(name)
-	if err != nil {
-		return common.ErrorResponse(c, http.StatusNotFound, "Plugin is not installed", err)
-	}
-
-	manifest, err := fetchPluginManifest(ctx, name)
-	if err != nil {
-		return common.ErrorResponse(c, http.StatusBadGateway, "Failed to fetch plugin manifest", err)
-	}
-
-	warnings := []string{}
-
-	revoked, err := revokePluginAccess(ctx, client, name)
-	if err != nil {
-		if revoked != nil || envKeySet(container.Env)[pluginapi.EnvPanelToken] {
-			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to revoke the plugin's access to the panel", err)
-		}
-		log.Printf("[plugin-uninstall %s] failed to check for a token to revoke: %v", name, err)
-	}
-
-	if manifest.Scripts.PreUninstall != "" {
-		// A failing cleanup script must not block the uninstall, or a plugin
-		// with a broken script could never be removed.
-		settingsValues := map[string]string{}
-		var settingsErr error
-		if manifest.SettingsSchema != "" {
-			var settingsSchema *SettingsSchema
-			if settingsSchema, settingsErr = fetchPluginSettings(ctx, name, manifest.SettingsSchema); settingsErr == nil {
-				settingsValues, settingsErr = settingsDefaults(settingsSchema)
-			}
-		}
-		if settingsErr != nil {
-			warnings = append(warnings, "pre-uninstall script skipped, failed to resolve plugin settings: "+settingsErr.Error())
-			log.Printf("[plugin-uninstall %s] failed to resolve settings for pre-uninstall script: %v", name, settingsErr)
-		} else if err := runPluginScript(ctx, client, name, manifest.Scripts.PreUninstall, settingsValues); err != nil {
-			warnings = append(warnings, "pre-uninstall script failed: "+err.Error())
-			log.Printf("[plugin-uninstall %s] pre-uninstall script failed: %v", name, err)
-		}
-	}
-
-	if err := client.StopContainer(name); err != nil {
-		log.Printf("[plugin-uninstall %s] failed to stop container: %v", name, err)
-		// RouterOS rejects a stop on an already-stopped container, which is
-		// nothing to report; only a container that looked alive is worth a warning.
-		if container.Running || container.Healthy {
-			warnings = append(warnings, "failed to stop container: "+err.Error())
-		}
-	}
-
-	// RouterOS refuses to remove a container it hasn't finished stopping.
-	time.Sleep(pluginUninstallStopDelay)
-
-	if err := client.RemoveContainer(name); err != nil {
-		if err := restorePluginAccess(ctx, client, revoked); err != nil {
-			log.Printf("[plugin-uninstall %s] failed to give back its access to the panel: %v", name, err)
-		}
-		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to remove plugin container", err)
-	}
-
-	// The exit classes are the router's, for every container, so they stay.
-	if err := removePluginState(client, name); err != nil {
-		warnings = append(warnings, "failed to remove the plugin's saved post-wizard script: "+err.Error())
-		log.Printf("[plugin-uninstall %s] failed to remove its saved state: %v", name, err)
-	}
-
-	removedLists := make([]string, 0, len(manifest.Container.Mounts))
-	seen := make(map[string]bool, len(manifest.Container.Mounts))
-	for i := range manifest.Container.Mounts {
-		listName := strings.TrimSpace(manifest.Container.Mounts[i].Name)
-		if listName == "" || seen[listName] {
-			continue // several mounts may share one list, which is removed whole
-		}
-		seen[listName] = true
-
-		if err := client.RemoveContainerMount(listName); err != nil {
-			warnings = append(warnings, "failed to remove mount list "+listName+": "+err.Error())
-			log.Printf("[plugin-uninstall %s] failed to remove mount list %s: %v", name, listName, err)
-			continue
-		}
-		removedLists = append(removedLists, listName)
-	}
-
-	// Kept data is picked up again by a reinstall, since preparePluginVolumeDir
-	// only creates the directories that are missing.
-	removedVolumeDir := ""
-	if !keepPluginData(manifest, keepData) {
-		removedVolumeDir, err = removePluginVolumeDir(client, name)
-		if err != nil {
-			warnings = append(warnings, "failed to remove plugin volume directory: "+err.Error())
-			log.Printf("[plugin-uninstall %s] failed to remove volume directory: %v", name, err)
-		}
-	}
-
-	removedInterface := strings.TrimSpace(manifest.Container.Interface.Name)
-	if removedInterface != "" {
-		if err := client.RemoveBridgeMember(pluginContainersBridge, removedInterface); err != nil {
-			warnings = append(warnings, "failed to remove veth interface from "+pluginContainersBridge+" bridge: "+err.Error())
-			log.Printf("[plugin-uninstall %s] failed to remove bridge member: %v", name, err)
-		}
-
-		if err := client.RemoveVethInterface(removedInterface); err != nil {
-			warnings = append(warnings, "failed to remove veth interface "+removedInterface+": "+err.Error())
-			log.Printf("[plugin-uninstall %s] failed to remove veth interface %s: %v", name, removedInterface, err)
-			removedInterface = ""
-		}
-	}
-
-	message := "Plugin uninstalled"
-	if len(warnings) > 0 {
-		message = "Plugin uninstalled with warnings"
-	}
-
-	return common.SuccessResponse(c, http.StatusOK, message, UninstallPluginResponse{
-		ID:         name,
-		MountLists: removedLists,
-		VolumeDir:  removedVolumeDir,
-		Interface:  removedInterface,
-		Warnings:   warnings,
-	})
 }
