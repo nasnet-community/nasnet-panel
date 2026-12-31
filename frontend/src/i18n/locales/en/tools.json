@@ -520,6 +520,26 @@
         "dish-unreachable": {
           "title": "Starlink dish is not responding",
           "message": "The dish does not answer the router. Check that it has power and that its cable is connected."
+        },
+        "possible-jamming": {
+          "title": "Starlink may be jammed",
+          "message": "The dish shows several signs of interference at once, such as a lost GPS signal and a bad connection. Open the plugin to see them."
+        },
+        "gps-lost": {
+          "title": "Starlink lost its GPS signal",
+          "message": "The dish has no GPS position or sees far fewer satellites than usual. This is often the first sign of jamming."
+        },
+        "low-signal": {
+          "title": "The Starlink signal is lost in noise",
+          "message": "The signal is too weak although nothing blocks the dish's view of the sky. Interference nearby is a likely cause."
+        },
+        "unstable-connection": {
+          "title": "The Starlink connection is unstable",
+          "message": "The connection drops or loses data far more than usual, and the dish reports no obstruction."
+        },
+        "location-changed": {
+          "title": "Starlink reports an unexpected location",
+          "message": "The dish reports a place far from its usual one. If you have not moved it, its GPS signal may be fake."
         }
       },
       "telegram-mtproto-local": {
