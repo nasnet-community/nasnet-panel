@@ -71,6 +71,9 @@ async function mockFirewall(
           lastUpdate: '2026-10-30 04:00:00',
         });
       }
+      if (path === '/api/firewall/port-scan') {
+        return json({ enabled: false, partial: false, blocked: [] });
+      }
       return route.fallback();
     }
 

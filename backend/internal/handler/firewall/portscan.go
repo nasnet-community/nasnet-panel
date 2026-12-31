@@ -1,19 +1,15 @@
 package firewall
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 
-	"nasnet-panel/internal/db"
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/internal/portscan"
 	"nasnet-panel/pkg/routeros"
 
-	"github.com/jmoiron/sqlx"
 	"github.com/labstack/echo/v4"
 )
 
@@ -89,20 +85,21 @@ func HandleSetPortScan(c echo.Context) error {
 		return err
 	}
 
-	apply := portscan.Disable
-	if *req.Enabled {
-		apply = portscan.Enable
+	// opened first, so that the router is not changed when the setting can't be stored
+	conn, err := common.DatabaseForClient(c.Request().Context(), client)
+	if err != nil {
+		return portScanError(c, "Failed to open the router database", err)
 	}
-	if err := apply(client); err != nil {
-		if errors.Is(err, portscan.ErrNoInterfaceLists) {
+	if err := portscan.Set(c.Request().Context(), client, conn, *req.Enabled); err != nil {
+		switch {
+		case errors.Is(err, portscan.ErrNoInterfaceLists):
 			return common.ErrorResponse(c, http.StatusConflict, "Set up the router before turning on port scan detection", err)
+		case errors.Is(err, portscan.ErrNotSaved):
+			return portScanError(c, "The router was changed, but the setting was not saved. Try again", err)
+		default:
+			return portScanError(c, "Failed to change port scan detection", err)
 		}
-		return portScanError(c, "Failed to change port scan detection", err)
 	}
-
-	common.WithRouterDB(c, client, "save the port scan detection setting", func(ctx context.Context, conn *sqlx.DB) error {
-		return db.UpsertSetting(ctx, conn, portscan.SettingKey, strconv.FormatBool(*req.Enabled))
-	})
 
 	return respondPortScan(c, client, "Port scan detection setting applied")
 }

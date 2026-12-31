@@ -57,12 +57,9 @@ export function PortScanBlockedCard({ creds, onOpenSettings }: Props) {
     }
   }, [creds, t]);
 
-  useEffect(() => {
-    void load();
-    return () => controllerRef.current?.abort();
-  }, [load]);
+  useEffect(() => () => controllerRef.current?.abort(), []);
 
-  usePolling(load, POLL_MS, Boolean(creds && state?.enabled));
+  usePolling(load, POLL_MS, Boolean(creds));
 
   const unblock = async (entry: PortScanBlocked) => {
     if (!creds || busyRef.current) return;

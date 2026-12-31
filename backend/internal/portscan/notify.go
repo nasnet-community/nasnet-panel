@@ -31,6 +31,8 @@ const (
 // SyncNotifications brings the router's port scan notifications in step with what it is blocking. A
 // router that never had detection on is not asked anything.
 func SyncNotifications(ctx context.Context, client *routeros.Client, conn *sqlx.DB) error {
+	defer lockRouter(conn)()
+
 	enabled := false
 	setting, err := db.GetSetting(ctx, conn, SettingKey)
 	switch {
@@ -71,8 +73,9 @@ func notifications(blocked []Blocked, names map[string]string) []db.Notification
 		if name := names[b.Address]; name != "" {
 			device = fmt.Sprintf("%s (%s)", name, b.Address)
 		}
+		// the key names the block, so that another scan by the same device is a new notification
 		wanted = append(wanted, db.Notification{
-			Key: keyHomePrefix + b.Address, Severity: db.SeverityWarning, Code: CodeHome,
+			Key: keyHomePrefix + b.Address + " " + b.ID + " " + b.CreationTime, Severity: db.SeverityWarning, Code: CodeHome,
 			Title:   "Port scan from your home network",
 			Message: device + " scanned the ports of the router and is blocked for 1 hour.",
 			Params:  params(map[string]string{"device": device}),

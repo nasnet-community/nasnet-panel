@@ -864,11 +864,8 @@ func restorePortScan(ctx context.Context, client *routeros.Client, conn *sqlx.DB
 	if enabled, err := strconv.ParseBool(setting); err != nil || !enabled {
 		return nil
 	}
-	if err := portscan.Enable(client); err != nil {
+	if err := portscan.Set(ctx, client, conn, true); err != nil {
 		return []error{fmt.Errorf("failed to turn on port scan detection: %w", err)}
-	}
-	if err := db.UpsertSetting(ctx, conn, portscan.SettingKey, "true"); err != nil {
-		return []error{err}
 	}
 	return nil
 }

@@ -38,6 +38,10 @@ async function mockPortScan(
     if (path === '/api/firewall/addresslist/domestic/country') {
       return reply(route, { country: 'IR' });
     }
+    if (path === '/api/firewall/addresslist/domestic/info') {
+      return reply(route, { totalEntries: 0, autoEntries: 0, manualEntries: 0 });
+    }
+    if (path === '/api/firewall/domestic') return reply(route, { block: false, rules: [] });
     if (path === '/api/firewall/port-scan') {
       if (request.method() === 'PUT') {
         const { enabled } = request.postDataJSON() as { enabled: boolean };
@@ -159,5 +163,38 @@ test.describe('Port scan protection', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Turn on' }).click();
     await expect(page.getByText('Complete the router setup first')).toBeVisible();
     await expect(card.getByRole('switch')).not.toBeChecked();
+  });
+
+  test('shows what is on the router after a change that failed', async ({ page }) => {
+    await mockPortScan(page, { enabled: true });
+    let failed = false;
+    await page.route('**/api/firewall/port-scan', async (route) => {
+      if (route.request().method() === 'PUT') {
+        failed = true;
+        return route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 500, message: 'Failed to change port scan detection' }),
+        });
+      }
+      if (!failed) return route.fallback();
+      return route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 200,
+          message: 'OK',
+          data: { enabled: false, partial: false, blocked: [] },
+        }),
+      });
+    });
+    await page.goto(`/router/${ROUTER_ID}/settings?tab=security`);
+
+    const toggle = page
+      .getByTestId('port-scan-card')
+      .getByRole('switch', { name: 'Port scan protection' });
+    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toBeEnabled();
   });
 });

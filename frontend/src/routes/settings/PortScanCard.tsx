@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShieldAlert } from 'lucide-react';
 import {
@@ -32,23 +32,36 @@ export function PortScanCard({ creds }: Props) {
   const [busy, setBusy] = useState(false);
   // Blocks a second click that lands before `busy` re-renders.
   const busyRef = useRef(false);
+  const controllerRef = useRef<AbortController | null>(null);
   const [confirming, setConfirming] = useState(false);
 
-  useEffect(() => {
-    if (!creds) return;
+  const load = useCallback(async () => {
+    if (!creds || busyRef.current) return;
+    controllerRef.current?.abort();
     const controller = new AbortController();
-    fetchPortScan(creds, controller.signal)
-      .then(setState)
-      .catch((err: unknown) => {
-        if (isAbortError(err) || controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : t('settings.portScan.loadFailed'));
-      });
-    return () => controller.abort();
+    controllerRef.current = controller;
+    try {
+      const next = await fetchPortScan(creds, controller.signal);
+      if (controller.signal.aborted) return;
+      setState(next);
+      setError(null);
+    } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted) return;
+      setState(null);
+      setError(err instanceof Error ? err.message : t('settings.portScan.loadFailed'));
+    }
   }, [creds, t]);
+
+  useEffect(() => {
+    void load();
+    return () => controllerRef.current?.abort();
+  }, [load]);
 
   const apply = async (enabled: boolean) => {
     if (!creds || busyRef.current) return;
     busyRef.current = true;
+    // a load that started before the change would bring the old state back
+    controllerRef.current?.abort();
     setConfirming(false);
     setBusy(true);
     try {
@@ -69,6 +82,9 @@ export function PortScanCard({ creds }: Props) {
               : undefined,
         tone: 'danger',
       });
+      // The router may have been changed before it failed.
+      busyRef.current = false;
+      await load();
     } finally {
       busyRef.current = false;
       setBusy(false);

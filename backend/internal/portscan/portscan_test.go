@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -297,6 +298,39 @@ func TestDisableRemovesOnlyItsOwn(t *testing.T) {
 	}
 }
 
+func TestSetKeepsTheSettingAndTheRulesTogether(t *testing.T) {
+	_, client := newFakeRouter(t)
+	conn := newDB(t)
+	var wg sync.WaitGroup
+	for i := range 6 {
+		wg.Go(func() {
+			if err := Set(t.Context(), client, conn, i%2 == 0); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+
+	enabled, partial, err := Status(client)
+	if err != nil || partial {
+		t.Fatalf("partial is %v, error is %v", partial, err)
+	}
+	setting, err := db.GetSetting(t.Context(), conn, SettingKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if setting.Value != strconv.FormatBool(enabled) {
+		t.Errorf("the setting is %s, but the rules are on: %v", setting.Value, enabled)
+	}
+
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Set(t.Context(), client, conn, true); !errors.Is(err, ErrNotSaved) {
+		t.Errorf("error is %v", err)
+	}
+}
+
 func newDB(t *testing.T) *sqlx.DB {
 	t.Helper()
 	registry, err := db.NewRegistry(t.TempDir())
@@ -381,6 +415,15 @@ func TestSyncNotifications(t *testing.T) {
 	router.block("NasNet-PortScan-Home", "192.168.10.5")
 	if list = update(); len(list) != 3 || list[0].Code != CodeHome || list[0].ReadAt != nil {
 		t.Errorf("after a second home scan: %+v", list)
+	}
+
+	// the block ended and the device scanned again before anyone looked
+	router.block("NasNet-PortScan-Home", "192.168.10.5")
+	if list = update(); len(list) != 4 || list[0].ReadAt != nil || list[0].ResolvedAt != nil || list[1].ResolvedAt == nil {
+		t.Errorf("after a home scan that followed another: %+v", list)
+	}
+	if list = update(); len(list) != 4 {
+		t.Errorf("the same block was reported twice: %+v", list)
 	}
 
 	// turning it off resolves what is open and leaves other notifications alone
