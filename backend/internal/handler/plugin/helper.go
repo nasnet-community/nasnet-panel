@@ -11,13 +11,14 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/labstack/echo/v4"
 
 	"nasnet-panel/internal/buildinfo"
 	"nasnet-panel/internal/db"
@@ -26,31 +27,159 @@ import (
 	"nasnet-panel/internal/pluginapi"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/utils"
-
-	"github.com/labstack/echo/v4"
 )
 
-// errPanelAccess marks an update that failed at the plugin's access to the panel, after
-// everything else was in place.
-var errPanelAccess = errors.New("failed to set the plugin's access to the panel")
+func uninstallPlugin(c echo.Context, client *routeros.Client, name string, keepData *bool) error {
+	ctx := c.Request().Context()
 
-// cachePluginRegistry stores registry as the shared plugin registry cache.
+	registry, err := getCachedPluginRegistry(ctx)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusBadGateway, "Failed to fetch plugin registry", err)
+	}
+	if !registryHasPlugin(registry, name) {
+		return common.ErrorResponse(c, http.StatusNotFound, "Plugin not found in registry",
+			fmt.Errorf("no plugin with id %s in the registry", name))
+	}
+
+	container, err := client.GetContainer(name)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusNotFound, "Plugin is not installed", err)
+	}
+
+	manifest, err := fetchPluginManifest(ctx, name)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusBadGateway, "Failed to fetch plugin manifest", err)
+	}
+
+	warnings := []string{}
+
+	revoked, err := revokePluginAccess(ctx, client, name)
+	if err != nil {
+		if revoked != nil || envKeySet(container.Env)[pluginapi.EnvPanelToken] {
+			return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to revoke the plugin's access to the panel", err)
+		}
+		log.Printf("[plugin-uninstall %s] failed to check for a token to revoke: %v", name, err)
+	}
+
+	if manifest.Scripts.PreUninstall != "" {
+		settingsValues := map[string]string{}
+		var settingsErr error
+		if manifest.SettingsSchema != "" {
+			var settingsSchema *SettingsSchema
+			if settingsSchema, settingsErr = fetchPluginSettings(ctx, name, manifest.SettingsSchema); settingsErr == nil {
+				settingsValues, settingsErr = settingsDefaults(settingsSchema)
+			}
+		}
+		if settingsErr != nil {
+			warnings = append(warnings, "pre-uninstall script skipped, failed to resolve plugin settings: "+settingsErr.Error())
+			log.Printf("[plugin-uninstall %s] failed to resolve settings for pre-uninstall script: %v", name, settingsErr)
+		} else if err := runPluginScript(ctx, client, name, manifest.Scripts.PreUninstall, settingsValues); err != nil {
+			warnings = append(warnings, "pre-uninstall script failed: "+err.Error())
+			log.Printf("[plugin-uninstall %s] pre-uninstall script failed: %v", name, err)
+		}
+	}
+
+	if err := client.StopContainer(name); err != nil {
+		log.Printf("[plugin-uninstall %s] failed to stop container: %v", name, err)
+		if container.Running || container.Healthy {
+			warnings = append(warnings, "failed to stop container: "+err.Error())
+		}
+	}
+
+	time.Sleep(pluginUninstallStopDelay)
+
+	if err := client.RemoveContainer(name); err != nil {
+		if err := restorePluginAccess(ctx, client, revoked); err != nil {
+			log.Printf("[plugin-uninstall %s] failed to give back its access to the panel: %v", name, err)
+		}
+		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to remove plugin container", err)
+	}
+
+	if err := removePluginState(client, name); err != nil {
+		warnings = append(warnings, "failed to remove the plugin's saved post-wizard script: "+err.Error())
+		log.Printf("[plugin-uninstall %s] failed to remove its saved state: %v", name, err)
+	}
+
+	removedLists := make([]string, 0, len(manifest.Container.Mounts))
+	seen := make(map[string]bool, len(manifest.Container.Mounts))
+	for i := range manifest.Container.Mounts {
+		listName := strings.TrimSpace(manifest.Container.Mounts[i].Name)
+		if listName == "" || seen[listName] {
+			continue
+		}
+		seen[listName] = true
+
+		if err := client.RemoveContainerMount(listName); err != nil {
+			warnings = append(warnings, "failed to remove mount list "+listName+": "+err.Error())
+			log.Printf("[plugin-uninstall %s] failed to remove mount list %s: %v", name, listName, err)
+			continue
+		}
+		removedLists = append(removedLists, listName)
+	}
+
+	removedVolumeDir := ""
+	if !keepPluginData(manifest, keepData) {
+		removedVolumeDir, err = removePluginVolumeDir(client, name)
+		if err != nil {
+			warnings = append(warnings, "failed to remove plugin volume directory: "+err.Error())
+			log.Printf("[plugin-uninstall %s] failed to remove volume directory: %v", name, err)
+		}
+	}
+
+	removedInterface := strings.TrimSpace(manifest.Container.Interface.Name)
+	if removedInterface != "" {
+		if err := client.RemoveBridgeMember(pluginContainersBridge, removedInterface); err != nil {
+			warnings = append(warnings, "failed to remove veth interface from "+pluginContainersBridge+" bridge: "+err.Error())
+			log.Printf("[plugin-uninstall %s] failed to remove bridge member: %v", name, err)
+		}
+
+		if err := client.RemoveVethInterface(removedInterface); err != nil {
+			warnings = append(warnings, "failed to remove veth interface "+removedInterface+": "+err.Error())
+			log.Printf("[plugin-uninstall %s] failed to remove veth interface %s: %v", name, removedInterface, err)
+			removedInterface = ""
+		}
+	}
+
+	message := "Plugin uninstalled"
+	if len(warnings) > 0 {
+		message = "Plugin uninstalled with warnings"
+	}
+
+	return common.SuccessResponse(c, http.StatusOK, message, UninstallPluginResponse{
+		ID:         name,
+		MountLists: removedLists,
+		VolumeDir:  removedVolumeDir,
+		Interface:  removedInterface,
+		Warnings:   warnings,
+	})
+}
+
+func catalogURL(override string) string {
+	if u := strings.TrimRight(strings.TrimSpace(override), "/"); u != "" {
+		return u
+	}
+	return "https://raw.githubusercontent.com/nasnet-community/nasnet-panel-plugins/main"
+}
+
+func iconURL(override string) string {
+	if u := strings.TrimRight(strings.TrimSpace(override), "/"); u != "" {
+		return u
+	}
+	return "https://raw.githubusercontent.com/nasnet-community/nasnet-panel-plugins/refs/heads/main/plugins"
+}
+
 func cachePluginRegistry(registry *Registry) {
 	pluginRegistryCacheMu.Lock()
 	defer pluginRegistryCacheMu.Unlock()
 	pluginRegistryCache = registry
 }
 
-// cachedPluginRegistry returns the shared plugin registry cache, or nil if
-// it hasn't been populated yet.
 func cachedPluginRegistry() *Registry {
 	pluginRegistryCacheMu.RLock()
 	defer pluginRegistryCacheMu.RUnlock()
 	return pluginRegistryCache
 }
 
-// getCachedPluginRegistry returns the cached plugin registry, fetching and caching
-// a fresh one if the cache is empty.
 func getCachedPluginRegistry(ctx context.Context) (*Registry, error) {
 	if registry := cachedPluginRegistry(); registry != nil {
 		return registry, nil
@@ -64,28 +193,27 @@ func getCachedPluginRegistry(ctx context.Context) (*Registry, error) {
 	return registry, nil
 }
 
-func (t *pluginInstallTask) set(phase pluginInstallPhase, message string) {
+func (t *InstallTask) set(phase InstallPhase, message string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.phase = phase
 	t.message = message
 }
 
-func (t *pluginInstallTask) setContainer(containerID, iface string) {
+func (t *InstallTask) setContainer(containerID, iface string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.containerID = containerID
 	t.iface = iface
 }
 
-// terminal reports whether the task has finished, one way or another.
-func (t *pluginInstallTask) terminal() bool {
+func (t *InstallTask) terminal() bool {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.phase == pluginInstallPhaseDone || t.phase == pluginInstallPhaseError
 }
 
-func (t *pluginInstallTask) snapshot() InstallStatusResponse {
+func (t *InstallTask) snapshot() InstallStatusResponse {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
@@ -99,18 +227,12 @@ func (t *pluginInstallTask) snapshot() InstallStatusResponse {
 	}
 }
 
-// activeLocked reports whether pluginID has a non-terminal task in flight.
-// Callers must already hold p.mu, since sync.RWMutex is not reentrant.
-func (p *pluginInstallPool) activeLocked(pluginID string) bool {
-	// A missing key yields a nil pointer, so the nil check doubles as the
-	// "no such task" check.
+func (p *InstallPool) activeLocked(pluginID string) bool {
 	task := p.tasks[pluginID]
 	return task != nil && !task.terminal()
 }
 
-// start registers a new task for pluginID, rejecting it if pluginID already
-// has a non-terminal task in flight.
-func (p *pluginInstallPool) start(pluginID string) (*pluginInstallTask, error) {
+func (p *InstallPool) start(pluginID string) (*InstallTask, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -118,7 +240,7 @@ func (p *pluginInstallPool) start(pluginID string) (*pluginInstallTask, error) {
 		return nil, fmt.Errorf("plugin %s is already being installed", pluginID)
 	}
 
-	task := &pluginInstallTask{
+	task := &InstallTask{
 		pluginID:  pluginID,
 		phase:     pluginInstallPhasePreparing,
 		message:   "starting install",
@@ -128,27 +250,26 @@ func (p *pluginInstallPool) start(pluginID string) (*pluginInstallTask, error) {
 	return task, nil
 }
 
-func (t *pluginUpdateTask) set(phase pluginUpdatePhase, message string) {
+func (t *UpdateTask) set(phase UpdatePhase, message string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.phase = phase
 	t.message = message
 }
 
-func (t *pluginUpdateTask) setVersion(version string) {
+func (t *UpdateTask) setVersion(version string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.version = version
 }
 
-// terminal reports whether the task has finished, one way or another.
-func (t *pluginUpdateTask) terminal() bool {
+func (t *UpdateTask) terminal() bool {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.phase == pluginUpdatePhaseDone || t.phase == pluginUpdatePhaseError || t.phase == pluginUpdatePhaseUnconfirmed
 }
 
-func (t *pluginUpdateTask) snapshot() UpdateStatusResponse {
+func (t *UpdateTask) snapshot() UpdateStatusResponse {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
@@ -161,16 +282,12 @@ func (t *pluginUpdateTask) snapshot() UpdateStatusResponse {
 	}
 }
 
-// activeLocked reports whether pluginID has a non-terminal task in flight.
-// Callers must already hold p.mu, since sync.RWMutex is not reentrant.
-func (p *pluginUpdatePool) activeLocked(pluginID string) bool {
+func (p *UpdatePool) activeLocked(pluginID string) bool {
 	task := p.tasks[pluginID]
 	return task != nil && !task.terminal()
 }
 
-// start registers a new task for pluginID, rejecting it if pluginID already
-// has a non-terminal task in flight.
-func (p *pluginUpdatePool) start(pluginID string) (*pluginUpdateTask, error) {
+func (p *UpdatePool) start(pluginID string) (*UpdateTask, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -178,7 +295,7 @@ func (p *pluginUpdatePool) start(pluginID string) (*pluginUpdateTask, error) {
 		return nil, fmt.Errorf("plugin %s is already being updated", pluginID)
 	}
 
-	task := &pluginUpdateTask{
+	task := &UpdateTask{
 		pluginID:  pluginID,
 		phase:     pluginUpdatePhaseCheckingVersion,
 		message:   "checking for update",
@@ -188,7 +305,7 @@ func (p *pluginUpdatePool) start(pluginID string) (*pluginUpdateTask, error) {
 	return task, nil
 }
 
-func (t *pluginRepairTask) finish(phase pluginRepairPhase, message string, errs []string) {
+func (t *RepairTask) finish(phase RepairPhase, message string, errs []string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.phase = phase
@@ -196,7 +313,7 @@ func (t *pluginRepairTask) finish(phase pluginRepairPhase, message string, errs 
 	t.errors = errs
 }
 
-func (t *pluginRepairTask) snapshot() RepairStatusResponse {
+func (t *RepairTask) snapshot() RepairStatusResponse {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
@@ -209,9 +326,7 @@ func (t *pluginRepairTask) snapshot() RepairStatusResponse {
 	}
 }
 
-// start registers a new task for pluginID, rejecting it if pluginID already
-// has a repair in flight.
-func (p *pluginRepairPool) start(pluginID string) (*pluginRepairTask, error) {
+func (p *RepairPool) start(pluginID string) (*RepairTask, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -219,7 +334,7 @@ func (p *pluginRepairPool) start(pluginID string) (*pluginRepairTask, error) {
 		return nil, fmt.Errorf("plugin %s is already being repaired", pluginID)
 	}
 
-	task := &pluginRepairTask{
+	task := &RepairTask{
 		pluginID:  pluginID,
 		phase:     pluginRepairPhaseRunning,
 		message:   "repairing the plugin",
@@ -229,9 +344,7 @@ func (p *pluginRepairPool) start(pluginID string) (*pluginRepairTask, error) {
 	return task, nil
 }
 
-// repairPluginAsync repairs one installed plugin and records how it went in
-// task. Runs detached from the HTTP request that triggered it.
-func repairPluginAsync(client *routeros.Client, task *pluginRepairTask) {
+func repairPluginAsync(client *routeros.Client, task *RepairTask) {
 	errs := repairPlugin(context.Background(), client, task.pluginID)
 	if len(errs) == 0 {
 		task.finish(pluginRepairPhaseDone, "plugin repaired", nil)
@@ -246,11 +359,7 @@ func repairPluginAsync(client *routeros.Client, task *pluginRepairTask) {
 	task.finish(pluginRepairPhaseError, "plugin repaired with errors", messages)
 }
 
-// acquire reserves pluginID for op, rejecting the reservation if another
-// lifecycle operation already holds it. The returned release func must be
-// called exactly once, when op reaches a terminal state, to free pluginID
-// for its next lifecycle operation.
-func (l *pluginLifecycle) acquire(pluginID string, op pluginLifecycleOp) (func(), error) {
+func (l *Lifecycle) acquire(pluginID string, op LifecycleOp) (func(), error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -266,12 +375,7 @@ func (l *pluginLifecycle) acquire(pluginID string, op pluginLifecycleOp) (func()
 	}, nil
 }
 
-// installPluginAsync performs the actual install steps for task, updating its
-// phase/message as it progresses. Runs detached from the HTTP request that
-// triggered it, so it takes a background context rather than the request's,
-// which would be cancelled the moment that request returned. Registry fetches
-// are bounded by pluginHTTPClient's own timeout instead of by this context.
-func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
+func installPluginAsync(client *routeros.Client, task *InstallTask) {
 	pluginID := task.pluginID
 	ctx := context.Background()
 
@@ -299,7 +403,6 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 		return
 	}
 
-	// Checked before anything is created on the router, so a bad manifest leaves nothing behind.
 	containerOpts, err := parseContainerOptions(manifest.Container)
 	if err != nil {
 		task.set(pluginInstallPhaseError, "plugin manifest has an invalid container setting: "+err.Error())
@@ -317,8 +420,6 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 		return
 	}
 
-	// Settings defaults resolve "{{settings.<key>}}" placeholders (e.g. in env
-	// values); a manifest with no settings schema simply has none to resolve.
 	settingsValues := map[string]string{}
 	if manifest.SettingsSchema != "" {
 		settingsSchema, err := fetchPluginSettings(ctx, pluginID, manifest.SettingsSchema)
@@ -335,7 +436,6 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 		}
 	}
 
-	// The wizard runs it later with no registry to ask, so a copy is kept on the router.
 	postWizardScript := ""
 	if manifest.Scripts.PostWizard != "" {
 		script, err := fetchPluginScript(ctx, pluginID, manifest.Scripts.PostWizard)
@@ -374,8 +474,6 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 		}
 	}
 
-	// Before anything can run from the veth, so its first packet already meets
-	// its class's rule. The pre-install script comes after, and sees them.
 	if iface.Address.usesExitClasses() {
 		task.set(pluginInstallPhaseCreatingInterface, "setting up the containers' exit classes")
 		if err := ensureExitClasses(client); err != nil {
@@ -384,8 +482,6 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 			return
 		}
 	}
-	// With no script too: one an earlier install kept before it failed would
-	// run after the next wizard.
 	if err := savePluginPostWizard(client, pluginID, postWizardScript); err != nil {
 		task.set(pluginInstallPhaseError, "failed to keep the post-wizard script on the router: "+err.Error())
 		log.Printf("[plugin-install %s] failed to save the post-wizard script: %v", pluginID, err)
@@ -397,7 +493,7 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 	for _, mount := range manifest.Container.Mounts {
 		name := strings.TrimSpace(mount.Name)
 		if name == "" {
-			continue // nothing to reference from MountLists without a list name
+			continue
 		}
 		exists, err := client.ContainerMountExists(name)
 		if err != nil {
@@ -506,12 +602,7 @@ func installPluginAsync(client *routeros.Client, task *pluginInstallTask) {
 	task.set(pluginInstallPhaseError, "timed out waiting for image pull to finish")
 }
 
-// startPluginContainer starts a freshly pulled plugin container, waits for it
-// to report itself running, then runs the plugin's post-install script (if
-// any) and marks the task done. Adding a container only downloads/extracts
-// its image; RouterOS never starts a container automatically, so this is a
-// required step, not an optional nicety.
-func startPluginContainer(ctx context.Context, client *routeros.Client, task *pluginInstallTask, pluginID, postInstallScript string, settingsValues map[string]string) {
+func startPluginContainer(ctx context.Context, client *routeros.Client, task *InstallTask, pluginID, postInstallScript string, settingsValues map[string]string) {
 	task.set(pluginInstallPhaseStartingContainer, "starting container "+pluginID)
 	if err := client.StartContainer(pluginID); err != nil {
 		task.set(pluginInstallPhaseError, "failed to start container: "+err.Error())
@@ -549,15 +640,7 @@ func startPluginContainer(ctx context.Context, client *routeros.Client, task *pl
 	task.set(pluginInstallPhaseDone, "plugin installed")
 }
 
-// updatePluginAsync performs the actual update steps for task, updating its
-// phase/message as it progresses. The manifest passed in is the one
-// HandleUpdatePlugin already fetched and validated as newer than the
-// installed version, reused here rather than re-fetched. Runs detached from
-// the HTTP request that triggered it, in its own goroutine.
-//
-// When only the plugin's access to the panel fails, the plugin is started again
-// all the same, as the router is ready for it.
-func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest *Manifest) {
+func updatePluginAsync(client *routeros.Client, task *UpdateTask, manifest *Manifest) {
 	pluginID := task.pluginID
 	ctx := context.Background()
 	task.setVersion(manifest.Version)
@@ -604,13 +687,6 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 		return
 	}
 
-	// Once the pull flags clear and the container has settled into Stopped,
-	// ImageID/ConfigJSON would confirm the repull actually replaced the
-	// image — but a mutable tag (e.g. ":main") can legitimately repull to a
-	// digest RouterOS already has cached, in which case neither ever
-	// changes even though the repull genuinely succeeded. So that check is
-	// only given a grace window to confirm a change before this proceeds
-	// anyway, rather than blocking forever on it.
 	var settledAt time.Time
 
 	deadline := time.Now().Add(pluginInstallTimeout)
@@ -639,10 +715,6 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 			continue
 		}
 
-		// RouterOS clears the pulling flag as soon as the transfer finishes but
-		// the container settles into Stopped a moment later; without waiting
-		// for it too, StartContainer below can race a container RouterOS
-		// hasn't finished settling from the repull.
 		if !info.Stopped {
 			continue
 		}
@@ -657,8 +729,6 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 			}
 		}
 
-		// The new manifest takes over before the plugin runs again: an update used
-		// to leave a plugin on the addresses and router script of its install.
 		task.set(pluginUpdatePhaseRepulling, "bringing the router up to date for "+pluginID)
 		if err := applyManifestOnUpdate(ctx, client, pluginID, manifest); err != nil {
 			task.set(pluginUpdatePhaseError, "failed to bring the router up to date: "+err.Error())
@@ -671,11 +741,6 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 			return
 		}
 
-		// The version is recorded once the router is up to date, so an update
-		// that failed above can be run again, and while the container is still
-		// stopped: RouterOS restarts a running container when one of its
-		// properties is set, which stopped the plugin just after this started it
-		// and left it killed before it had finished starting.
 		var recordErr error
 		if imageChanged {
 			task.set(pluginUpdatePhaseUpdatingComment, "recording updated version")
@@ -690,13 +755,6 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 		}
 
 		if !imageChanged {
-			// The repull's own pull/failure flags never reported a problem, but
-			// RouterOS also never reported a changed ImageID/ConfigJSON, so
-			// there is nothing to confirm the container's image actually
-			// changed. Recording manifest.Version here would claim a repull
-			// this code could not verify, so the container is started again
-			// (the plugin must not stay down over an unconfirmed check) but
-			// its comment is left untouched.
 			task.set(pluginUpdatePhaseUnconfirmed,
 				"container restarted but could not confirm the image changed; version not recorded")
 			log.Printf("[plugin-update %s] repull settled without a confirmed image change after %s; container restarted, comment left untouched",
@@ -705,7 +763,6 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 		}
 
 		if recordErr != nil {
-			// The plugin is running again either way; only its version is wrong.
 			task.set(pluginUpdatePhaseError, "failed to record updated version: "+recordErr.Error())
 			log.Printf("[plugin-update %s] failed to update container comment: %v", pluginID, recordErr)
 			return
@@ -718,7 +775,6 @@ func updatePluginAsync(client *routeros.Client, task *pluginUpdateTask, manifest
 	task.set(pluginUpdatePhaseError, "timed out waiting for image repull to finish")
 }
 
-// fetchPluginJSON fetches url and decodes its body as JSON into target.
 func fetchPluginJSON(ctx context.Context, url string, target any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
@@ -742,10 +798,6 @@ func fetchPluginJSON(ctx context.Context, url string, target any) error {
 	return json.NewDecoder(resp.Body).Decode(target)
 }
 
-// pluginStoragePrefix returns the storage the panel's own container lives on,
-// as a path prefix ("disk1/" or "" for internal storage), read from its
-// root-dir. Internal storage is assumed when the panel container isn't found or
-// uses a different layout.
 func pluginStoragePrefix(client *routeros.Client) string {
 	panel, err := client.GetContainer(common.AppContainerName)
 	if err != nil {
@@ -758,9 +810,6 @@ func pluginStoragePrefix(client *routeros.Client) string {
 	return ""
 }
 
-// preparePluginVolumeDir returns <storage>/nasnet-panel/container-volumes/<pluginID>/<src>,
-// the host directory backing a plugin mount whose manifest path is src, creating
-// every directory along the way.
 func preparePluginVolumeDir(client *routeros.Client, pluginID, src string) (string, error) {
 	dir := pluginStoragePrefix(client) + routeros.NasnetPanelDir
 	dirs := []string{dir}
@@ -783,8 +832,6 @@ func preparePluginVolumeDir(client *routeros.Client, pluginID, src string) (stri
 	return dir, nil
 }
 
-// removePluginVolumeDir deletes <storage>/nasnet-panel/container-volumes/<pluginID>
-// along with everything in it, returning its path, or "" when it didn't exist.
 func removePluginVolumeDir(client *routeros.Client, pluginID string) (string, error) {
 	dir := pluginStoragePrefix(client) + routeros.NasnetPanelDir + "/container-volumes/" + pluginID
 	exists, err := client.FileExists(dir)
@@ -812,11 +859,6 @@ func PreparePluginRootDir(client *routeros.Client, pluginID string) (string, err
 	return containersDir + "/" + pluginID, nil
 }
 
-// runPluginScript fetches one of the RouterOS scripts a plugin's manifest names
-// and executes it on the router. An empty or whitespace-only script file is a
-// no-op: ExecuteScriptString rejects an empty string, so a plugin shipping a
-// placeholder script file would otherwise fail the whole operation. Any
-// "{{settings.<key>}}" placeholders are replaced from settingsValues first.
 func runPluginScript(ctx context.Context, client *routeros.Client, pluginID, scriptPath string, settingsValues map[string]string) error {
 	script, err := fetchPluginScript(ctx, pluginID, scriptPath)
 	if err != nil {
@@ -830,11 +872,6 @@ func runPluginScript(ctx context.Context, client *routeros.Client, pluginID, scr
 	return client.ExecuteScriptString(resolveSettingsPlaceholders(script, settingsValues))
 }
 
-// runScriptAndWait sends a script to the router and waits until it has run to its end. The router starts
-// a script and answers at once, so the script is wrapped to record in a variable whether it is running,
-// done or failed, and that variable is polled. A script that never records anything did not start, which
-// is what a syntax error looks like. A script that ends the whole script early with :return counts as
-// failed.
 func runScriptAndWait(ctx context.Context, client *routeros.Client, pluginID, script string) error {
 	ctx, cancel := context.WithTimeout(ctx, pluginScriptTimeout)
 	defer cancel()
@@ -922,9 +959,6 @@ func scriptStateVariable(pluginID string) string {
 	return "NasnetScript" + letters + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
-// fetchPluginScript fetches the raw text of a RouterOS script file (e.g. a
-// preInstall/postInstall entry from a plugin's manifest.json), named relative
-// to the plugin's directory in the registry repository.
 func fetchPluginScript(ctx context.Context, id, scriptPath string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pluginFilesURL+"/"+id+"/"+scriptPath, http.NoBody)
 	if err != nil {
@@ -967,9 +1001,6 @@ func fetchPluginManifest(ctx context.Context, id string) (*Manifest, error) {
 	return &manifest, nil
 }
 
-// fetchInstallManifest is fetchPluginManifest for an install or an update,
-// which apply the manifest and so refuse one the panel can't apply. An
-// uninstall, or the plugin list, still works whatever the manifest says.
 func fetchInstallManifest(ctx context.Context, id string) (*Manifest, error) {
 	manifest, err := fetchPluginManifest(ctx, id)
 	if err != nil {
@@ -981,9 +1012,6 @@ func fetchInstallManifest(ctx context.Context, id string) (*Manifest, error) {
 	return manifest, nil
 }
 
-// fetchPluginSettings fetches a plugin's settings schema, at the filename the
-// plugin's own manifest names via its settingsSchema field (typically
-// "settings.json", but not assumed to always be).
 func fetchPluginSettings(ctx context.Context, id, settingsSchema string) (*SettingsSchema, error) {
 	var schema SettingsSchema
 	if err := fetchPluginJSON(ctx, pluginFilesURL+"/"+id+"/"+settingsSchema, &schema); err != nil {
@@ -1023,18 +1051,6 @@ func (p *ManifestPort) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// finalizePlugins fills in fields plugins.json itself doesn't carry before a
-// plugin list is returned to the client: Icon (derived from each entry's id),
-// and Installed/Running/Installing/Failed/Note by matching each plugin's id
-// against the name of a container currently on the router (a plugin is
-// installed as a container named after its id). Running is true if the
-// container reports itself as running or as healthy — RouterOS surfaces these
-// as independent flags, and a container can be healthy-checked without ever
-// setting the plain running flag depending on firmware version, so either is
-// treated as "running" here. Installing/Failed mirror the container's
-// DownloadingExtracting/DownloadExtractFailed flags directly. Note carries
-// the container's .about text (e.g. a pull error, or in-progress
-// status) whenever RouterOS has one to report.
 func finalizePlugins(plugins []Info, containers []routeros.ContainerInfo) []Info {
 	byName := make(map[string]*routeros.ContainerInfo, len(containers))
 	for i := range containers {
@@ -1075,7 +1091,6 @@ func filterVisiblePlugins(plugins []Info) []Info {
 	return visible
 }
 
-// registryHasPlugin reports whether id is a plugin known to the registry.
 func registryHasPlugin(registry *Registry, id string) bool {
 	for i := range registry.Plugins {
 		if registry.Plugins[i].ID == id {
@@ -1085,10 +1100,6 @@ func registryHasPlugin(registry *Registry, id string) bool {
 	return false
 }
 
-// joinEnvPairs renders a plugin manifest's env map as bare `KEY=VALUE,KEY2=VALUE2`
-// pairs, sorted by key for deterministic output (Go map iteration order is
-// otherwise randomized). A key with an empty value is written as just the
-// bare key, with no trailing "=".
 func joinEnvPairs(env map[string]string) string {
 	if len(env) == 0 {
 		return ""
@@ -1111,9 +1122,6 @@ func joinEnvPairs(env map[string]string) string {
 	return strings.Join(pairs, ",")
 }
 
-// checkEnvVar refuses what joinEnvPairs can't write as one entry: RouterOS has
-// no escaping for the comma, so the rest would become a variable of its own,
-// and could be one the panel manages.
 func checkEnvVar(key, value string) error {
 	if strings.ContainsAny(key, ",=") {
 		return errors.New("the name can't have a comma or an equals sign")
@@ -1124,13 +1132,6 @@ func checkEnvVar(key, value string) error {
 	return nil
 }
 
-// parseEnvPairs parses envCurrent, a RouterOS container's `KEY=VALUE,KEY2=VALUE2`
-// env-current string (falling back to env if envCurrent is empty), into an
-// ordered list of EnvVar, one per comma-separated entry, with Changeable set
-// for each key also present in env. A bare entry with no "=" (a key written
-// with no value) becomes an EnvVar with an empty Value. Order is preserved
-// from the source string rather than sorted, since it reflects however
-// RouterOS itself reports it.
 func parseEnvPairs(envCurrent, env string) []EnvVar {
 	changeable := envKeySet(env)
 
@@ -1151,8 +1152,6 @@ func parseEnvPairs(envCurrent, env string) []EnvVar {
 	return vars
 }
 
-// envKeySet parses a RouterOS container's env `KEY=VALUE,KEY2=VALUE2` string
-// into a set of just its keys, for membership checks.
 func envKeySet(env string) map[string]bool {
 	keys := map[string]bool{}
 	if env == "" {
@@ -1165,9 +1164,6 @@ func envKeySet(env string) map[string]bool {
 	return keys
 }
 
-// envToMap parses a RouterOS container's env `KEY=VALUE,KEY2=VALUE2` string
-// into a map keyed by key, so PUT /api/plugin/env/{pluginId} can add or
-// overwrite one entry and re-render the whole string with joinEnvPairs.
 func envToMap(env string) map[string]string {
 	values := map[string]string{}
 	if env == "" {
@@ -1180,12 +1176,6 @@ func envToMap(env string) map[string]string {
 	return values
 }
 
-// settingsDefaults renders each setting's default value as a string, keyed by
-// its key, for substituting "{{settings.<key>}}" placeholders found elsewhere
-// in a plugin's manifest. A field with no default but "generate":"uuid" gets
-// a freshly generated UUID v4 instead; any other field with neither resolves
-// to an empty string, leaving unresolved-looking placeholders as a visible
-// signal of a manifest/settings mismatch rather than silently failing.
 func settingsDefaults(schema *SettingsSchema) (map[string]string, error) {
 	defaults := make(map[string]string, len(schema.Settings))
 	for i := range schema.Settings {
@@ -1206,8 +1196,6 @@ func settingsDefaults(schema *SettingsSchema) (map[string]string, error) {
 	return defaults, nil
 }
 
-// resolveSettingsPlaceholders replaces every "{{settings.<key>}}" placeholder
-// in value with defaults[key], leaving placeholders for unknown keys as-is.
 func resolveSettingsPlaceholders(value string, defaults map[string]string) string {
 	for key, val := range defaults {
 		value = strings.ReplaceAll(value, "{{settings."+key+"}}", val)
@@ -1215,8 +1203,6 @@ func resolveSettingsPlaceholders(value string, defaults map[string]string) strin
 	return value
 }
 
-// resolveEnvPlaceholders returns a copy of env with every value passed through
-// resolveSettingsPlaceholders.
 func resolveEnvPlaceholders(env, defaults map[string]string) map[string]string {
 	resolved := make(map[string]string, len(env))
 	for k, v := range env {
@@ -1225,11 +1211,6 @@ func resolveEnvPlaceholders(env, defaults map[string]string) map[string]string {
 	return resolved
 }
 
-// supportsArchitecture reports whether a plugin manifest's architectures list
-// includes the router's CPU architecture. RouterOS's own architecture-name
-// (from GetResourceInfo) uses "x86" for Intel/AMD devices where manifests use
-// the OCI-style "amd64" for the same platform; "arm"/"arm64" already match
-// between the two, so only that one name needs normalizing before comparing.
 func supportsArchitecture(manifestArchitectures []string, routerArch string) bool {
 	normalized := routerArch
 	if routerArch == "x86" {
@@ -1244,17 +1225,6 @@ func supportsArchitecture(manifestArchitectures []string, routerArch string) boo
 	return false
 }
 
-// pluginKeepData caches each plugin's manifest keepDataOnUninstall flag, keyed
-// by plugin id and registry version, so the plugin list (polled every few
-// seconds) only fetches a manifest again after the plugin has been updated.
-var (
-	pluginKeepData   = map[string]bool{}
-	pluginKeepDataMu sync.Mutex
-)
-
-// fillKeepDataOnUninstall sets KeepDataOnUninstall on every installed plugin
-// from its manifest, which the registry entry doesn't carry. A manifest that
-// can't be fetched leaves the flag as is and is tried again on the next list.
 func fillKeepDataOnUninstall(ctx context.Context, plugins []Info) {
 	for i := range plugins {
 		if !plugins[i].Installed {
@@ -1282,9 +1252,6 @@ func fillKeepDataOnUninstall(ctx context.Context, plugins []Info) {
 	}
 }
 
-// keepDataParam reads the optional keepData query parameter: nil when it's
-// absent, its value otherwise. Anything but true or false is an error, so a
-// typo can't end up deleting data.
 func keepDataParam(c echo.Context) (*bool, error) {
 	var keep bool
 	switch c.QueryParam("keepData") {
@@ -1299,9 +1266,6 @@ func keepDataParam(c echo.Context) (*bool, error) {
 	return &keep, nil
 }
 
-// keepPluginData reports whether uninstalling leaves the plugin's data folder in
-// place. A keepData from the request wins; without one the manifest decides, so
-// a plugin that asks to keep its data is safe from a client that never sends it.
 func keepPluginData(manifest *Manifest, keepData *bool) bool {
 	if keepData != nil {
 		return *keepData
@@ -1309,35 +1273,8 @@ func keepPluginData(manifest *Manifest, keepData *bool) bool {
 	return manifest.KeepDataOnUninstall
 }
 
-// containerOptions is a manifest container's optional settings once checked,
-// in the form routeros.ContainerConfig takes them. A zero value means the
-// manifest left that setting out.
-type containerOptions struct {
-	MemoryHigh          int64
-	MemoryMax           int64
-	CPUList             string
-	User                string
-	Devices             string
-	AutoRestartInterval string
-}
-
-// minContainerMemoryMax is the least RouterOS accepts for memory-max.
-const minContainerMemoryMax = 1 << 20
-
-var (
-	memorySizePattern      = regexp.MustCompile(`^(\d+)([kKmMgG]?)$`)
-	cpuListPattern         = regexp.MustCompile(`^cpu\d{1,3}(,cpu\d{1,3})*$`)
-	userNamePattern        = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,31}$`)
-	deviceNamePattern      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/+-]*$`)
-	restartIntervalPattern = regexp.MustCompile(`^(\d+w)?(\d+d)?(\d+h)?(\d+m)?(\d+s)?$`)
-)
-
-// parseContainerOptions checks the optional settings of a manifest's container
-// and converts them for routeros.ContainerConfig. Doing it up front means a
-// typo is reported by field name, where RouterOS would only refuse the whole
-// container.
-func parseContainerOptions(c ManifestContainer) (containerOptions, error) {
-	var opts containerOptions
+func parseContainerOptions(c ManifestContainer) (ContainerOptions, error) {
+	var opts ContainerOptions
 	var err error
 
 	if opts.MemoryHigh, err = parseMemorySize(c.MemoryHigh); err != nil {
@@ -1367,8 +1304,6 @@ func parseContainerOptions(c ManifestContainer) (containerOptions, error) {
 	return opts, nil
 }
 
-// parseMemorySize turns "256M", "1G", "512k" or a plain byte count into bytes,
-// with 1024-based units. An empty value is not set and gives 0.
 func parseMemorySize(value string) (int64, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -1391,8 +1326,6 @@ func parseMemorySize(value string) (int64, error) {
 	return n * multiplier, nil
 }
 
-// parseCPUList checks a RouterOS cpu-list, which names its cores "cpu0",
-// "cpu1" and so on rather than numbering them.
 func parseCPUList(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value != "" && !cpuListPattern.MatchString(value) {
@@ -1401,8 +1334,6 @@ func parseCPUList(value string) (string, error) {
 	return value, nil
 }
 
-// parseContainerUser checks user[:group], where each part is a name or a
-// numeric id.
 func parseContainerUser(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -1424,9 +1355,6 @@ func validUserPart(part string) bool {
 	return userNamePattern.MatchString(part)
 }
 
-// parseDevices joins the manifest's device names into the comma-separated
-// list RouterOS takes. Which names exist depends on the router, so only their
-// shape is checked here.
 func parseDevices(devices []string) (string, error) {
 	names := make([]string, 0, len(devices))
 	for _, device := range devices {
@@ -1439,7 +1367,6 @@ func parseDevices(devices []string) (string, error) {
 	return strings.Join(names, ","), nil
 }
 
-// parseRestartInterval checks a RouterOS time such as "30s", "5m" or "1h30m".
 func parseRestartInterval(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -1449,17 +1376,11 @@ func parseRestartInterval(value string) (string, error) {
 	if !restartIntervalPattern.MatchString(value) {
 		return "", fmt.Errorf("%q is not a time, use a number with a unit such as 30s, 5m or 1h30m", value)
 	}
-	// Nothing left once the zeros and unit letters are gone means a zero time.
 	if strings.Trim(value, "0wdhms") == "" {
 		return "", fmt.Errorf("%q must be more than zero, leave the field out for no restart", value)
 	}
 	return value, nil
 }
-
-var (
-	routerOS720 = mustParseVersion("7.20")
-	routerOS723 = mustParseVersion("7.23")
-)
 
 func mustParseVersion(s string) routeros.Version {
 	v, err := routeros.ParseVersion(s)
@@ -1469,12 +1390,7 @@ func mustParseVersion(s string) routeros.Version {
 	return v
 }
 
-// forRouterOS leaves out what the router's RouterOS doesn't have, since it
-// refuses a whole container over one property it doesn't know: memory-high
-// per container came in 7.20, memory-max and the restart policy in 7.23. The
-// names of what was left out are returned for the log. A version that can't
-// be read leaves everything in, for RouterOS to answer.
-func (o containerOptions) forRouterOS(version string) (kept containerOptions, dropped []string) {
+func (o ContainerOptions) forRouterOS(version string) (kept ContainerOptions, dropped []string) {
 	have, err := routeros.ParseVersion(version)
 	if err != nil {
 		return o, nil
@@ -1494,9 +1410,7 @@ func (o containerOptions) forRouterOS(version string) (kept containerOptions, dr
 	return o, dropped
 }
 
-// limitUpdates is what an update sets on the container: the memory limits and
-// restart, as install sets them. What the manifest leaves out stays as it is.
-func (o containerOptions) limitUpdates() map[string]string {
+func (o ContainerOptions) limitUpdates() map[string]string {
 	updates := map[string]string{}
 	if o.MemoryHigh > 0 {
 		updates["memory-high"] = strconv.FormatInt(o.MemoryHigh, 10)
@@ -1505,7 +1419,6 @@ func (o containerOptions) limitUpdates() map[string]string {
 		updates["memory-max"] = strconv.FormatInt(o.MemoryMax, 10)
 	}
 	if o.AutoRestartInterval != "" {
-		// the same pair AddContainer sends
 		updates["restart-policy"] = "always"
 		updates["restart-interval"] = o.AutoRestartInterval
 	}
@@ -1517,7 +1430,7 @@ func (a *Addresses) UnmarshalJSON(data []byte) error {
 	var one string
 	if err := json.Unmarshal(data, &one); err == nil {
 		if strings.TrimSpace(one) == "" {
-			*a = nil // the same as leaving the field out
+			*a = nil
 			return nil
 		}
 		*a = splitAddresses([]string{one})
@@ -1532,8 +1445,6 @@ func (a *Addresses) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// splitAddresses flattens comma-separated entries and trims each address. A
-// blank one is kept so that validation can name it.
 func splitAddresses(entries []string) Addresses {
 	var addresses Addresses
 	for _, entry := range entries {
@@ -1557,9 +1468,6 @@ func (a Addresses) RouterOS() string {
 	return strings.Join(a, ",")
 }
 
-// validate checks what a manifest says about the router: the veth's addresses
-// and the RouterOS floor. It runs as the manifest is fetched, so a bad one is
-// refused before anything is built from it.
 func (m *Manifest) validate() error {
 	if err := validateVethAddresses(m.Container.Interface.Address); err != nil {
 		return fmt.Errorf("container.interface.address: %w", err)
@@ -1572,8 +1480,6 @@ func (m *Manifest) validate() error {
 	return nil
 }
 
-// validateVethAddresses checks that each address is an IP with its prefix
-// length, which RouterOS insists on, and that none is listed twice.
 func validateVethAddresses(addresses Addresses) error {
 	seen := make(map[netip.Addr]bool, len(addresses))
 	for _, address := range addresses {
@@ -1595,9 +1501,6 @@ func validateVethAddresses(addresses Addresses) error {
 	return nil
 }
 
-// checkMinRouterOS refuses a router older than the manifest's minRouterOS. A
-// version it can't read is refused too: letting it through would hand the plugin
-// to a router it may not work on.
 func checkMinRouterOS(minVersion, routerVersion string) error {
 	if minVersion == "" {
 		return nil
@@ -1616,10 +1519,6 @@ func checkMinRouterOS(minVersion, routerVersion string) error {
 	return nil
 }
 
-// setPanelAccess gives a plugin about to be installed its access to the panel: the panel's URL
-// and a new token with the permissions of the manifest, put into env. A plugin without
-// permissions gets neither, and loses a token left by an install that was removed by hand. When
-// there is one that can't be deleted, setPanelAccess fails, as it would stay valid.
 func setPanelAccess(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest, env map[string]string) error {
 	delete(env, pluginapi.EnvPanelURL)
 	delete(env, pluginapi.EnvPanelToken)
@@ -1661,10 +1560,6 @@ func setPanelAccess(ctx context.Context, client *routeros.Client, pluginID strin
 	return nil
 }
 
-// syncPanelAccess gives an updated plugin a new token with the new manifest's permissions, or
-// takes its access away when it has none, even if the container has no token, as an earlier
-// install can have left one. A plugin installed before the plugin API gets its first
-// token here. The container must be stopped: RouterOS restarts a running one when its env is set.
 func syncPanelAccess(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest) error {
 	container, err := client.GetContainer(pluginID)
 	if err != nil {
@@ -1711,8 +1606,6 @@ func syncPanelAccess(ctx context.Context, client *routeros.Client, pluginID stri
 	})
 }
 
-// panelAddresses returns the addresses the plugin calls the panel from. It asks the router, as an
-// install keeps a veth that is already there, whatever address the manifest has.
 func panelAddresses(client *routeros.Client, vethName string) ([]string, error) {
 	veth, err := client.GetVethInterface(vethName)
 	if err != nil {
@@ -1721,8 +1614,6 @@ func panelAddresses(client *routeros.Client, vethName string) ([]string, error) 
 	return pluginapi.OwnAddresses(veth.Address)
 }
 
-// containerToken returns the token in the environment of the plugin's container, giving up when
-// ctx ends.
 func containerToken(ctx context.Context, client *routeros.Client, pluginID string) (string, error) {
 	bound, release, err := client.Bound(ctx)
 	if err != nil {
@@ -1736,8 +1627,6 @@ func containerToken(ctx context.Context, client *routeros.Client, pluginID strin
 	return envToMap(container.Env)[pluginapi.EnvPanelToken], nil
 }
 
-// revokePluginAccess takes the plugin's token away, even if the request that asked for it is gone,
-// and returns it, or nil if there was none.
 func revokePluginAccess(ctx context.Context, client *routeros.Client, pluginID string) (*db.PluginToken, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginRevokeTimeout)
 	defer cancel()
@@ -1748,8 +1637,6 @@ func revokePluginAccess(ctx context.Context, client *routeros.Client, pluginID s
 	return pluginapi.Revoke(ctx, open, pluginID)
 }
 
-// restorePluginAccess gives the plugin back the token it had before an uninstall that failed, if
-// its container is certain to be still there. A nil token is nothing to restore.
 func restorePluginAccess(ctx context.Context, client *routeros.Client, token *db.PluginToken) error {
 	if token == nil {
 		return nil
@@ -1774,8 +1661,6 @@ func restorePluginAccess(ctx context.Context, client *routeros.Client, token *db
 	return pluginapi.Restore(ctx, pluginapi.DatabaseOf(systemID), token)
 }
 
-// dropUnusedAccess revokes the token of an install that failed to create its container. When the
-// router may have created it after all, the token stays.
 func dropUnusedAccess(ctx context.Context, client *routeros.Client, pluginID string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginRevokeTimeout)
 	defer cancel()
@@ -1795,7 +1680,6 @@ func dropUnusedAccess(ctx context.Context, client *routeros.Client, pluginID str
 	return err
 }
 
-// boundDatabase asks the router which database is its own, giving up when ctx ends.
 func boundDatabase(ctx context.Context, client *routeros.Client) (pluginapi.Database, error) {
 	bound, release, err := client.Bound(ctx)
 	if err != nil {
@@ -1809,27 +1693,24 @@ func boundDatabase(ctx context.Context, client *routeros.Client) (pluginapi.Data
 	return pluginapi.DatabaseOf(systemID), nil
 }
 
-// hidePanelEnv drops the variables the panel manages, so the token never reaches a browser.
 func hidePanelEnv(vars []EnvVar) []EnvVar {
 	return slices.DeleteFunc(vars, func(v EnvVar) bool { return pluginapi.IsPanelEnv(v.Key) })
 }
 
-func notifyInstallResult(client *routeros.Client, task *pluginInstallTask) {
+func notifyInstallResult(client *routeros.Client, task *InstallTask) {
 	status := task.snapshot()
-	publishPluginResult(client, installNotification(pluginDisplayName(task.pluginID), pluginInstallPhase(status.Phase), status.Message))
+	publishPluginResult(client, installNotification(pluginDisplayName(task.pluginID), InstallPhase(status.Phase), status.Message))
 }
 
-func notifyUpdateResult(client *routeros.Client, task *pluginUpdateTask, manifest *Manifest) {
+func notifyUpdateResult(client *routeros.Client, task *UpdateTask, manifest *Manifest) {
 	status := task.snapshot()
 	name := manifest.Name
 	if name == "" {
 		name = task.pluginID
 	}
-	publishPluginResult(client, updateNotification(name, manifest.Version, pluginUpdatePhase(status.Phase), status.Message))
+	publishPluginResult(client, updateNotification(name, manifest.Version, UpdatePhase(status.Phase), status.Message))
 }
 
-// publishPluginResult publishes n over a connection of its own, so a router that stops answering
-// holds up no other request.
 func publishPluginResult(client *routeros.Client, n *notify.Notification) {
 	ctx, cancel := context.WithTimeout(context.Background(), pluginNotifyTimeout)
 	defer cancel()
@@ -1842,7 +1723,7 @@ func publishPluginResult(client *routeros.Client, n *notify.Notification) {
 	notify.Publish(ctx, bound, n)
 }
 
-func installNotification(name string, phase pluginInstallPhase, message string) *notify.Notification {
+func installNotification(name string, phase InstallPhase, message string) *notify.Notification {
 	if phase == pluginInstallPhaseDone {
 		return &notify.Notification{
 			Severity: db.SeverityInfo,
@@ -1861,7 +1742,7 @@ func installNotification(name string, phase pluginInstallPhase, message string) 
 	}
 }
 
-func updateNotification(name, version string, phase pluginUpdatePhase, message string) *notify.Notification {
+func updateNotification(name, version string, phase UpdatePhase, message string) *notify.Notification {
 	switch phase {
 	case pluginUpdatePhaseDone:
 		return &notify.Notification{
@@ -1890,7 +1771,6 @@ func updateNotification(name, version string, phase pluginUpdatePhase, message s
 	}
 }
 
-// pluginDisplayName is the plugin's name in the registry the panel last fetched, or its id.
 func pluginDisplayName(pluginID string) string {
 	if registry := cachedPluginRegistry(); registry != nil {
 		for i := range registry.Plugins {
@@ -1900,4 +1780,579 @@ func pluginDisplayName(pluginID string) string {
 		}
 	}
 	return pluginID
+}
+
+func exitClassRules(hasTable func(string) bool) []ExitClassRule {
+	network := exitClassNetwork.String()
+	rules := make([]ExitClassRule, 0, len(exitClassLocalNets)+len(exitClasses)+1)
+	for _, dst := range exitClassLocalNets {
+		rules = append(rules, ExitClassRule{Comment: exitClassLocal, Src: network, Dst: dst, Action: "lookup-only-in-table", Table: "main"})
+	}
+	for _, class := range exitClasses {
+		rule := ExitClassRule{Comment: class.Name, Src: class.Src.String(), Action: "drop"}
+		if class.Table != "" && hasTable(class.Table) {
+			rule.Action, rule.Table = "lookup-only-in-table", class.Table
+		}
+		rules = append(rules, rule)
+	}
+	return append(rules, ExitClassRule{Comment: exitClassUnclassed, Src: network, Action: "drop"})
+}
+
+func (r ExitClassRule) rsc() string {
+	line := fmt.Sprintf("add action=%s comment=%q disabled=no src-address=%s", r.Action, r.Comment, r.Src)
+	if r.Dst != "" {
+		line += " dst-address=" + r.Dst
+	}
+	if r.Table != "" {
+		line += " table=" + strconv.Quote(r.Table)
+	}
+	return line
+}
+
+func (r ExitClassRule) matches(have *routeros.RoutingRuleInfo) bool {
+	return have.Comment == r.Comment && have.Action == r.Action && have.SrcAddress == r.Src &&
+		have.DstAddress == r.Dst && have.Table == r.Table && have.RoutingMark == "" && !have.Disabled
+}
+
+// HoldExitClasses keeps installs and updates from changing the exit classes
+// until release is called. The wizard holds it while its script removes every
+// routing rule and writes the classes again: an install in between could have
+// one of its rules removed and the next land ahead of the wizard's local ones.
+// Calling release more than once is fine.
+func HoldExitClasses() (release func()) {
+	exitClassMu.Lock()
+	var once sync.Once
+	return func() { once.Do(exitClassMu.Unlock) }
+}
+
+func ensureExitClasses(client *routeros.Client) error {
+	exitClassMu.Lock()
+	defer exitClassMu.Unlock()
+
+	if err := ensureExitClassGateway(client); err != nil {
+		return err
+	}
+
+	tables, err := client.ListRoutingTables()
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{"main": true}
+	for i := range tables {
+		have[tables[i].Name] = true
+	}
+	wanted := exitClassRules(func(table string) bool { return have[table] })
+
+	existing, err := client.ListRoutingRules()
+	if err != nil {
+		return err
+	}
+	ours := make([]routeros.RoutingRuleInfo, 0, len(wanted))
+	for i := range existing {
+		if strings.HasPrefix(existing[i].Comment, exitClassPrefix) {
+			ours = append(ours, existing[i])
+		}
+	}
+	if len(ours) == len(wanted) {
+		same := true
+		for i := range wanted {
+			same = same && wanted[i].matches(&ours[i])
+		}
+		if same {
+			return nil
+		}
+	}
+
+	for _, rule := range wanted {
+		if _, err := client.AddRoutingRule(routeros.RoutingRuleConfig{
+			Action:     rule.Action,
+			SrcAddress: rule.Src,
+			DstAddress: rule.Dst,
+			Table:      rule.Table,
+			Comment:    rule.Comment,
+		}); err != nil {
+			return err
+		}
+	}
+	for i := len(ours) - 1; i >= 0; i-- {
+		if err := client.RemoveRoutingRule(ours[i].ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ensureExitClassGateway(client *routeros.Client) error {
+	addresses, err := client.ListIPAddresses()
+	if err != nil {
+		return err
+	}
+	for i := range addresses {
+		if addresses[i].Address != exitClassGateway {
+			continue
+		}
+		if addresses[i].Interface != pluginContainersBridge {
+			return fmt.Errorf("%s is on %s, where the containers can't reach it as their gateway", exitClassGateway, addresses[i].Interface)
+		}
+		return nil
+	}
+	_, err = client.AddIPAddress(routeros.IPAddressConfig{
+		Address:   exitClassGateway,
+		Interface: pluginContainersBridge,
+		Comment:   exitClassGatewayID,
+	})
+	return err
+}
+
+func (a Addresses) usesExitClasses() bool {
+	for _, address := range a {
+		if prefix, err := netip.ParsePrefix(address); err == nil && exitClassNetwork.Contains(prefix.Addr()) {
+			return true
+		}
+	}
+	return false
+}
+
+func validateExitClassAddress(prefix netip.Prefix) error {
+	addr := prefix.Addr()
+	if !exitClassNetwork.Contains(addr) {
+		return nil
+	}
+	switch {
+	case prefix.Bits() != exitClassNetwork.Bits():
+		return fmt.Errorf("write %s as %s/%d: the exit classes share one /%d", prefix, addr, exitClassNetwork.Bits(), exitClassNetwork.Bits())
+	case addr == exitClassNetwork.Addr():
+		return fmt.Errorf("%s is the network's own address", addr)
+	}
+	if gateway := netip.MustParsePrefix(exitClassGateway).Addr(); addr == gateway {
+		return fmt.Errorf("%s is the router's, the containers' gateway", addr)
+	}
+	for _, class := range exitClasses {
+		if class.Src.Contains(addr) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s is in no exit class (they end at 192.168.150.223)", addr)
+}
+
+func pluginStateDir(client *routeros.Client, pluginID string) string {
+	return pluginStoragePrefix(client) + routeros.NasnetPanelDir + "/plugins/" + pluginID
+}
+
+func savePluginPostWizard(client *routeros.Client, pluginID, script string) error {
+	if !pluginIDPattern.MatchString(pluginID) {
+		if script == "" {
+			return nil
+		}
+		return fmt.Errorf("%q is not a plugin id", pluginID)
+	}
+
+	dir := pluginStateDir(client, pluginID)
+	if script != "" {
+		panelDir := pluginStoragePrefix(client) + routeros.NasnetPanelDir
+		for _, d := range []string{panelDir, panelDir + "/plugins", dir} {
+			if err := client.EnsureDir(d); err != nil {
+				return err
+			}
+		}
+	}
+	return syncStateFile(client, dir+"/"+pluginStatePostWizard, script)
+}
+
+func syncStateFile(client *routeros.Client, name, contents string) error {
+	exists, err := client.FileExists(name)
+	if err != nil {
+		return err
+	}
+	if contents == "" {
+		if exists {
+			return client.DeleteFile(name)
+		}
+		return nil
+	}
+	if exists {
+		current, err := client.GetFileContents(name, 0)
+		if err != nil {
+			return err
+		}
+		if current == contents {
+			return nil
+		}
+	}
+	return client.AddFile(name, contents)
+}
+
+func removePluginState(client *routeros.Client, pluginID string) error {
+	if !pluginIDPattern.MatchString(pluginID) {
+		return fmt.Errorf("%q is not a plugin id", pluginID)
+	}
+	dir := pluginStateDir(client, pluginID)
+	exists, err := client.FileExists(dir)
+	if err != nil || !exists {
+		return err
+	}
+	return client.DeleteFile(dir)
+}
+
+func applyManifestOnUpdate(ctx context.Context, client *routeros.Client, pluginID string, manifest *Manifest) error {
+	if err := syncContainerLimits(client, pluginID, manifest.Container); err != nil {
+		return err
+	}
+	if iface := manifest.Container.Interface; iface.Name != "" {
+		if err := syncPluginVeth(client, iface); err != nil {
+			return err
+		}
+		if iface.Address.usesExitClasses() {
+			if err := ensureExitClasses(client); err != nil {
+				return fmt.Errorf("failed to set up the containers' exit classes: %w", err)
+			}
+		}
+		pluginViewTargetsMu.Lock()
+		delete(pluginViewTargets, pluginID)
+		pluginViewTargetsMu.Unlock()
+	}
+
+	script := ""
+	if manifest.Scripts.PostWizard != "" {
+		settings := map[string]string{}
+		if manifest.SettingsSchema != "" {
+			schema, err := fetchPluginSettings(ctx, pluginID, manifest.SettingsSchema)
+			if err != nil {
+				return fmt.Errorf("failed to fetch the settings schema: %w", err)
+			}
+			if settings, err = settingsDefaults(schema); err != nil {
+				return fmt.Errorf("failed to resolve the settings defaults: %w", err)
+			}
+		}
+		fetched, err := fetchPluginScript(ctx, pluginID, manifest.Scripts.PostWizard)
+		if err != nil {
+			return fmt.Errorf("failed to fetch the post-wizard script: %w", err)
+		}
+		script = resolveSettingsPlaceholders(fetched, settings)
+	}
+	if err := savePluginPostWizard(client, pluginID, script); err != nil {
+		return fmt.Errorf("failed to keep the post-wizard script on the router: %w", err)
+	}
+	if script != "" {
+		if err := client.ExecuteScriptString(script); err != nil {
+			return fmt.Errorf("the post-wizard script failed: %w", err)
+		}
+	}
+
+	if err := syncPanelAccess(ctx, client, pluginID, manifest); err != nil {
+		return fmt.Errorf("%w: %w", errPanelAccess, err)
+	}
+	return nil
+}
+
+func syncContainerLimits(client *routeros.Client, pluginID string, c ManifestContainer) error {
+	opts, err := parseContainerOptions(c)
+	if err != nil {
+		return fmt.Errorf("plugin manifest has an invalid container setting: %w", err)
+	}
+	updates := opts.limitUpdates()
+	if len(updates) == 0 {
+		return nil
+	}
+	resources, err := client.GetResourceInfo()
+	if err != nil {
+		return fmt.Errorf("failed to read the router's RouterOS version: %w", err)
+	}
+	opts, dropped := opts.forRouterOS(resources.Version)
+	if len(dropped) > 0 {
+		log.Printf("[plugin-update %s] RouterOS %s has no %s: left out", pluginID, resources.Version, strings.Join(dropped, ", "))
+	}
+	if err := client.EditContainer(pluginID, opts.limitUpdates()); err != nil {
+		return fmt.Errorf("failed to set the container's memory limits and restart: %w", err)
+	}
+	return nil
+}
+
+func syncPluginVeth(client *routeros.Client, iface ManifestInterface) error {
+	veth, err := client.GetVethInterface(iface.Name)
+	if err != nil {
+		return fmt.Errorf("the plugin's veth: %w; install the plugin again", err)
+	}
+	address := iface.Address.RouterOS()
+	if veth.Address == address && veth.Gateway == iface.Gateway {
+		return nil
+	}
+	return client.SetVethAddresses(veth.ID, address, iface.Gateway)
+}
+
+// ExitClassesScript is the wizard script's part for the exit classes: the
+// containers' gateway address, then the rules. The wizard removes every
+// routing rule before it writes its own, and creates to-Foreign,
+// to-Foreign-Foreign Link and to-VPN every time, and the two Domestic tables
+// only when it is given a Domestic link, which is all it takes to tell which
+// classes have a link.
+func ExitClassesScript(domesticEnabled bool) string {
+	tables := map[string]bool{"main": true, "to-Foreign": true, "to-Foreign-Foreign Link": true, "to-VPN": true}
+	if domesticEnabled {
+		tables["to-Domestic"] = true
+		tables["to-Domestic-Domestic Link"] = true
+	}
+
+	var script strings.Builder
+	fmt.Fprintf(&script, ":if ([:len [/interface bridge find where name=%q]] > 0 && [:len [/ip address find where address=%q interface=%q]] = 0) do={ /ip address add address=%q interface=%q comment=%q }\n",
+		pluginContainersBridge, exitClassGateway, pluginContainersBridge, exitClassGateway, pluginContainersBridge, exitClassGatewayID)
+	script.WriteString("/routing rule\n")
+	for _, rule := range exitClassRules(func(table string) bool { return tables[table] }) {
+		script.WriteString(rule.rsc() + "\n")
+	}
+	return script.String()
+}
+
+func isPanelContainer(name string) bool {
+	return name == common.AppContainerName || name == common.AppUpdateContainerName
+}
+
+func installedPluginNames(client *routeros.Client) ([]string, error) {
+	installed, err := client.IsPackageInstalled("container")
+	if err != nil || !installed {
+		return nil, err
+	}
+	enabled, err := client.IsDeviceModeFeatureEnabled("container")
+	if err != nil || !enabled {
+		return nil, err
+	}
+	containers, err := client.ListContainers()
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, 0, len(containers))
+	for i := range containers {
+		if pluginIDPattern.MatchString(containers[i].Name) && !isPanelContainer(containers[i].Name) {
+			names = append(names, containers[i].Name)
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// RunPostWizard runs the post-wizard script of each installed plugin that
+// has one. The wizard has just removed every script and scheduler on the
+// router, so this is what brings back the ones a plugin keeps there. The
+// scripts run in the background on the router, one after another here. A
+// failing one does not stop the rest; what failed is returned.
+func RunPostWizard(client *routeros.Client) []error {
+	names, err := installedPluginNames(client)
+	if err != nil {
+		return []error{fmt.Errorf("failed to list the installed plugins: %w", err)}
+	}
+
+	var errs []error
+	for _, name := range names {
+		if err := runPluginPostWizard(context.Background(), client, name, false); err != nil {
+			errs = append(errs, fmt.Errorf("post-wizard script of %s: %w", name, err))
+		}
+	}
+	return errs
+}
+
+func runPluginPostWizard(ctx context.Context, client *routeros.Client, name string, wait bool) error {
+	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpPostWizard)
+	if err != nil {
+		return fmt.Errorf("skipped: %w", err)
+	}
+	defer release()
+
+	file := pluginStateDir(client, name) + "/" + pluginStatePostWizard
+	exists, err := client.FileExists(file)
+	if err != nil {
+		return fmt.Errorf("failed to look for it: %w", err)
+	}
+	if !exists {
+		return nil
+	}
+	script, err := client.GetFileContents(file, 0)
+	if err != nil {
+		return fmt.Errorf("failed to read it: %w", err)
+	}
+	if strings.TrimSpace(script) == "" {
+		return nil
+	}
+	if wait {
+		return runScriptAndWait(ctx, client, name, script)
+	}
+	return client.ExecuteScriptString(script)
+}
+
+// RepairInstalled brings the router side of every plugin that is installed
+// back: its veth's place on the containers bridge, the exit classes and, when the plugin's manifest has a repair
+// script, that script, otherwise its pre-install script and the post-wizard script it keeps on the router. It installs nothing: a plugin whose container is gone is left alone. A
+// failing plugin does not stop the rest; what failed is returned.
+func RepairInstalled(ctx context.Context, client *routeros.Client) []error {
+	names, err := installedPluginNames(client)
+	if err != nil {
+		return []error{fmt.Errorf("failed to list the installed plugins: %w", err)}
+	}
+
+	var errs []error
+	for _, name := range names {
+		errs = append(errs, repairPlugin(ctx, client, name)...)
+	}
+	return errs
+}
+
+func repairPlugin(ctx context.Context, client *routeros.Client, name string) []error {
+	var errs []error
+	manifest, err := fetchRepairManifest(ctx, name)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("manifest of %s: %w", name, err))
+	}
+
+	if manifest != nil && manifest.Scripts.Repair != "" {
+		if err := repairPluginNetwork(client, name); err != nil {
+			errs = append(errs, fmt.Errorf("network of %s: %w", name, err))
+		}
+		if err := runManifestScript(ctx, client, name, manifest, manifest.Scripts.Repair); err != nil {
+			errs = append(errs, fmt.Errorf("repair script of %s: %w", name, err))
+		}
+	} else {
+		if manifest != nil && manifest.Scripts.PreInstall != "" {
+			if err := runManifestScript(ctx, client, name, manifest, manifest.Scripts.PreInstall); err != nil {
+				errs = append(errs, fmt.Errorf("pre-install script of %s: %w", name, err))
+			}
+		}
+		if err := repairPluginNetwork(client, name); err != nil {
+			errs = append(errs, fmt.Errorf("network of %s: %w", name, err))
+		}
+		if err := runPluginPostWizard(ctx, client, name, true); err != nil {
+			errs = append(errs, fmt.Errorf("post-wizard script of %s: %w", name, err))
+		}
+	}
+
+	if len(errs) == 0 {
+		if err := setNeedsRepair(client, name, false); err != nil {
+			errs = append(errs, fmt.Errorf("repair flag of %s: %w", name, err))
+		}
+	}
+	return errs
+}
+
+// MarkNeedsRepair sets the NEEDS_REPAIR variable on the container of every
+// installed plugin, for the wizard and a reconfiguration to say that what the
+// plugins keep on the router is gone. A successful repair removes it. Setting
+// a property of a running container restarts it. A failing plugin does not
+// stop the rest; what failed is returned.
+func MarkNeedsRepair(client *routeros.Client) []error {
+	names, err := installedPluginNames(client)
+	if err != nil {
+		return []error{fmt.Errorf("failed to list the installed plugins: %w", err)}
+	}
+
+	var errs []error
+	for _, name := range names {
+		if err := setNeedsRepair(client, name, true); err != nil {
+			errs = append(errs, fmt.Errorf("repair flag of %s: %w", name, err))
+		}
+	}
+	return errs
+}
+
+func setNeedsRepair(client *routeros.Client, name string, needed bool) error {
+	if isPanelContainer(name) {
+		return fmt.Errorf("%s is the panel, not a plugin", name)
+	}
+	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpRepair)
+	if err != nil {
+		return fmt.Errorf("skipped: %w", err)
+	}
+	defer release()
+
+	container, err := client.GetContainer(name)
+	if err != nil {
+		return err
+	}
+	env := envToMap(container.Env)
+	if _, set := env[pluginNeedsRepairEnv]; set == needed {
+		return nil
+	}
+	if needed {
+		env[pluginNeedsRepairEnv] = "true"
+	} else {
+		delete(env, pluginNeedsRepairEnv)
+	}
+	return client.EditContainer(name, map[string]string{"env": joinEnvPairs(env)})
+}
+
+func repairPluginNetwork(client *routeros.Client, name string) error {
+	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpRepair)
+	if err != nil {
+		return fmt.Errorf("skipped: %w", err)
+	}
+	defer release()
+
+	container, err := client.GetContainer(name)
+	if err != nil {
+		return err
+	}
+	if container.Interface == "" {
+		return nil
+	}
+	veth, err := client.GetVethInterface(container.Interface)
+	if err != nil {
+		return fmt.Errorf("%w; install the plugin again", err)
+	}
+
+	onBridge, err := client.BridgeMemberExists(pluginContainersBridge, veth.Name)
+	if err != nil {
+		return fmt.Errorf("failed to check %s bridge membership: %w", pluginContainersBridge, err)
+	}
+	if !onBridge {
+		if err := client.AddBridgeMember(pluginContainersBridge, veth.Name, name); err != nil {
+			return fmt.Errorf("failed to add %s to the %s bridge: %w", veth.Name, pluginContainersBridge, err)
+		}
+	}
+
+	if splitAddresses(strings.Split(veth.Address, ",")).usesExitClasses() {
+		if err := ensureExitClasses(client); err != nil {
+			return fmt.Errorf("failed to set up the containers' exit classes: %w", err)
+		}
+	}
+	return nil
+}
+
+func fetchRepairManifest(parent context.Context, name string) (*Manifest, error) {
+	ctx, cancel := context.WithTimeout(parent, pluginRepairFetchTimeout)
+	defer cancel()
+	return fetchInstallManifest(ctx, name)
+}
+
+func runManifestScript(parent context.Context, client *routeros.Client, name string, manifest *Manifest, scriptPath string) error {
+	release, err := pluginLifecycles.acquire(name, pluginLifecycleOpRepair)
+	if err != nil {
+		return fmt.Errorf("skipped: %w", err)
+	}
+	defer release()
+
+	script, err := fetchManifestScript(parent, name, manifest, scriptPath)
+	if err != nil || strings.TrimSpace(script) == "" {
+		return err
+	}
+	return runScriptAndWait(parent, client, name, script)
+}
+
+func fetchManifestScript(parent context.Context, name string, manifest *Manifest, scriptPath string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, pluginRepairFetchTimeout)
+	defer cancel()
+
+	settings := map[string]string{}
+	if manifest.SettingsSchema != "" {
+		schema, err := fetchPluginSettings(ctx, name, manifest.SettingsSchema)
+		if err != nil {
+			return "", fmt.Errorf("failed to fetch the settings schema: %w", err)
+		}
+		if settings, err = settingsDefaults(schema); err != nil {
+			return "", fmt.Errorf("failed to resolve the settings defaults: %w", err)
+		}
+	}
+
+	script, err := fetchPluginScript(ctx, name, scriptPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch %s: %w", scriptPath, err)
+	}
+	return resolveSettingsPlaceholders(script, settings), nil
 }

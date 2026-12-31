@@ -31,7 +31,7 @@ var wantExitClassRSC = []string{
 	`add action=drop comment="Exit-Class-None" disabled=no src-address=192.168.150.0/24`,
 }
 
-func rulesRSC(rules []exitClassRule) []string {
+func rulesRSC(rules []ExitClassRule) []string {
 	lines := make([]string, len(rules))
 	for i, rule := range rules {
 		lines[i] = rule.rsc()
