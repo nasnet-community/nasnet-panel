@@ -15,7 +15,7 @@ export interface AppNotification {
   /** RFC 3339 timestamp. */
   createdAt: string;
   read: boolean;
-  /** Set on the panel's own notifications; the text is translated by it. */
+  /** Names the text, which is translated by it. A plugin's codes are its own. */
   code?: string;
   params?: Record<string, string>;
   /** RFC 3339 timestamp of when the problem went away. */

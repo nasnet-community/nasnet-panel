@@ -113,7 +113,7 @@ test.describe('Notifications', () => {
     expect(calls).toContain('read-all');
   });
 
-  test('shows severity and source, and translates the notifications of the panel', async ({
+  test('shows severity and source, and translates by code', async ({
     page,
     context,
     resetMocks,
@@ -144,18 +144,21 @@ test.describe('Notifications', () => {
       {
         ...base,
         id: '2',
-        title: 'Starlink is offline',
-        source: 'nasnet-monitor',
-        sourceName: 'NASNET Monitor',
+        title: '',
+        source: 'remote-nodes',
+        sourceName: 'V2ray/Xray',
         severity: 'critical',
+        code: 'node-unreachable',
+        params: { name: 'Berlin', lng: 'fa' },
         createdAt: minutesAgo(3),
       },
       {
         ...base,
         id: '1',
-        title: 'Starlink was offline',
+        title: '',
         source: 'nasnet-monitor',
         sourceName: 'NASNET Monitor',
+        code: 'node-unreachable',
         severity: 'critical',
         createdAt: minutesAgo(4),
         resolvedAt: minutesAgo(3),
@@ -168,15 +171,20 @@ test.describe('Notifications', () => {
     await expect(row(0)).toContainText('The plugin is now on version 1.1.0.');
     await expect(row(0)).toContainText('NasNet Panel');
     await expect(row(1)).toContainText('Text of a newer panel');
+    await expect(row(2)).toContainText('Berlin cannot be reached');
     await expect(row(2)).toContainText('Critical');
-    await expect(row(2)).toContainText('NASNET Monitor');
+    await expect(row(2)).toContainText('V2ray/Xray');
+    // a plugin can't use the text of another one
+    await expect(row(3)).toContainText('Unrecognized notification');
+    await expect(row(3)).toContainText('Code: node-unreachable');
     await expect(row(3)).toContainText('Resolved');
     await expect(row(3)).not.toContainText('Critical');
 
     await page.evaluate(() => window.localStorage.setItem('nasnet-panel.language', 'fa'));
     await page.reload();
     await expect(row(0)).toContainText('افزونه NASNET Monitor به‌روزرسانی شد');
-    await expect(row(2)).toContainText('Starlink is offline');
+    await expect(row(2)).toContainText('نود Berlin در دسترس نیست');
+    await expect(row(3)).toContainText('اعلان ناشناخته');
     await expect(row(2)).toContainText('بحرانی');
   });
 

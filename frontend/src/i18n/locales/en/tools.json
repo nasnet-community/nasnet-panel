@@ -514,6 +514,62 @@
     "columns": {
       "notification": "Notification",
       "time": "Time"
+    },
+    "plugins": {
+      "nasnet-monitor": {
+        "dish-unreachable": {
+          "title": "Starlink dish is not responding",
+          "message": "The dish does not answer the router. Check that it has power and that its cable is connected."
+        }
+      },
+      "telegram-mtproto-local": {
+        "proxy-crashing": {
+          "title": "The Telegram proxy keeps crashing",
+          "message": "The proxy stops soon after each start, so people cannot connect. Open the plugin and check its log."
+        },
+        "no-domestic-link": {
+          "title": "The Telegram proxy is off",
+          "message": "The router has no domestic link, which people connect through. The proxy starts again when the link is back."
+        },
+        "cover-site-down": {
+          "title": "The cover site of the Telegram proxy does not work",
+          "message": "The site the proxy is disguised as failed its checks. If it does not recover, open the plugin and choose another one."
+        },
+        "address-changed": {
+          "title": "The address of the Telegram proxy changed",
+          "message": "Links shared before no longer work from outside. Open the plugin and share the new ones."
+        },
+        "port-changed": {
+          "title": "The port of the Telegram proxy changed",
+          "message": "Links shared before no longer work from outside. Open the plugin and share the new ones."
+        }
+      },
+      "remote-nodes": {
+        "domestic-link-down": {
+          "title": "The domestic link is down",
+          "message": "The nodes cannot be reached and people cannot connect until the router's domestic link is back."
+        },
+        "vpn-down": {
+          "title": "The VPN is down",
+          "message": "Traffic of the subscriptions leaves through the router's VPN, so they do not work until it is back."
+        },
+        "node-unreachable": {
+          "title": "{{name}} cannot be reached",
+          "message": "The node does not answer the router. Check that the server is running and that its address has not changed."
+        },
+        "tunnel-down": {
+          "title": "The tunnel to {{name}} is down",
+          "message": "The node answers, but the router's tunnel to it is not up, so its subscriptions do not work."
+        },
+        "xray-crashing": {
+          "title": "Xray keeps crashing on {{name}}",
+          "message": "Xray restarted several times in the last ten minutes, which cuts people's connections. Open the plugin to look at the node."
+        }
+      }
+    },
+    "unknown": {
+      "title": "Unrecognized notification",
+      "message": "This version of the panel does not have the text of this notification. Update the panel to see it. Code: {{code}}"
     }
   }
 }

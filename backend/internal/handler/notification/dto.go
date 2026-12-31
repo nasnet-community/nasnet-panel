@@ -11,19 +11,20 @@ type Notification struct {
 	Source     string          `json:"source"`               // "panel" or the id of the plugin
 	SourceName string          `json:"sourceName,omitempty"` // the plugin's display name
 	Severity   string          `json:"severity"`             // info, warning or critical
-	Title      string          `json:"title"`
+	Title      string          `json:"title"`                // English, and empty on a plugin's
 	Message    string          `json:"message"`
-	Code       string          `json:"code,omitempty"` // set on the panel's own, for translating them
+	Code       string          `json:"code,omitempty"` // names the text, which the frontend translates
 	Params     json.RawMessage `json:"params,omitempty" swaggertype:"object,string"`
 	CreatedAt  string          `json:"createdAt"`
 	Read       bool            `json:"read"`
 	ResolvedAt string          `json:"resolvedAt,omitempty"`
 }
 
-// CreateRequest is the request body for POST /api/plugin-api/notifications.
+// CreateRequest is the request body for POST /api/plugin-api/notifications. The panel has the text
+// of each of the plugin's codes, in every language.
 type CreateRequest struct {
-	Title    string `json:"title"`
-	Message  string `json:"message,omitempty"`
-	Severity string `json:"severity,omitempty"` // info (the default), warning or critical
-	Key      string `json:"key,omitempty"`      // names the problem, so repeats update one notification
+	Code     string            `json:"code"`
+	Params   map[string]string `json:"params,omitempty"`   // values the text needs, like a name
+	Severity string            `json:"severity,omitempty"` // info (the default), warning or critical
+	Key      string            `json:"key,omitempty"`      // names the problem, so repeats update one notification
 }

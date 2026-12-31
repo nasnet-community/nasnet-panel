@@ -88,7 +88,7 @@ func TestPluginAccess(t *testing.T) {
 	}
 	parts := strings.Split(writer, "_")
 	other := parts[0] + "_0000000000000000_" + parts[2]
-	body := `{"title":"Hello"}`
+	body := `{"code":"hello"}`
 
 	for _, tc := range []struct {
 		name, addr, method, path, token string
@@ -117,7 +117,7 @@ func TestPluginAccess(t *testing.T) {
 
 func TestForwardingHeadersDoNotOpenThePluginAPI(t *testing.T) {
 	a := newAPI(t)
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, endpoint, strings.NewReader(`{"title":"Hello"}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, endpoint, strings.NewReader(`{"code":"hello"}`))
 	req.RemoteAddr = "192.168.10.20:40000"
 	req.Header.Set(echo.HeaderXForwardedFor, "192.168.50.15")
 	req.Header.Set(echo.HeaderXRealIP, "192.168.50.15")
@@ -133,16 +133,16 @@ func TestReplacedAndRevokedTokensStopWorking(t *testing.T) {
 	a := newAPI(t)
 	old := a.token("monitor", pluginapi.PermissionNotificationsWrite)
 	current := a.token("monitor", pluginapi.PermissionNotificationsWrite)
-	if rec := a.call("POST", endpoint, old, `{"title":"x"}`); rec.Code != 401 {
+	if rec := a.call("POST", endpoint, old, `{"code":"x"}`); rec.Code != 401 {
 		t.Errorf("replaced token: got %d, want 401", rec.Code)
 	}
-	if rec := a.call("POST", endpoint, current, `{"title":"x"}`); rec.Code != 200 {
+	if rec := a.call("POST", endpoint, current, `{"code":"x"}`); rec.Code != 200 {
 		t.Errorf("current token: got %d, want 200", rec.Code)
 	}
 	if err := db.DeletePluginToken(t.Context(), a.conn, "monitor"); err != nil {
 		t.Fatal(err)
 	}
-	if rec := a.call("POST", endpoint, current, `{"title":"x"}`); rec.Code != 401 {
+	if rec := a.call("POST", endpoint, current, `{"code":"x"}`); rec.Code != 401 {
 		t.Errorf("revoked token: got %d, want 401", rec.Code)
 	}
 }
@@ -158,7 +158,7 @@ func TestPluginReadsThePanelsNotifications(t *testing.T) {
 	writer := a.token("monitor", pluginapi.PermissionNotificationsWrite)
 	reader := a.token("telegram", pluginapi.PermissionNotificationsRead)
 	// A source in the body must not let a plugin pose as the panel.
-	if rec := a.call("POST", endpoint, writer, `{"title":"Offline","severity":"critical","source":"panel"}`); rec.Code != 200 {
+	if rec := a.call("POST", endpoint, writer, `{"code":"offline","params":{"name":"dish"},"severity":"critical","source":"panel"}`); rec.Code != 200 {
 		t.Fatalf("add: %d %s", rec.Code, rec.Body)
 	}
 
@@ -175,7 +175,8 @@ func TestPluginReadsThePanelsNotifications(t *testing.T) {
 	if len(all) != 2 || all[0].Source != "panel" || string(all[0].Params) != `{"plugin":"Monitor"}` {
 		t.Fatalf("got %+v", all)
 	}
-	if all[1].Source != "monitor" || all[1].Severity != "critical" || all[1].Read {
+	if all[1].Source != "monitor" || all[1].Severity != "critical" || all[1].Read ||
+		all[1].Code != "offline" || string(all[1].Params) != `{"name":"dish"}` {
 		t.Errorf("got %+v", all[1])
 	}
 	if after := read("?after=" + all[0].ID); len(after) != 1 || after[0].ID != all[1].ID {
@@ -195,14 +196,18 @@ func TestPluginNotificationIsChecked(t *testing.T) {
 		name, body string
 		want       int
 	}{
-		{"longest Persian title", `{"title":"` + strings.Repeat("ا", 120) + `"}`, 200},
-		{"long title", `{"title":"` + strings.Repeat("ا", 121) + `"}`, 400},
-		{"long message", `{"title":"x","message":"` + strings.Repeat("a", 1001) + `"}`, 400},
-		{"blank title", `{"title":"  "}`, 400},
-		{"unknown severity", `{"title":"x","severity":"fatal"}`, 400},
-		{"bad key", `{"title":"x","key":"a/b"}`, 400},
+		{"longest Persian param", `{"code":"x","params":{"name":"` + strings.Repeat("ا", 200) + `"}}`, 200},
+		{"long param", `{"code":"x","params":{"name":"` + strings.Repeat("ا", 201) + `"}}`, 400},
+		{"bad param name", `{"code":"x","params":{"a.b":"c"}}`, 400},
+		{"param that is no text", `{"code":"x","params":{"name":{"a":"b"}}}`, 400},
+		{"many params", `{"code":"x","params":{"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":"","i":"","j":"","k":""}}`, 400},
+		{"text instead of a code", `{"title":"Hello","message":"There"}`, 400},
+		{"code of another scope", `{"code":"plugin.installed"}`, 400},
+		{"long code", `{"code":"` + strings.Repeat("a", 65) + `"}`, 400},
+		{"unknown severity", `{"code":"x","severity":"fatal"}`, 400},
+		{"bad key", `{"code":"x","key":"a/b"}`, 400},
 		{"not JSON", `{`, 400},
-		{"huge body", `{"title":"` + strings.Repeat("a", 17<<10) + `"}`, 413},
+		{"huge body", `{"code":"` + strings.Repeat("a", 17<<10) + `"}`, 413},
 	} {
 		if rec := a.call("POST", endpoint, writer, tc.body); rec.Code != tc.want {
 			t.Errorf("%s: got %d %s, want %d", tc.name, rec.Code, rec.Body, tc.want)
@@ -216,12 +221,12 @@ func TestPluginWritesAreRateLimited(t *testing.T) {
 	quiet := a.token("quiet", pluginapi.PermissionNotificationsWrite)
 	limited := false
 	for range 30 {
-		limited = limited || a.call("POST", endpoint, noisy, `{"title":"x"}`).Code == http.StatusTooManyRequests
+		limited = limited || a.call("POST", endpoint, noisy, `{"code":"x"}`).Code == http.StatusTooManyRequests
 	}
 	if !limited {
 		t.Error("30 posts in a row were all accepted")
 	}
-	if rec := a.call("POST", endpoint, quiet, `{"title":"x"}`); rec.Code != 200 {
+	if rec := a.call("POST", endpoint, quiet, `{"code":"x"}`); rec.Code != 200 {
 		t.Errorf("another plugin was limited too: %d", rec.Code)
 	}
 }
@@ -229,7 +234,7 @@ func TestPluginWritesAreRateLimited(t *testing.T) {
 func TestHugeBodyWithoutLengthIsTooLarge(t *testing.T) {
 	a := newAPI(t)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, endpoint,
-		strings.NewReader(`{"title":"`+strings.Repeat("a", 17<<10)+`"}`))
+		strings.NewReader(`{"code":"`+strings.Repeat("a", 17<<10)+`"}`))
 	req.ContentLength = -1
 	req.RemoteAddr = pluginAddr
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
