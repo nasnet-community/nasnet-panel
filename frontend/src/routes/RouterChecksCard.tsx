@@ -55,6 +55,7 @@ const PAGES: Partial<Record<FindingCode, 'config' | 'wan' | 'dns'>> = {
   'vpn.disconnected': 'wan',
   'vpn.noTraffic': 'wan',
   'dns.notAnswering': 'dns',
+  'leak.vpnTable': 'config',
 };
 
 const findingKey = (finding: CheckFinding) => `${finding.code}/${finding.link ?? ''}`;

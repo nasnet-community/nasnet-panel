@@ -123,6 +123,7 @@ func TestFixesChangeOnlyWhatTheFindingIsAbout(t *testing.T) {
 			domestic:          &wanLink{name: LinkDomestic, dhcpID: "*D2"},
 			vpns:              []vpnClient{{name: "wg1", stale: []string{"*C"}}, {name: "wg2"}},
 			disabledLeakDrops: []string{"*F1"},
+			brokenLeakDrops:   []string{"*F2"},
 			hasRefreshScript:  true,
 		}
 	}
@@ -137,7 +138,7 @@ func TestFixesChangeOnlyWhatTheFindingIsAbout(t *testing.T) {
 		started bool
 	}{
 		{"renew the Domestic address", snap(), Finding{Code: CodeWANNoAddress, Link: LinkDomestic}, []string{
-			"/ip/dhcp-client/disable =.id=*D2", "/ip/dhcp-client/enable =.id=*D2",
+			"/execute =script={/ip dhcp-client disable *D2\n:delay 1s\n/ip dhcp-client enable *D2}",
 		}, false},
 		{"use the current gateway", snap(), Finding{Code: CodeWANOldGateway, Link: LinkForeign}, []string{
 			"/ip/route/set =.id=*2 =gateway=100.99.0.1%ether1",
@@ -161,7 +162,7 @@ func TestFixesChangeOnlyWhatTheFindingIsAbout(t *testing.T) {
 			"/routing/rule/enable =.id=*R",
 		}, false},
 		{"restore the VPN server guards", snap(), Finding{Code: CodeLeakVPNServer, Link: LinkVPN}, []string{
-			"/ip/firewall/filter/enable =.id=*F1", "/system/script/run =number=VPNE-Refresh",
+			"/ip/firewall/filter/remove =.id=*F2", "/ip/firewall/filter/enable =.id=*F1", "/system/script/run =number=VPNE-Refresh",
 		}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -72,7 +72,7 @@ func HandleRunChecks(c echo.Context) error {
 // @Router /api/diag/checks/fix [post].
 func HandleFixFinding(c echo.Context) error {
 	var request FixFindingRequest
-	if err := c.Bind(&request); err != nil || request.Code == "" {
+	if err := c.Bind(&request); err != nil || !troubleshoot.Known(request.Code, request.Link) {
 		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid request", err)
 	}
 	client, err := common.GetRouterOSClient(c)

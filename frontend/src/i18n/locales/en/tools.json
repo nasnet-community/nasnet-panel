@@ -176,6 +176,10 @@
           }
         },
         "leak": {
+          "vpnTable": {
+            "title": "The VPN routing table is missing",
+            "description": "Without it, the router cannot keep VPN traffic inside the VPN. Run the setup wizard again to restore it."
+          },
           "vpnRouting": {
             "title": "VPN traffic can leave outside the VPN",
             "description": "The rule that keeps VPN traffic inside the VPN is missing. The fix restores it."

@@ -37,6 +37,12 @@ func applyFix(client *routeros.Client, snap *snapshot, finding *Finding) (starte
 	case CodeLeakDNS:
 		return false, failover.SyncResolverGuards(client)
 	case CodeLeakVPNServer:
+		// The script only adds a rule when none has its comment.
+		for _, id := range snap.brokenLeakDrops {
+			if _, err := client.Remove("/ip/firewall/filter", "=.id="+id); err != nil {
+				return false, fmt.Errorf("failed to remove a VPN leak rule that blocks nothing: %w", err)
+			}
+		}
 		for _, id := range snap.disabledLeakDrops {
 			if _, err := client.Enable("/ip/firewall/filter", id); err != nil {
 				return false, fmt.Errorf("failed to enable a VPN leak rule: %w", err)
@@ -47,13 +53,12 @@ func applyFix(client *routeros.Client, snap *snapshot, finding *Finding) (starte
 	return false, ErrNoFix
 }
 
-// renewAddress asks the provider for a new address by restarting the DHCP client.
+// renewAddress asks the provider for a new address by restarting the DHCP client. The router does it on its
+// own, so losing the connection halfway can't leave the client off.
 func renewAddress(client *routeros.Client, dhcpID string) error {
-	if _, err := client.Disable("/ip/dhcp-client", dhcpID); err != nil {
-		return fmt.Errorf("failed to stop the DHCP client: %w", err)
-	}
-	if _, err := client.Enable("/ip/dhcp-client", dhcpID); err != nil {
-		return fmt.Errorf("failed to start the DHCP client: %w", err)
+	script := fmt.Sprintf("/ip dhcp-client disable %[1]s\n:delay 1s\n/ip dhcp-client enable %[1]s", dhcpID)
+	if err := client.ExecuteScriptString(script); err != nil {
+		return fmt.Errorf("failed to restart the DHCP client: %w", err)
 	}
 	return nil
 }
