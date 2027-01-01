@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -75,7 +76,7 @@ type snapshot struct {
 
 	clock answer
 
-	dns map[string]answer // by link
+	dns map[string]answer // by link, for the links that have probes
 
 	domesticListSize    int
 	domesticListLoading bool
@@ -86,6 +87,7 @@ type snapshot struct {
 	unguardedDNS      []string
 	missingLeakDrops  []string
 	disabledLeakDrops []string // .id
+	brokenLeakDrops   []string // the .id of each rule that has the comment but does not block the connections
 	hasRefreshScript  bool
 }
 
@@ -357,17 +359,25 @@ func (c *collector) readVPNs(snap *snapshot) error {
 	vpns = append(vpns, wireGuards...)
 	snap.vpns = vpns
 
+	// Servers that share an address also share a route, which only has the name of one of them.
 	routed := map[string]bool{}
 	for _, route := range c.routes {
 		if isEndpointRoute(route) {
 			routed[strings.TrimPrefix(route["comment"], vpnEndpointComment)] = true
+			routed[strings.TrimSuffix(route["dst-address"], "/32")] = true
 		}
 	}
 	foreignDown := snap.foreign == nil || !snap.foreign.running || snap.foreign.address == "" || snap.foreign.internet == fails
 	for i := range snap.vpns {
 		vpn := &snap.vpns[i]
 		vpn.server = strings.TrimSpace(strings.TrimSuffix(vpn.server, "@VRF-TunnelEnds"))
-		vpn.routed = routed[vpn.server]
+		if vpn.routed = routed[vpn.server]; !vpn.routed && net.ParseIP(vpn.server) == nil {
+			addresses, err := c.cachedAddresses(vpn.server)
+			if err != nil {
+				return err
+			}
+			vpn.routed = slices.ContainsFunc(addresses, func(ip string) bool { return routed[ip] })
+		}
 		if vpn.pending || foreignDown {
 			continue
 		}
@@ -382,6 +392,31 @@ func (c *collector) readVPNs(snap *snapshot) error {
 		}
 	}
 	return nil
+}
+
+// cachedAddresses returns the addresses the router's DNS cache holds for a name, also behind aliases.
+func (c *collector) cachedAddresses(name string) ([]string, error) {
+	var addresses []string
+	for range maxDNSAliases {
+		entries, err := c.router.GetAll("/ip/dns/cache", "?=name="+name)
+		if err != nil {
+			return nil, fmt.Errorf("failed to look up a VPN server in the DNS cache: %w", err)
+		}
+		alias := ""
+		for _, entry := range entries {
+			switch entry["type"] {
+			case "A":
+				addresses = append(addresses, entry["data"])
+			case "CNAME":
+				alias = strings.TrimSuffix(entry["data"], ".")
+			}
+		}
+		if alias == "" {
+			break
+		}
+		name = alias
+	}
+	return addresses, nil
 }
 
 func (c *collector) readWireGuards(tunnels, pending map[string]bool) ([]vpnClient, error) {
@@ -484,8 +519,12 @@ func (c *collector) readDNS(snap *snapshot) error {
 		case routeros.NetwatchStatusUp:
 			snap.dns[link] = works
 		case routeros.NetwatchStatusDown:
-			if snap.dns[link] != works {
+			if _, probed := snap.dns[link]; !probed {
 				snap.dns[link] = fails
+			}
+		default:
+			if snap.dns[link] != works {
+				snap.dns[link] = unknown
 			}
 		}
 	}
@@ -531,7 +570,8 @@ func (c *collector) readLeakGuards(snap *snapshot) error {
 		return fmt.Errorf("failed to list the routing rules: %w", err)
 	}
 	for _, rule := range rules {
-		if rule["routing-mark"] != vpnRoutingMark || rule["table"] != vpnRoutingMark || rule["action"] != lookupOnlyAction {
+		if rule["routing-mark"] != vpnRoutingMark || rule["table"] != vpnRoutingMark || rule["action"] != lookupOnlyAction ||
+			narrowed(rule, "src-address", "dst-address", "interface", "min-prefix") {
 			continue
 		}
 		if rule["disabled"] == yes {
@@ -562,6 +602,31 @@ func (c *collector) readLeakGuards(snap *snapshot) error {
 	return c.readLeakDrops(snap)
 }
 
+// narrowed tells whether a rule only covers a part of the traffic because one of the fields is set.
+func narrowed(rule row, fields ...string) bool {
+	return slices.ContainsFunc(fields, func(field string) bool { return rule[field] != "" })
+}
+
+// dropsLeaks tells whether a firewall rule keeps the connections its comment names off the Domestic link. The
+// WireGuard ports are left out, as the router itself updates them every few minutes.
+func dropsLeaks(rule row) bool {
+	if rule["action"] != "drop" || rule["protocol"] != "udp" || rule["out-interface-list"] != domesticWANList ||
+		narrowed(rule, "src-address", "dst-address", "src-address-list", "dst-address-list", "out-interface") {
+		return false
+	}
+	if rule["comment"] == leakDropWireGuard {
+		return true
+	}
+	if state := rule["connection-state"]; state != "" && !slices.Contains(strings.Split(state, ","), "new") {
+		return false
+	}
+	ports := strings.Split(rule["dst-port"], ",")
+	if rule["comment"] == leakDropL2TP {
+		return slices.Contains(ports, "1701")
+	}
+	return slices.Contains(ports, "500") && slices.Contains(ports, "4500")
+}
+
 func (c *collector) readLeakDrops(snap *snapshot) error {
 	if snap.domestic == nil {
 		return nil
@@ -586,14 +651,17 @@ func (c *collector) readLeakDrops(snap *snapshot) error {
 		if !needed[comment] {
 			continue
 		}
-		enabled, disabledID := false, ""
+		enabled, disabledID, broken := false, "", []string(nil)
 		for _, rule := range rules {
 			if rule["comment"] != comment {
 				continue
 			}
-			if rule["disabled"] == yes {
+			switch {
+			case !dropsLeaks(rule):
+				broken = append(broken, rule[".id"])
+			case rule["disabled"] == yes:
 				disabledID = rule[".id"]
-			} else {
+			default:
 				enabled = true
 			}
 		}
@@ -601,6 +669,7 @@ func (c *collector) readLeakDrops(snap *snapshot) error {
 			continue
 		}
 		snap.missingLeakDrops = append(snap.missingLeakDrops, strings.TrimPrefix(comment, "VPN leak drop "))
+		snap.brokenLeakDrops = append(snap.brokenLeakDrops, broken...)
 		if disabledID != "" {
 			snap.disabledLeakDrops = append(snap.disabledLeakDrops, disabledID)
 		}

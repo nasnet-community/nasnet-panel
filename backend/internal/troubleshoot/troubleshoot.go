@@ -40,6 +40,8 @@ type CheckResult struct {
 type Report struct {
 	Checks   []CheckResult `json:"checks"`
 	Findings []Finding     `json:"findings"`
+
+	results map[string]string // the status of each part, and of each link within it
 }
 
 // Outcome is the result of a fix. Started tells that it keeps running on the router, so it is too early to
@@ -62,10 +64,26 @@ func (r *Report) find(code, link string) *Finding {
 	return nil
 }
 
-func (r *Report) settled(check string) bool {
-	return slices.ContainsFunc(r.Checks, func(result CheckResult) bool {
-		return result.Name == check && (result.Status == StatusOK || result.Status == StatusProblem)
-	})
+// solved tells whether the report proves that a finding is gone. It proves nothing when that part was not
+// reached for the link, as after its cable was unplugged, or gave no clear result.
+func (r *Report) solved(code, link string) bool {
+	if r.find(code, link) != nil {
+		return false
+	}
+	status := r.results[resultKey(findingKinds[code].check, link)]
+	return status == StatusOK || status == StatusProblem
+}
+
+func resultKey(check, link string) string {
+	if link == "" {
+		return check
+	}
+	return check + "/" + link
+}
+
+// Known tells whether the check can return a finding with the code and link.
+func Known(code, link string) bool {
+	return slices.Contains(findingKinds[code].links, link)
 }
 
 // Run checks the router. It reads the configuration and sends test pings, and changes nothing.
@@ -78,7 +96,7 @@ func Run(ctx context.Context, client *routeros.Client) (*Report, error) {
 }
 
 // Repair fixes the finding with the code and link, then checks the router again until the finding is gone
-// or the time for it is over. The finding has to exist now: one that is already gone counts as fixed.
+// or the time for it is over. A finding that is already gone counts as fixed when this check proves it.
 func Repair(ctx context.Context, client *routeros.Client, code, link string) (*Outcome, error) {
 	snap, err := collect(ctx, client, sntp.Query)
 	if err != nil {
@@ -87,7 +105,7 @@ func Repair(ctx context.Context, client *routeros.Client, code, link string) (*O
 	report := evaluate(snap)
 	finding := report.find(code, link)
 	if finding == nil {
-		return &Outcome{Fixed: true, Report: report}, nil
+		return &Outcome{Fixed: report.solved(code, link), Report: report}, nil
 	}
 	if finding.Fix == nil {
 		return nil, ErrNoFix
@@ -101,7 +119,6 @@ func Repair(ctx context.Context, client *routeros.Client, code, link string) (*O
 		return &Outcome{Started: true, Report: report}, nil
 	}
 
-	check := finding.Check
 	deadline := time.Now().Add(fixVerifyTime)
 	for {
 		select {
@@ -113,7 +130,7 @@ func Repair(ctx context.Context, client *routeros.Client, code, link string) (*O
 		if err != nil {
 			return nil, err
 		}
-		if report.find(code, link) == nil && report.settled(check) {
+		if report.solved(code, link) {
 			return &Outcome{Fixed: true, Report: report}, nil
 		}
 		if time.Now().After(deadline) {

@@ -142,8 +142,14 @@ func healthyRouter() *fakeRouter {
 			"/routing/table": {{"name": "to-VPN"}},
 			"/routing/rule":  {{".id": "*R", "routing-mark": "to-VPN", "table": "to-VPN", "action": "lookup-only-in-table"}},
 			"/ip/firewall/filter": {
-				{".id": "*F1", "chain": "output", "comment": "VPN leak drop L2TP"},
-				{".id": "*F2", "chain": "output", "comment": "VPN leak drop WireGuard"},
+				{
+					".id": "*F1", "chain": "output", "comment": "VPN leak drop L2TP", "action": "drop", "protocol": "udp",
+					"dst-port": "1701", "connection-state": "new", "out-interface-list": "Domestic-WAN",
+				},
+				{
+					".id": "*F2", "chain": "output", "comment": "VPN leak drop WireGuard", "action": "drop", "protocol": "udp",
+					"src-port": "13231", "out-interface-list": "Domestic-WAN",
+				},
 			},
 		},
 		alive: map[string]bool{
@@ -272,6 +278,25 @@ func TestFindings(t *testing.T) {
 			r.remove("/ip/route", ".id", "*9")
 			r.remove("/ip/firewall/filter", ".id", "*F2")
 		}, []string{"leak.vpnRouting/vpn", "leak.dns/vpn", "leak.vpnServer/vpn"}},
+		{"leak guards that were narrowed", func(r *fakeRouter) {
+			r.set("/routing/rule", ".id", "*R", "src-address", "192.168.40.10/32")
+			r.set("/ip/firewall/filter", ".id", "*F1", "dst-port", "1702")
+			r.set("/ip/firewall/filter", ".id", "*F2", "action", "accept")
+		}, []string{"leak.vpnRouting/vpn", "leak.vpnServer/vpn"}},
+		{"missing VPN table does not hide the other guards", func(r *fakeRouter) {
+			r.tables["/routing/table"] = nil
+			r.remove("/ip/route", ".id", "*9")
+			r.remove("/ip/firewall/filter", ".id", "*F2")
+		}, []string{"leak.vpnTable/vpn", "leak.dns/vpn", "leak.vpnServer/vpn"}},
+		{"VPN server that shares the address of another", func(r *fakeRouter) {
+			r.set("/interface/l2tp-client", "name", "l2tp1", "connect-to", "alias.example")
+			r.set("/interface/l2tp-client", "name", "l2tp1", "running", "false")
+			r.tables["/ip/dns/cache"] = []row{
+				{"name": "alias.example", "type": "CNAME", "data": "l2tp.example."},
+				{"name": "l2tp.example", "type": "A", "data": "203.0.113.6"},
+			}
+			r.dead("1.1.1.1%l2tp1")
+		}, []string{"vpn.disconnected/vpn"}},
 		{"not configured", func(r *fakeRouter) {
 			r.tables = map[string][]row{"/interface": {{"name": "ether1"}}}
 		}, []string{"router.notConfigured"}},
@@ -280,8 +305,14 @@ func TestFindings(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			router := healthyRouter()
 			test.breakIt(router)
-			if _, report := check(t, router, noTime); !slices.Equal(codes(report), test.want) {
+			_, report := check(t, router, noTime)
+			if !slices.Equal(codes(report), test.want) {
 				t.Errorf("found %v, want %v", codes(report), test.want)
+			}
+			for _, finding := range report.Findings {
+				if !Known(finding.Code, finding.Link) || findingKinds[finding.Code].check != finding.Check {
+					t.Errorf("%s/%s from %s can't be fixed by the handler", finding.Code, finding.Link, finding.Check)
+				}
 			}
 		})
 	}
@@ -408,5 +439,91 @@ func TestLeakDropFixNeedsTheRefreshScript(t *testing.T) {
 	_, report := check(t, router, noTime)
 	if finding := report.find(CodeLeakVPNServer, LinkVPN); finding == nil || finding.Fix != nil || !slices.Equal(finding.Items, []string{"L2TP"}) {
 		t.Errorf("got %+v", finding)
+	}
+}
+
+func TestRulesThatBlockNothingAreReplaced(t *testing.T) {
+	router := healthyRouter()
+	router.set("/ip/firewall/filter", ".id", "*F1", "disabled", "true")
+	router.set("/ip/firewall/filter", ".id", "*F2", "action", "accept")
+	router.set("/routing/rule", ".id", "*R", "disabled", "true")
+	router.set("/routing/rule", ".id", "*R", "interface", "ether5")
+	snap, _ := check(t, router, noTime)
+	if !slices.Equal(snap.disabledLeakDrops, []string{"*F1"}) || !slices.Equal(snap.brokenLeakDrops, []string{"*F2"}) {
+		t.Errorf("turns on %v and removes %v", snap.disabledLeakDrops, snap.brokenLeakDrops)
+	}
+	if snap.vpnRuleID != "" {
+		t.Error("the fix would turn a narrowed routing rule back on")
+	}
+}
+
+func TestWaitingVPNClientNeedsTheRefreshScript(t *testing.T) {
+	router := healthyRouter()
+	router.tables["/interface/list/member"] = append(router.tables["/interface/list/member"], row{"list": "VPNE-Pending", "interface": "wg1"})
+	router.set("/interface/wireguard", "name", "wg1", "disabled", "true")
+	for _, scripts := range [][]row{{{"name": "VPNE-Refresh"}}, nil} {
+		router.tables["/system/script"] = scripts
+		_, report := check(t, router, noTime)
+		if finding := report.find(CodeVPNNotRouted, LinkVPN); finding == nil || (finding.Fix != nil) != (scripts != nil) {
+			t.Errorf("with the scripts %v: got %+v", scripts, finding)
+		}
+	}
+}
+
+func TestDNSIsUnknownUntilAProbeReports(t *testing.T) {
+	router := healthyRouter()
+	for _, probe := range []string{"VPN-Primary", "VPN-Backup1"} {
+		router.set("/tool/netwatch", "comment", "Failover DNS probe "+probe, "status", "down")
+	}
+	router.set("/tool/netwatch", "comment", "Failover DNS probe VPN-Backup2", "status", "unknown")
+	if _, report := check(t, router, noTime); status(report, CheckDNS) != StatusUnknown || len(report.Findings) != 0 {
+		t.Errorf("DNS is %s with %v", status(report, CheckDNS), codes(report))
+	}
+	router.tables["/tool/netwatch"] = nil
+	if _, report := check(t, router, noTime); status(report, CheckDNS) != StatusSkipped {
+		t.Errorf("DNS without probes is %s", status(report, CheckDNS))
+	}
+}
+
+func TestHiddenFindingIsNotSolved(t *testing.T) {
+	router := healthyRouter()
+	_, report := check(t, router, noTime)
+	for code, kind := range findingKinds {
+		for _, link := range kind.links {
+			if code != CodeNotConfigured && !report.solved(code, link) {
+				t.Errorf("%s/%s is not solved on a healthy router", code, link)
+			}
+		}
+	}
+
+	router.remove("/ip/address", "interface", "ether1")
+	if _, report = check(t, router, noTime); report.solved(CodeWANNoAddress, LinkForeign) {
+		t.Error("a missing address counts as solved")
+	}
+	router.set("/interface", "name", "ether1", "running", "false")
+	_, report = check(t, router, noTime)
+	if report.solved(CodeWANNoAddress, LinkForeign) {
+		t.Error("the address counts as solved after the cable was unplugged")
+	}
+	if !report.solved(CodeWANNoAddress, LinkDomestic) {
+		t.Error("the other link is not solved")
+	}
+}
+
+func TestEveryFindingIsKnown(t *testing.T) {
+	for code, kind := range findingKinds {
+		for _, link := range kind.links {
+			if !Known(code, link) {
+				t.Errorf("%s/%s is not known", code, link)
+			}
+		}
+	}
+	for _, request := range [][2]string{
+		{"", ""}, {"unknown", ""}, {"unknown", LinkForeign}, {CodeWANNoAddress, ""}, {CodeWANNoAddress, "invalid"},
+		{CodeWANNoAddress, LinkVPN}, {CodeClockWrong, LinkForeign},
+	} {
+		if Known(request[0], request[1]) {
+			t.Errorf("%q is known", request)
+		}
 	}
 }
