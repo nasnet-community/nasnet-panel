@@ -116,6 +116,9 @@ linters:
       - path: internal/scanner
         linters:
           - misspell
+      - path: internal/troubleshoot
+        linters:
+          - misspell
       - path: pkg/utils
         linters:
           - misspell

@@ -578,7 +578,21 @@ func resolverRoutes(client *routeros.Client) ([]resolverTarget, error) {
 	if err != nil {
 		return nil, err
 	}
+	return resolverTargets(forwarders), nil
+}
 
+// ResolverAddresses returns the addresses of the VPN resolvers, each of which needs a blackhole route as a
+// guard: the default ones and those the DNS forwarders hold now.
+func ResolverAddresses(forwarders []routeros.DNSForwarder) []string {
+	targets := resolverTargets(forwarders)
+	addresses := make([]string, 0, len(targets))
+	for _, target := range targets {
+		addresses = append(addresses, strings.TrimSuffix(target.Dst, "/32"))
+	}
+	return addresses
+}
+
+func resolverTargets(forwarders []routeros.DNSForwarder) []resolverTarget {
 	targets := make([]resolverTarget, 0, 2*len(ResolverNames))
 	seen := make(map[string]bool, 2*len(ResolverNames))
 	add := func(address, name string) {
@@ -600,7 +614,7 @@ func resolverRoutes(client *routeros.Client) ([]resolverTarget, error) {
 			}
 		}
 	}
-	return targets, nil
+	return targets
 }
 
 // SyncResolvers gives every failover client a resolver route for each VPN resolver address, at the

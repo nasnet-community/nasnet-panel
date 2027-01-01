@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type SystemInfo struct {
@@ -289,22 +290,22 @@ func (c *Client) GetNTPConfig() (*NTPConfig, error) {
 }
 
 // RestartNTPClient disables and enables the NTP client, which makes it synchronize again. When the client
-// has no server of its own, it is given defaultServers.
+// has no server of its own, it is given defaultServers. The router does it on its own, so losing the
+// connection halfway can't leave the client off.
 func (c *Client) RestartNTPClient(defaultServers []string) error {
 	result, err := c.GetFirst("/system/ntp/client")
 	if err != nil {
 		return fmt.Errorf("failed to get NTP config: %w", err)
 	}
-	enable := []string{"=enabled=yes"}
 	if result["servers"] == "" {
-		enable = append(enable, "=servers="+strings.Join(defaultServers, ","))
+		if _, err := c.Set("/system/ntp/client", "=servers="+strings.Join(defaultServers, ",")); err != nil {
+			return fmt.Errorf("failed to set the NTP servers: %w", err)
+		}
 	}
 
-	if _, err := c.Set("/system/ntp/client", "=enabled=no"); err != nil {
-		return fmt.Errorf("failed to disable the NTP client: %w", err)
-	}
-	if _, err := c.Set("/system/ntp/client", enable...); err != nil {
-		return fmt.Errorf("failed to enable the NTP client: %w", err)
+	script := "/system ntp client set enabled=no\n/system ntp client set enabled=yes"
+	if err := c.ExecuteScriptString(script); err != nil {
+		return fmt.Errorf("failed to restart the NTP client: %w", err)
 	}
 	return nil
 }
@@ -354,6 +355,15 @@ func (c *Client) GetClockInfo() (*ClockInfo, error) {
 		DstActive: parseRouterOSBool(result["dst-active"]),
 		GmtOffset: result["gmt-offset"],
 	}, nil
+}
+
+// OffsetFrom returns how far the router's clock is ahead of trueTime.
+func (clock *ClockInfo) OffsetFrom(trueTime time.Time) (time.Duration, error) {
+	routerTime, err := time.Parse("2006-01-02 15:04:05 -07:00", clock.Date+" "+clock.Time+" "+clock.GmtOffset)
+	if err != nil {
+		return 0, fmt.Errorf("failed to read the router clock: %w", err)
+	}
+	return routerTime.Sub(trueTime), nil
 }
 
 func (c *Client) SetSystemClock(date string, time string) error {

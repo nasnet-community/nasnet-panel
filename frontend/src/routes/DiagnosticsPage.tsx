@@ -28,6 +28,7 @@ import {
 import { cn } from '@nasnet-community/ui';
 import { CableTestCard } from './CableTestCard';
 import { ConnectionEventsCard } from './ConnectionEventsCard';
+import { RouterChecksCard } from './RouterChecksCard';
 import { userGuideUrl } from './help/links';
 import { useLanguage } from '../state/LanguageContext';
 import {
@@ -273,6 +274,7 @@ export function DiagnosticsPage() {
 
   return (
     <Stack>
+      <RouterChecksCard key={id} creds={creds} routerId={id} />
       <Card>
         <Stack>
           <div className="overflow-x-auto pb-1 max-[640px]:overflow-x-visible max-[640px]:pb-0">
