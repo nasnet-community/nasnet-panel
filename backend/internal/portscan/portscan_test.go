@@ -242,17 +242,29 @@ func TestEnablePutsTheRulesFirst(t *testing.T) {
 }
 
 func TestStatusReportsAChangedRule(t *testing.T) {
-	router, client := newFakeRouter(t)
-	if err := Enable(client); err != nil {
-		t.Fatal(err)
-	}
-	rows := router.menus[filterMenu]
-	if len(rows) < 3 {
-		t.Fatalf("rules are %v", comments(rows))
-	}
-	rows[2]["disabled"] = "true"
-	if enabled, partial, err := Status(client); err != nil || enabled || !partial {
-		t.Errorf("status is %v, %v, %v", enabled, partial, err)
+	for _, test := range []struct{ rule, key, value string }{
+		{"block internet forward", "disabled", "true"},
+		{"block home input", "action", "accept"},
+		{"block home input", "src-address-list", ""},
+		{"block internet input", "in-interface-list", "LAN"},
+		{"detect internet", "action", "passthrough"},
+		{"detect home", "psd", ""},
+		{"detect home", "address-list", "other"},
+	} {
+		t.Run(test.rule+" "+test.key, func(t *testing.T) {
+			router, client := newFakeRouter(t)
+			if err := Enable(client); err != nil {
+				t.Fatal(err)
+			}
+			for _, row := range router.menus[filterMenu] {
+				if row["comment"] == ruleCommentPrefix+test.rule {
+					row[test.key] = test.value
+				}
+			}
+			if enabled, partial, err := Status(client); err != nil || enabled || !partial {
+				t.Errorf("status is %v, %v, %v", enabled, partial, err)
+			}
+		})
 	}
 }
 

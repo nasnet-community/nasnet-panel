@@ -139,6 +139,19 @@ test.describe('Port scan protection', () => {
     expect(calls).toEqual(['unblock *3']);
   });
 
+  test('sorts the time left by its length', async ({ page }) => {
+    const timeouts = ['2h', '59m10s', '23h5m'];
+    await mockPortScan(page, {
+      enabled: true,
+      blocked: scanners.map((entry, i) => ({ ...entry, timeout: timeouts[i] })),
+    });
+    await page.goto(`/router/${ROUTER_ID}/firewall`);
+
+    const card = page.getByTestId('port-scan-blocked');
+    await card.getByRole('columnheader', { name: 'Time left' }).getByRole('button').click();
+    await expect(card.locator('tbody tr td:nth-child(4)')).toHaveText(['59m10s', '2h', '23h5m']);
+  });
+
   test('says on the Security page when protection is off', async ({ page }) => {
     await mockPortScan(page);
     await page.goto(`/router/${ROUTER_ID}/firewall`);

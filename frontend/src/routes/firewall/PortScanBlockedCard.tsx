@@ -11,6 +11,7 @@ import {
   DataTable,
   type DataTableColumn,
   Inline,
+  parseRouterOSDuration,
   Tooltip,
   useToast,
 } from '@nasnet/ui';
@@ -136,6 +137,7 @@ export function PortScanBlockedCard({ creds, onOpenSettings }: Props) {
       key: 'timeout',
       header: t('firewall.portScan.columns.timeout'),
       render: (row) => <bdi dir="ltr">{row.timeout ?? '—'}</bdi>,
+      sortValue: (row) => parseRouterOSDuration(row.timeout) ?? row.timeout,
     },
     {
       key: 'actions',

@@ -83,22 +83,41 @@ func rules() []routeros.FirewallRuleConfig {
 	return configs
 }
 
-// Status reports whether every rule is on the router and enabled, and whether only some are.
+// Status reports whether every rule is active on the router and does what it should, and whether only
+// some do. Rules that were all turned off count as off.
 func Status(client *routeros.Client) (enabled, partial bool, err error) {
 	existing, err := client.ListFirewallFilterRules()
 	if err != nil {
 		return false, false, err
 	}
 	wanted := rules()
-	active := 0
+	active, intact := 0, 0
 	for i := range wanted {
-		if slices.ContainsFunc(existing, func(r routeros.FirewallFilterRule) bool {
+		at := slices.IndexFunc(existing, func(r routeros.FirewallFilterRule) bool {
 			return r.Comment == wanted[i].Comment && !r.Disabled
-		}) {
-			active++
+		})
+		if at < 0 {
+			continue
+		}
+		active++
+		if unchanged(&existing[at], &wanted[i]) {
+			intact++
 		}
 	}
-	return active == len(wanted), active > 0 && active < len(wanted), nil
+	return intact == len(wanted), active > 0 && intact < len(wanted), nil
+}
+
+// unchanged compares the fields that decide what a rule does. The scan threshold only has to be there,
+// as another one still detects scans, while without one the rule would block every new connection.
+func unchanged(rule *routeros.FirewallFilterRule, wanted *routeros.FirewallRuleConfig) bool {
+	return rule.Chain == wanted.Chain &&
+		rule.Action == wanted.Action &&
+		rule.Protocol == wanted.Protocol &&
+		rule.ConnectionState == wanted.ConnectionState &&
+		rule.InInterfaceList == wanted.InInterfaceList &&
+		rule.SrcAddressList == wanted.SrcAddressList &&
+		rule.AddressList == wanted.AddressList &&
+		(rule.PSD == "") == (wanted.PSD == "")
 }
 
 // Enable puts the rules at the top of the firewall, replacing any that are already there. When it
