@@ -322,14 +322,25 @@ func runReconfig(ctx context.Context, job *reconfigJob, client *routeros.Client,
 	}
 	job.update("Applying the base configuration", reconfigBaseStart)
 
-	// Until the script is done, since it rewrites the exit classes.
-	release := plugin.HoldExitClasses()
+	// Until the script is done, since it saves a backup and rewrites the exit classes.
+	waitCtx, cancel := context.WithTimeout(ctx, reconfigBackupWait)
+	releaseBackup, err := backup.WaitHold(waitCtx, creds.RouterOSHost)
+	cancel()
+	if err != nil {
+		job.fail(err.Error())
+		return
+	}
+	releaseExitClasses := plugin.HoldExitClasses()
+	release := func() {
+		releaseExitClasses()
+		releaseBackup()
+	}
 	if message, err := startBaseConfigScript(client, creds, rendered); err != nil {
 		release()
 		job.fail(message + ": " + err.Error())
 		return
 	}
-	err := waitForBaseConfig(ctx, job, client)
+	err = waitForBaseConfig(ctx, job, client)
 	release()
 	if err != nil {
 		job.fail(err.Error())

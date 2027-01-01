@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -151,4 +152,52 @@ func TestParseKeep(t *testing.T) {
 			t.Errorf("parseKeep(%q) = %d, want %d", value, got, want)
 		}
 	}
+}
+
+// Another operation can remove the backup a prune was for before the prune runs.
+func TestPruneKeepsTheLimitWhenTheNewestIsGone(t *testing.T) {
+	for keep, want := range map[int]int{1: 1, 2: 2, 3: 2} {
+		router := &fakeRouter{files: []string{"auto_2026-12-03_10-00-00.backup", "auto_2026-12-02_10-00-00.backup"}}
+		Prune(router, "gone", "auto_2026-12-01_10-00-00", keep)
+		if len(router.files) != want || router.files[0] != "auto_2026-12-03_10-00-00.backup" {
+			t.Errorf("keep %d left %v", keep, router.files)
+		}
+	}
+}
+
+func TestHoldIsReleasedOnce(t *testing.T) {
+	release, err := Hold("script")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var conflict *ConflictError
+	if _, err := Hold("script"); !errors.As(err, &conflict) {
+		t.Errorf("got %v", err)
+	}
+	release()
+	if running := Begin("script", OperationRestore); running != "" {
+		t.Fatalf("%s still holds the router", running)
+	}
+	defer End("script")
+	release()
+	if running := Begin("script", OperationDelete); running != OperationRestore {
+		t.Errorf("a second release freed the router, %q is running", running)
+	}
+}
+
+func TestWaitHold(t *testing.T) {
+	Begin("wait", OperationBackup)
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	var conflict *ConflictError
+	if _, err := WaitHold(ended, "wait"); !errors.As(err, &conflict) {
+		t.Errorf("got %v", err)
+	}
+
+	time.AfterFunc(20*time.Millisecond, func() { End("wait") })
+	release, err := WaitHold(t.Context(), "wait")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
 }

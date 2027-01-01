@@ -85,7 +85,7 @@ func DatabaseForClient(ctx context.Context, client *routeros.Client) (*sqlx.DB, 
 
 // ResetDatabaseForClient replaces the database of the router the client is connected to with a
 // new one, which holds the router's configuration with cfg on top, and of the old only the
-// notifications and plugin tokens. When it fails, the old database stays as it was.
+// notifications, plugin tokens and number of automatic backups to keep. When it fails, the old database stays as it was.
 func ResetDatabaseForClient(ctx context.Context, client *routeros.Client, cfg *db.Config) error {
 	systemID, err := client.GetSystemID()
 	if err != nil {

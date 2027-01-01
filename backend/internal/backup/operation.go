@@ -1,8 +1,10 @@
 package backup
 
 import (
+	"context"
 	"fmt"
 	"sync"
+	"time"
 )
 
 // Operation is work on the backups of a router. Only one runs per router at a time.
@@ -46,4 +48,34 @@ func End(host string) {
 	operationsGuard.Lock()
 	defer operationsGuard.Unlock()
 	delete(operations, host)
+}
+
+// Hold claims the router at host for a backup made by a script that runs on the router. The caller
+// calls release when the script has ended; calling it more than once is fine. It returns a
+// *ConflictError when another operation is running there.
+func Hold(host string) (release func(), err error) {
+	if running := Begin(host, OperationBackup); running != "" {
+		return nil, &ConflictError{Running: running}
+	}
+	var once sync.Once
+	return func() { once.Do(func() { End(host) }) }, nil
+}
+
+const holdRetryInterval = 500 * time.Millisecond
+
+// WaitHold is Hold, but waits until ctx ends for the running operation to finish.
+func WaitHold(ctx context.Context, host string) (release func(), err error) {
+	ticker := time.NewTicker(holdRetryInterval)
+	defer ticker.Stop()
+	for {
+		release, err := Hold(host)
+		if err == nil {
+			return release, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-ticker.C:
+		}
+	}
 }

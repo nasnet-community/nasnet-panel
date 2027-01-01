@@ -315,7 +315,16 @@ func HandleFinalizeWizard(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to render template", err)
 	}
 
-	release := plugin.HoldExitClasses()
+	// Until the script is done, since it saves a backup.
+	releaseBackup, err := backup.Hold(creds.RouterOSHost)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusConflict, "Another backup operation is in progress", err)
+	}
+	releaseExitClasses := plugin.HoldExitClasses()
+	release := func() {
+		releaseExitClasses()
+		releaseBackup()
+	}
 	if message, err := startBaseConfigScript(client, creds, rendered); err != nil {
 		release()
 		return common.ErrorResponse(c, http.StatusInternalServerError, message, err)

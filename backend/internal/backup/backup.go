@@ -20,7 +20,7 @@ import (
 const FileTimeLayout = "2006-01-02_15-04-05"
 
 // SettingKeyKeep is the app setting for how many automatic backups stay on the router.
-const SettingKeyKeep = "auto_backup_keep"
+const SettingKeyKeep = db.SettingKeyAutoBackupKeep
 
 const (
 	automaticPrefix = "auto_"
@@ -104,19 +104,23 @@ func removeOld(router Router, newest string, keep int) error {
 	}
 
 	var old []string
+	left := keep
 	for i := range files {
 		name := strings.TrimSuffix(strings.TrimPrefix(files[i].Name, routeros.NasnetBackupsDir+"/"), fileExtension)
-		if isAutomatic(name) && name != newest {
+		switch {
+		case name == newest:
+			left--
+		case isAutomatic(name):
 			old = append(old, name)
 		}
 	}
-	// The files come newest first, and the newest one counts too.
-	if len(old) < keep {
+	// The files come newest first.
+	if len(old) <= left {
 		return nil
 	}
 
 	var errs []error
-	for _, name := range old[keep-1:] {
+	for _, name := range old[left:] {
 		path := routeros.NasnetBackupsDir + "/" + name
 		errs = append(errs, router.DeleteFile(path+fileExtension))
 
