@@ -68,6 +68,7 @@ func RegisterRoutes(e *echo.Echo) {
 
 	diagGroup := e.Group("/api/diag")
 	diagGroup.Use(middleware.RouterOSAuth)
+	diagGroup.GET("/checks", diag.HandleGetLastChecks)
 	diagGroup.POST("/checks", diag.HandleRunChecks)
 	diagGroup.POST("/checks/fix", diag.HandleFixFinding)
 	diagGroup.GET("/download", diag.HandleDownloadDiag)

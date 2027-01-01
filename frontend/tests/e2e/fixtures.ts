@@ -1269,6 +1269,14 @@ export const test = base.extend<TestFixtures>({
       let progress = options.initialProgress ?? 0;
       let started = false;
 
+      await context.route('**/api/diag/checks', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: envelope(undefined),
+        });
+      });
+
       await context.route('**/api/diag/generate', async (route) => {
         if (route.request().method() !== 'POST') return route.fallback();
         started = true;

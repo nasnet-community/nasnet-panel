@@ -52,7 +52,9 @@ const envelope = (data: unknown) => ({ json: { status: 200, message: 'OK', data 
 
 async function mockChecks(page: Page, result: CheckReport, outcome?: FixOutcome) {
   const fixes: unknown[] = [];
-  await page.route('**/api/diag/checks', (route) => route.fulfill(envelope(result)));
+  await page.route('**/api/diag/checks', (route) =>
+    route.fulfill(envelope(route.request().method() === 'POST' ? result : undefined)),
+  );
   await page.route('**/api/diag/checks/fix', (route) => {
     fixes.push(route.request().postDataJSON());
     return route.fulfill(envelope(outcome));

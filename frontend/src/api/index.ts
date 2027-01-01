@@ -220,6 +220,7 @@ export {
   fetchDiagStatus,
   fetchDiagReport,
   deleteDiagFile,
+  fetchLastChecks,
   runRouterChecks,
   fixFinding,
   DIAG_REPORT_FILENAME,
@@ -227,6 +228,7 @@ export {
   type CheckFinding,
   type CheckReport,
   type CheckStatus,
+  type LastChecks,
   type FindingCode,
 } from './diag';
 export {

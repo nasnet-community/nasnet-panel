@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   CircleAlert,
@@ -26,6 +26,7 @@ import {
 } from '@nasnet/ui';
 import {
   ApiError,
+  fetchLastChecks,
   fixFinding,
   isAbortError,
   runRouterChecks,
@@ -35,6 +36,8 @@ import {
   type FindingCode,
   type SystemCredentials,
 } from '../api';
+import { useNotifications } from '../state/NotificationsContext';
+import { useFormat } from '../utils/useFormat';
 
 const STATUS_ICON = {
   ok: { Icon: CircleCheck, className: 'text-success' },
@@ -75,8 +78,12 @@ export function RouterChecksCard({
 }) {
   const { t } = useTranslation('tools', { keyPrefix: 'diagnostics.checks' });
   const navigate = useNavigate();
+  const location = useLocation();
+  const format = useFormat();
+  const { refresh: refreshNotifications } = useNotifications();
   const toast = useToast();
   const [report, setReport] = useState<CheckReport | null>(null);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [fixing, setFixing] = useState<string | null>(null);
   const [note, setNote] = useState<FixNote | null>(null);
@@ -88,6 +95,13 @@ export function RouterChecksCard({
 
   const busy = checking || fixing !== null;
 
+  const showReport = (next: CheckReport) => {
+    setReport(next);
+    setCheckedAt(new Date().toISOString());
+    // A solved problem leaves the notifications and the Overview banner.
+    void refreshNotifications();
+  };
+
   const run = async () => {
     if (!creds || busy) return;
     const controller = new AbortController();
@@ -96,7 +110,7 @@ export function RouterChecksCard({
     setError(null);
     setNote(null);
     try {
-      setReport(await runRouterChecks(creds, controller.signal));
+      showReport(await runRouterChecks(creds, controller.signal));
     } catch (err) {
       if (isAbortError(err)) return;
       setReport(null);
@@ -105,6 +119,32 @@ export function RouterChecksCard({
       setChecking(false);
     }
   };
+
+  const runRef = useRef(run);
+  runRef.current = run;
+  // The Overview banner leads here to show its problem, so without a result it starts a check.
+  const runWithoutResult = Boolean((location.state as { runChecks?: boolean } | null)?.runChecks);
+
+  useEffect(() => {
+    if (!creds) return;
+    const controller = new AbortController();
+    void (async () => {
+      let last = null;
+      try {
+        last = await fetchLastChecks(creds, controller.signal);
+      } catch {
+        // Without the latest result the user can still run the checks.
+      }
+      if (controller.signal.aborted || controllerRef.current) return;
+      if (last) {
+        setReport(last.report);
+        setCheckedAt(last.checkedAt);
+      } else if (runWithoutResult) {
+        void runRef.current();
+      }
+    })();
+    return () => controller.abort();
+  }, [creds, runWithoutResult]);
 
   const fix = async (finding: CheckFinding) => {
     setConfirming(null);
@@ -115,7 +155,7 @@ export function RouterChecksCard({
     setNote(null);
     try {
       const outcome = await fixFinding(creds, finding);
-      setReport(outcome.report);
+      showReport(outcome.report);
       if (outcome.fixed) {
         toast.notify({ title: t('fixed'), tone: 'success' });
       } else {
@@ -222,7 +262,7 @@ export function RouterChecksCard({
         <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <Stack>
-        <div>
+        <div className="flex flex-wrap items-center gap-3">
           <Button variant={report ? 'primary' : 'success'} onClick={run} disabled={!creds || busy}>
             {checking ? (
               <>
@@ -238,6 +278,13 @@ export function RouterChecksCard({
               </>
             )}
           </Button>
+          {checkedAt && report && !checking ? (
+            <span className="text-sm text-muted-foreground">
+              {t('checkedAt', {
+                time: format.dateTime(checkedAt, { dateStyle: 'medium', timeStyle: 'short' }),
+              })}
+            </span>
+          ) : null}
         </div>
         {checking || fixing ? (
           <p className="m-0 text-sm text-muted-foreground" role="status">

@@ -51,6 +51,12 @@ export interface CheckReport {
   findings: CheckFinding[];
 }
 
+export interface LastChecks {
+  /** RFC 3339 timestamp. */
+  checkedAt: string;
+  report: CheckReport;
+}
+
 export interface FixOutcome {
   fixed: boolean;
   /** The fix keeps running on the router, so its result is not known yet. */
@@ -106,6 +112,22 @@ export async function fetchDiagReport(creds: SystemCredentials): Promise<string>
     );
   }
   return response.text();
+}
+
+/** The latest check, made by the user or the hourly schedule. Null when there is none yet. */
+export async function fetchLastChecks(
+  creds: SystemCredentials,
+  signal?: AbortSignal,
+): Promise<LastChecks | null> {
+  const data = await apiRequest<Partial<LastChecks>>('/api/diag/checks', {
+    method: 'GET',
+    auth: creds,
+    cache: 'no-store',
+    signal,
+  });
+  // Without a check the response has no data, and the request then returns its envelope.
+  const { checkedAt, report } = data;
+  return checkedAt && report ? { checkedAt, report } : null;
 }
 
 /** Takes up to 90 seconds. */

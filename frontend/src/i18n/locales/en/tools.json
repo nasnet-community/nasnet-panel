@@ -47,10 +47,11 @@
   "diagnostics": {
     "checks": {
       "title": "Find the problem",
-      "description": "Check this router for connection problems and see how to solve them. Nothing changes until you choose a fix.",
+      "description": "The panel checks this router for connection problems every hour. Nothing changes until you choose a fix.",
       "run": "Run checks",
       "runAgain": "Run again",
       "checking": "Checking…",
+      "checkedAt": "Last check: {{time}}",
       "checkingHint": "This can take up to a minute and a half.",
       "fix": "Fix",
       "fixing": "Fixing…",
