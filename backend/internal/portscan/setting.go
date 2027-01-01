@@ -45,3 +45,27 @@ func Set(ctx context.Context, client *routeros.Client, conn *sqlx.DB, enabled bo
 	}
 	return nil
 }
+
+// Restore puts the rules back after the router was reconfigured, if detection is on. It reads the
+// setting itself, as the user may have changed it while the reconfiguration was running.
+func Restore(ctx context.Context, client *routeros.Client, conn *sqlx.DB) error {
+	defer lockRouter(conn)()
+
+	enabled, err := storedEnabled(ctx, conn)
+	if err != nil || !enabled {
+		return err
+	}
+	return Enable(client)
+}
+
+func storedEnabled(ctx context.Context, conn *sqlx.DB) (bool, error) {
+	setting, err := db.GetSetting(ctx, conn, SettingKey)
+	if errors.Is(err, db.ErrSettingNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	enabled, _ := strconv.ParseBool(setting.Value)
+	return enabled, nil
+}

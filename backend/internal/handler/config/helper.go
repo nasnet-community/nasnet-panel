@@ -389,7 +389,7 @@ func reconfigExtras(ctx context.Context, client *routeros.Client, conn *sqlx.DB,
 			return restoreDomesticBlock(client, stored.Settings[dbsync.SettingKeyDomesticBlockEnabled])
 		}},
 		{"Restoring port scan detection", func() []error {
-			return restorePortScan(ctx, client, conn, stored.Settings[portscan.SettingKey])
+			return restorePortScan(ctx, client, conn)
 		}},
 		{"Restoring DNS servers", func() []error { return restoreDNSServers(client, stored.DNSServers) }},
 		{"Restoring the ad-block setting", func() []error { return restoreAdBlock(client, stored.Settings[dbsync.SettingKeyAdBlockEnabled]) }},
@@ -860,11 +860,8 @@ func restoreDomesticBlock(client *routeros.Client, setting string) []error {
 	return nil
 }
 
-func restorePortScan(ctx context.Context, client *routeros.Client, conn *sqlx.DB, setting string) []error {
-	if enabled, err := strconv.ParseBool(setting); err != nil || !enabled {
-		return nil
-	}
-	if err := portscan.Set(ctx, client, conn, true); err != nil {
+func restorePortScan(ctx context.Context, client *routeros.Client, conn *sqlx.DB) []error {
+	if err := portscan.Restore(ctx, client, conn); err != nil {
 		return []error{fmt.Errorf("failed to turn on port scan detection: %w", err)}
 	}
 	return nil

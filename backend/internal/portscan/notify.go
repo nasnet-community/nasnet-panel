@@ -33,12 +33,8 @@ const (
 func SyncNotifications(ctx context.Context, client *routeros.Client, conn *sqlx.DB) error {
 	defer lockRouter(conn)()
 
-	enabled := false
-	setting, err := db.GetSetting(ctx, conn, SettingKey)
-	switch {
-	case err == nil:
-		enabled, _ = strconv.ParseBool(setting.Value)
-	case !errors.Is(err, db.ErrSettingNotFound):
+	enabled, err := storedEnabled(ctx, conn)
+	if err != nil {
 		return err
 	}
 

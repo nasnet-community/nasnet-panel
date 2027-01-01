@@ -331,6 +331,41 @@ func TestSetKeepsTheSettingAndTheRulesTogether(t *testing.T) {
 	}
 }
 
+func TestRestoreFollowsTheStoredSetting(t *testing.T) {
+	router, client := newFakeRouter(t)
+	conn := newDB(t)
+	restore := func() bool {
+		t.Helper()
+		if err := Restore(t.Context(), client, conn); err != nil {
+			t.Fatal(err)
+		}
+		enabled, _, err := Status(client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return enabled
+	}
+
+	if restore() {
+		t.Error("turned on without a stored setting")
+	}
+
+	if err := Set(t.Context(), client, conn, true); err != nil {
+		t.Fatal(err)
+	}
+	router.menus[filterMenu] = nil // the reconfiguration removes the rules
+	if !restore() {
+		t.Error("the rules were not put back")
+	}
+
+	if err := Set(t.Context(), client, conn, false); err != nil {
+		t.Fatal(err)
+	}
+	if restore() {
+		t.Error("turned on again after the user turned it off")
+	}
+}
+
 func newDB(t *testing.T) *sqlx.DB {
 	t.Helper()
 	registry, err := db.NewRegistry(t.TempDir())
