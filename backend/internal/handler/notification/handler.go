@@ -9,6 +9,7 @@ import (
 	"nasnet-panel/internal/db"
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/internal/pluginapi"
+	"nasnet-panel/internal/portscan"
 
 	"github.com/labstack/echo/v4"
 )
@@ -18,7 +19,8 @@ var errNoCaller = errors.New("no plugin in the request context")
 // HandleListNotifications godoc
 // @Summary List notifications
 // @Description Returns the router's notifications from the panel and its plugins, newest first.
-// @Description The newest 200 are kept.
+// @Description The newest 200 are kept. With port scan detection on, the port scans the router is
+// @Description blocking at the time of the call are added first. A block that ended before it is not reported.
 // @Tags Notifications
 // @Security BearerAuth
 // @Produce json
@@ -31,6 +33,14 @@ func HandleListNotifications(c echo.Context) error {
 	conn, ok, err := common.RouterSettingsDB(c)
 	if !ok {
 		return err
+	}
+
+	client, err := common.GetRouterOSClient(c)
+	if err != nil {
+		return err
+	}
+	if err := portscan.SyncNotifications(c.Request().Context(), client, conn); err != nil {
+		c.Logger().Errorf("Failed to update the port scan notifications: %v", err)
 	}
 
 	notifications, err := db.ListNotifications(c.Request().Context(), conn)

@@ -110,6 +110,9 @@ linters:
       - path: internal/pluginapi
         linters:
           - misspell
+      - path: internal/portscan
+        linters:
+          - misspell
       - path: internal/preinit
         linters:
           - misspell

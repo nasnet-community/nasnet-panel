@@ -109,6 +109,18 @@ func ListNotificationsAfter(ctx context.Context, conn *sqlx.DB, after int64, lim
 	return notifications, nil
 }
 
+// ListOpenNotifications returns the unresolved notifications of source whose key starts with keyPrefix.
+func ListOpenNotifications(ctx context.Context, conn *sqlx.DB, source, keyPrefix string) ([]Notification, error) {
+	notifications := make([]Notification, 0)
+	if err := conn.SelectContext(ctx, &notifications,
+		`SELECT `+notificationColumns+` FROM notifications
+		WHERE source = ? AND substr(key, 1, length(?)) = ? AND key <> '' AND resolved_at IS NULL ORDER BY id`,
+		source, keyPrefix, keyPrefix); err != nil {
+		return nil, fmt.Errorf("failed to list the open notifications of %s: %w", source, err)
+	}
+	return notifications, nil
+}
+
 // MarkNotificationRead marks one notification as read, keeping the time of the first read, and
 // fails with ErrNotificationNotFound if there is none.
 func MarkNotificationRead(ctx context.Context, conn *sqlx.DB, id int64) error {

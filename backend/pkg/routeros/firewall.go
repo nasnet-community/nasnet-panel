@@ -20,10 +20,20 @@ type FirewallFilterRule struct {
 	InIface  string
 	OutIface string
 	Disabled bool
+	Dynamic  bool
 	Log      bool
 	Comment  string
 	Bytes    string
 	Packets  string
+
+	// Only ListFirewallFilterRules fills these in.
+	DstAddressList   string
+	OutInterfaceList string
+	ConnectionState  string
+	PSD              string
+	InInterfaceList  string
+	SrcAddressList   string
+	AddressList      string
 }
 
 type NATRule struct {
@@ -65,7 +75,10 @@ type FirewallRuleConfig struct {
 	Chain            string
 	Action           string
 	Protocol         string
+	ConnectionState  string
+	PSD              string // port scan detection, as "weight threshold,delay,low port weight,high port weight"
 	SrcAddr          string
+	SrcAddressList   string
 	DstAddr          string
 	DstAddressList   string
 	SrcPort          string
@@ -79,6 +92,10 @@ type FirewallRuleConfig struct {
 	LogPrefix        string
 	Comment          string
 	PlaceBefore      string
+
+	// AddressList and AddressListTimeout say where the add-src-to-address-list action puts an address, and for how long.
+	AddressList        string
+	AddressListTimeout string
 }
 
 type NATRuleConfig struct {
@@ -162,10 +179,19 @@ func (c *Client) ListFirewallFilterRules() ([]FirewallFilterRule, error) {
 			InIface:  result["in-interface"],
 			OutIface: result["out-interface"],
 			Disabled: result["disabled"] == "true",
+			Dynamic:  result["dynamic"] == "true",
 			Log:      result["log"] == "true",
 			Comment:  result["comment"],
 			Bytes:    result["bytes"],
 			Packets:  result["packets"],
+
+			ConnectionState:  result["connection-state"],
+			PSD:              result["psd"],
+			DstAddressList:   result["dst-address-list"],
+			OutInterfaceList: result["out-interface-list"],
+			InInterfaceList:  result["in-interface-list"],
+			SrcAddressList:   result["src-address-list"],
+			AddressList:      result["address-list"],
 		})
 	}
 
@@ -193,6 +219,7 @@ func (c *Client) GetFirewallRulesByChain(chain string) ([]FirewallFilterRule, er
 			InIface:  result["in-interface"],
 			OutIface: result["out-interface"],
 			Disabled: result["disabled"] == "true",
+			Dynamic:  result["dynamic"] == "true",
 			Log:      result["log"] == "true",
 			Comment:  result["comment"],
 			Bytes:    result["bytes"],
@@ -283,8 +310,23 @@ func (c *Client) AddFirewallRule(config FirewallRuleConfig) (string, error) {
 	if config.Protocol != "" {
 		args = append(args, "=protocol="+config.Protocol)
 	}
+	if config.ConnectionState != "" {
+		args = append(args, "=connection-state="+config.ConnectionState)
+	}
+	if config.PSD != "" {
+		args = append(args, "=psd="+config.PSD)
+	}
+	if config.AddressList != "" {
+		args = append(args, "=address-list="+config.AddressList)
+	}
+	if config.AddressListTimeout != "" {
+		args = append(args, "=address-list-timeout="+config.AddressListTimeout)
+	}
 	if config.SrcAddr != "" {
 		args = append(args, "=src-address="+config.SrcAddr)
+	}
+	if config.SrcAddressList != "" {
+		args = append(args, "=src-address-list="+config.SrcAddressList)
 	}
 	if config.DstAddr != "" {
 		args = append(args, "=dst-address="+config.DstAddr)

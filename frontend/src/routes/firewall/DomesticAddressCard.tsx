@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '../../state/LanguageContext';
 import { DEFAULT_COUNTRY, countryFlag, countryName } from '../settings/schedule';
-import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { MapPin, Pencil, Plus, Settings, Trash2 } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -24,11 +24,9 @@ import {
   domesticAddressConflict,
   fetchDomesticAddresses,
   fetchDomesticCountry,
-  fetchDomesticAddressListInfo,
   updateDomesticAddress,
   type DomesticAddress,
   type DomesticAddressConflict,
-  type DomesticAddressListInfo,
   type FirewallCredentials,
   type UpdateDomesticAddressRequest,
 } from '../../api';
@@ -36,11 +34,10 @@ import { DomesticAddressDialog } from './DomesticAddressDialog';
 
 interface Props {
   creds: FirewallCredentials | null;
-  /** Receives the list summary each time the list is (re)loaded. */
-  onInfo: (info: DomesticAddressListInfo) => void;
+  onOpenSettings: () => void;
 }
 
-export function DomesticAddressCard({ creds, onInfo }: Props) {
+export function DomesticAddressCard({ creds, onOpenSettings }: Props) {
   const { t } = useTranslation('network');
   const { language } = useLanguage();
   const toast = useToast();
@@ -56,7 +53,7 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
   const deletingRef = useRef(false);
 
   // Bumped when the credentials change or the card unmounts, so a load that is still
-  // in flight for the previous router cannot overwrite the current list or summary.
+  // in flight for the previous router cannot overwrite the current list.
   const generationRef = useRef(0);
   useEffect(
     () => () => {
@@ -82,19 +79,15 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
     if (!creds) return;
     const generation = generationRef.current;
     try {
-      const [list, summary] = await Promise.all([
-        fetchDomesticAddresses(creds),
-        fetchDomesticAddressListInfo(creds),
-      ]);
+      const list = await fetchDomesticAddresses(creds);
       if (generation !== generationRef.current) return;
       setEntries(list);
-      onInfo(summary);
       setError(null);
     } catch (err) {
       if (generation !== generationRef.current) return;
       setError(err instanceof Error ? err.message : t('firewall.domestic.loadFailed'));
     }
-  }, [creds, onInfo, t]);
+  }, [creds, t]);
 
   useEffect(() => {
     if (!creds) {
@@ -276,6 +269,15 @@ export function DomesticAddressCard({ creds, onInfo }: Props) {
         <div className="flex shrink-0 items-end gap-2 max-[768px]:shrink max-[768px]:flex-wrap max-[768px]:items-stretch">
           <Button size="sm" variant="success" onClick={() => setAdding(true)} disabled={!creds}>
             <Plus size={14} aria-hidden /> {t('firewall.domestic.add')}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={onOpenSettings}
+            aria-label={t('firewall.openSettings')}
+            title={t('firewall.openSettings')}
+          >
+            <Settings size={16} aria-hidden />
           </Button>
         </div>
       </CardHeader>

@@ -22,6 +22,7 @@ import (
 	"nasnet-panel/internal/handler/iface"
 	"nasnet-panel/internal/handler/plugin"
 	"nasnet-panel/internal/handler/vpn"
+	"nasnet-panel/internal/portscan"
 	"nasnet-panel/pkg/nasnetapi"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/sftp"
@@ -386,6 +387,9 @@ func reconfigExtras(ctx context.Context, client *routeros.Client, conn *sqlx.DB,
 		{"Restoring domestic addresses", func() []error { return restoreDomesticAddresses(ctx, client, conn, stored.DomesticAddresses) }},
 		{"Restoring the domestic block setting", func() []error {
 			return restoreDomesticBlock(client, stored.Settings[dbsync.SettingKeyDomesticBlockEnabled])
+		}},
+		{"Restoring port scan detection", func() []error {
+			return restorePortScan(ctx, client, conn)
 		}},
 		{"Restoring DNS servers", func() []error { return restoreDNSServers(client, stored.DNSServers) }},
 		{"Restoring the ad-block setting", func() []error { return restoreAdBlock(client, stored.Settings[dbsync.SettingKeyAdBlockEnabled]) }},
@@ -852,6 +856,13 @@ func restoreDomesticBlock(client *routeros.Client, setting string) []error {
 	}
 	if err := client.SetFirewallFilterRulesDisabled(ids, !block); err != nil {
 		return []error{fmt.Errorf("failed to update the domestic block rules: %w", err)}
+	}
+	return nil
+}
+
+func restorePortScan(ctx context.Context, client *routeros.Client, conn *sqlx.DB) []error {
+	if err := portscan.Restore(ctx, client, conn); err != nil {
+		return []error{fmt.Errorf("failed to turn on port scan detection: %w", err)}
 	}
 	return nil
 }

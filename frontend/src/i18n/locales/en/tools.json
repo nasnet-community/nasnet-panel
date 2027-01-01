@@ -364,7 +364,8 @@
     "tabs": {
       "label": "Settings sections",
       "domestic": "Domestic IP list",
-      "services": "Services"
+      "services": "Services",
+      "security": "Security"
     },
     "domestic": {
       "title": "Domestic IP list updates",
@@ -467,6 +468,23 @@
         "saved": "{{name}} saved",
         "updateFailed": "Could not update {{name}}"
       }
+    },
+    "portScan": {
+      "title": "Port scan protection",
+      "hint": "When someone scans the router's ports, the router blocks them and you get a notification.",
+      "partial": "Only some of the protection rules are active on the router. Turn the switch on to set them all.",
+      "loadFailed": "Failed to load the port scan protection status.",
+      "notSetUp": "Complete the router setup first, then turn this on.",
+      "toasts": {
+        "on": "Port scan protection is on",
+        "off": "Port scan protection is off",
+        "changeFailed": "Failed to change port scan protection"
+      },
+      "confirm": {
+        "title": "Turn on port scan protection?",
+        "description": "An address that scans the router from the internet is blocked for 1 day. A device in your home network is blocked for 1 hour and has no internet or panel access during that time. You can unblock any address on the Security page.",
+        "confirm": "Turn on"
+      }
     }
   },
   "notifications": {
@@ -508,6 +526,16 @@
         "updateUnconfirmed": {
           "title": "Update of {{plugin}} not confirmed",
           "message": "The plugin is running again, but the panel could not confirm that its version changed."
+        }
+      },
+      "portScan": {
+        "internet": {
+          "title": "Port scan from the internet blocked",
+          "message": "Blocked addresses: {{total}}. Latest: {{address}}. Each one stays blocked for 1 day."
+        },
+        "home": {
+          "title": "A device in your home network scanned the router",
+          "message": "{{device}} scanned the router's ports and is blocked for 1 hour. If this was not you, check the device for malware."
         }
       }
     },

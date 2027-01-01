@@ -2,7 +2,9 @@ import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@nasnet-community/ui';
+import { DomesticBlockCard } from './settings/DomesticBlockCard';
 import { DomesticListUpdateCard } from './settings/DomesticListUpdateCard';
+import { PortScanCard } from './settings/PortScanCard';
 import { ServicesCard } from './settings/ServicesCard';
 import { useSession } from '../state/SessionContext';
 import { useRouter } from '../state/RouterStoreContext';
@@ -12,7 +14,7 @@ const tabClass =
   'flex w-full cursor-pointer appearance-none items-center gap-2 rounded-sm border-none bg-transparent px-3 py-2.5 text-start text-sm font-medium text-muted-foreground transition-colors duration-[120ms] hover:bg-surface-alt hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary max-[768px]:w-auto max-[768px]:whitespace-nowrap [&_svg]:shrink-0';
 const tabActiveClass = 'bg-surface-alt font-semibold text-foreground';
 
-type SectionId = 'domestic' | 'services';
+type SectionId = 'domestic' | 'services' | 'security';
 
 interface Section {
   id: SectionId;
@@ -38,6 +40,7 @@ export function SettingsPage() {
   const sections: Section[] = [
     { id: 'domestic', label: t('settings.tabs.domestic') },
     { id: 'services', label: t('settings.tabs.services') },
+    { id: 'security', label: t('settings.tabs.security') },
   ];
   const active = sections.find((s) => s.id === params.get('tab')) ?? sections[0];
 
@@ -100,6 +103,12 @@ export function SettingsPage() {
       >
         {active.id === 'domestic' ? <DomesticListUpdateCard key={id} creds={creds} /> : null}
         {active.id === 'services' ? <ServicesCard key={id} creds={creds} /> : null}
+        {active.id === 'security' ? (
+          <div key={id} className="flex flex-col gap-4">
+            <PortScanCard creds={creds} />
+            <DomesticBlockCard creds={creds} />
+          </div>
+        ) : null}
       </div>
     </div>
   );

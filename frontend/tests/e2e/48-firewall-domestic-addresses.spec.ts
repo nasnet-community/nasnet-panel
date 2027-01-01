@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test';
 import { test, expect, routerHostOf } from './fixtures';
 
 const ROUTER_ID = 'rtr_fw_domestic';
+const SECURITY_SETTINGS = `/router/${ROUTER_ID}/settings?tab=security`;
 
 const envelope = <T>(data: T, status = 200) => JSON.stringify({ status, message: 'OK', data });
 const failure = (status: number, message: string, error = '') =>
@@ -69,6 +70,9 @@ async function mockFirewall(
           manualEntries: entries.length,
           lastUpdate: '2026-10-30 04:00:00',
         });
+      }
+      if (path === '/api/firewall/port-scan') {
+        return json({ enabled: false, partial: false, blocked: [] });
       }
       return route.fallback();
     }
@@ -201,44 +205,41 @@ test.describe('Firewall page domestic addresses', () => {
     await expect(page.getByRole('option', { name: 'خروجی' })).toBeVisible();
   });
 
-  test('shows the list summary and the user-added addresses', async ({ page }) => {
+  test('the settings button opens the security settings', async ({ page }) => {
+    await mockFirewall(page);
+    await page.goto(`/router/${ROUTER_ID}/firewall`);
+
+    await page
+      .getByTestId('domestic-addresses')
+      .getByRole('button', { name: 'Security settings' })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/router/${ROUTER_ID}/settings\\?tab=security$`));
+    await expect(page.getByTestId('domestic-block-card')).toBeVisible();
+  });
+
+  test('the settings show the list summary next to the block switch', async ({ page }) => {
+    await mockFirewall(page, { entries: [office] });
+    await page.goto(SECURITY_SETTINGS);
+
+    const block = page.getByTestId('domestic-block-card');
+    await expect(block).toContainText('1,201');
+    await expect(block).toContainText('2026-10-30 04:00:00');
+    await expect(block.getByRole('switch', { name: 'Block domestic traffic' })).not.toBeChecked();
+  });
+
+  test('shows the user-added addresses', async ({ page }) => {
     await mockFirewall(page, { entries: [office] });
     await page.goto(`/router/${ROUTER_ID}/firewall`);
 
-    const side = page.getByTestId('domestic-block-card');
-    await expect(side).toContainText('1,201');
-    await expect(side).toContainText('2026-10-30 04:00:00');
     const card = page.getByTestId('domestic-addresses');
     const row = card.getByRole('row', { name: /203\.0\.113\.0\/24/ });
     await expect(row).toContainText('Never');
-    await expect(
-      page
-        .getByTestId('domestic-block-card')
-        .getByRole('switch', { name: 'Block domestic traffic' }),
-    ).not.toBeChecked();
+    await expect(page.getByTestId('domestic-block-card')).toHaveCount(0);
   });
-
-  for (const language of ['en', 'fa']) {
-    test(`the block title fits on one line (${language})`, async ({ page }) => {
-      await page.addInitScript((lang) => {
-        window.localStorage.setItem('nasnet-panel.language', lang);
-      }, language);
-      await mockFirewall(page);
-      await page.goto(`/router/${ROUTER_ID}/firewall`);
-
-      const title = page.getByTestId('domestic-block-card').locator('span').first();
-      await expect(title).toBeVisible();
-      const lines = await title.evaluate((el) => {
-        const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
-        return Math.round(el.getBoundingClientRect().height / lineHeight);
-      });
-      expect(lines).toBe(1);
-    });
-  }
 
   test('turning the block on asks first, turning it off does not', async ({ page }) => {
     const calls = await mockFirewall(page);
-    await page.goto(`/router/${ROUTER_ID}/firewall`);
+    await page.goto(SECURITY_SETTINGS);
 
     const toggle = page.getByRole('switch', { name: 'Block domestic traffic' });
     await toggle.click();
@@ -287,7 +288,6 @@ test.describe('Firewall page domestic addresses', () => {
       },
     ]);
     await expect(card.getByRole('row', { name: /198\.51\.100\.7/ })).toBeVisible();
-    await expect(page.getByTestId('domestic-block-card')).toContainText('1,201');
   });
 
   test('shows why an address is rejected and keeps the dialog open', async ({ page }) => {
@@ -398,7 +398,7 @@ test.describe('Firewall page domestic addresses', () => {
     ]);
   });
 
-  test('switching routers clears the previous router addresses and summary', async ({
+  test('switching routers clears the previous router addresses', async ({
     page,
     context,
     seedRouter,
@@ -429,9 +429,7 @@ test.describe('Firewall page domestic addresses', () => {
 
     await page.goto(`/router/${ROUTER_ID}/firewall`);
     const card = page.getByTestId('domestic-addresses');
-    const side = page.getByTestId('domestic-block-card');
     await expect(card.getByText('203.0.113.0/24')).toBeVisible();
-    await expect(side).toContainText('1,201');
 
     // Client-side navigation, so the page stays mounted like it does in the app.
     await page.evaluate((id) => {
@@ -440,9 +438,7 @@ test.describe('Firewall page domestic addresses', () => {
     }, OTHER_ID);
 
     await expect(card.getByText('203.0.113.0/24')).toHaveCount(0);
-    await expect(side).not.toContainText('1,201');
     releaseOther();
-    await expect(side).toContainText('Total entries');
     await expect(card).toContainText('No addresses added yet.');
   });
 
@@ -456,7 +452,7 @@ test.describe('Firewall page domestic addresses', () => {
         body: failure(500, 'Failed to read domestic block rules', 'router timed out'),
       });
     });
-    await page.goto(`/router/${ROUTER_ID}/firewall`);
+    await page.goto(SECURITY_SETTINGS);
 
     const side = page.getByTestId('domestic-block-card');
     await expect(side).toContainText('router timed out');
@@ -518,12 +514,12 @@ test.describe('Firewall page domestic addresses', () => {
       await route.fallback();
     });
 
-    await page.goto(`/router/${ROUTER_ID}/firewall`);
+    await page.goto(SECURITY_SETTINGS);
     const side = page.getByTestId('domestic-block-card');
     await expect(side.getByRole('switch')).toBeVisible();
 
     await page.evaluate((id) => {
-      window.history.pushState({}, '', `/router/${id}/firewall`);
+      window.history.pushState({}, '', `/router/${id}/settings?tab=security`);
       window.dispatchEvent(new PopStateEvent('popstate'));
     }, OTHER_ID);
     await expect(side).toContainText('Total entries');
@@ -533,6 +529,55 @@ test.describe('Firewall page domestic addresses', () => {
     // Give the first router's response time to arrive and be ignored.
     await page.waitForTimeout(500);
     await expect(side).not.toContainText('1,201');
-    await expect(page.getByTestId('domestic-addresses')).not.toContainText('203.0.113.0/24');
+  });
+
+  test('a late response from the previous router does not replace the list', async ({
+    page,
+    context,
+    seedRouter,
+  }) => {
+    const OTHER_ID = 'rtr_fw_domestic_late_list';
+    await seedRouter({ id: OTHER_ID, name: 'Late FW', host: '10.0.0.22', model: 'hAP ax3' });
+    await context.addInitScript((routerId) => {
+      const key = 'nasnet-panel.session-credentials.v1';
+      const map = JSON.parse(window.sessionStorage.getItem(key) ?? '{}') as Record<string, unknown>;
+      map[routerId] = { username: 'admin', password: 'test' };
+      window.sessionStorage.setItem(key, JSON.stringify(map));
+    }, OTHER_ID);
+    await mockFirewall(page, { entries: [office] });
+
+    // Hold the first router's list until after the switch, so it answers last.
+    let releaseFirst: () => void = () => {};
+    const firstPending = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    await page.route('**/api/firewall/addresslist/domestic**', async (route) => {
+      const host = routerHostOf(route.request());
+      if (host === '10.0.0.22') {
+        const path = new URL(route.request().url()).pathname;
+        const data = path.endsWith('/info')
+          ? { totalEntries: 7, autoEntries: 7, manualEntries: 0 }
+          : [];
+        await route.fulfill({ contentType: 'application/json', body: envelope(data) });
+        return;
+      }
+      await firstPending;
+      await route.fallback();
+    });
+
+    await page.goto(`/router/${ROUTER_ID}/firewall`);
+    const card = page.getByTestId('domestic-addresses');
+    await expect(card).toBeVisible();
+
+    await page.evaluate((id) => {
+      window.history.pushState({}, '', `/router/${id}/firewall`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, OTHER_ID);
+    await expect(card).toContainText('No addresses added yet.');
+
+    releaseFirst();
+    // Give the first router's response time to arrive and be ignored.
+    await page.waitForTimeout(500);
+    await expect(card).not.toContainText('203.0.113.0/24');
   });
 });

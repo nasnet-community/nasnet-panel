@@ -188,6 +188,42 @@ test.describe('Notifications', () => {
     await expect(row(2)).toContainText('بحرانی');
   });
 
+  test('translates the port scan notifications', async ({ page, context, resetMocks }) => {
+    await resetMocks();
+    await signIn(context);
+    const base = { source: 'panel', title: 'English fallback', message: '', read: false };
+    await mockNotifications(context, [
+      {
+        ...base,
+        id: '2',
+        severity: 'warning',
+        code: 'portScan.home',
+        params: { device: 'living-room-tv (192.168.10.5)' },
+        createdAt: minutesAgo(1),
+      },
+      {
+        ...base,
+        id: '1',
+        severity: 'info',
+        code: 'portScan.internet',
+        params: { total: '2', address: '198.51.100.9' },
+        createdAt: minutesAgo(2),
+      },
+    ]);
+
+    await page.goto('/notifications');
+    const row = (i: number) => page.getByTestId('notification-row').nth(i);
+    await expect(row(0)).toContainText('A device in your home network scanned the router');
+    await expect(row(0)).toContainText('living-room-tv (192.168.10.5)');
+    await expect(row(0)).toContainText('Warning');
+    await expect(row(1)).toContainText('Blocked addresses: 2. Latest: 198.51.100.9.');
+
+    await page.evaluate(() => window.localStorage.setItem('nasnet-panel.language', 'fa'));
+    await page.reload();
+    await expect(row(0)).toContainText('دستگاهی در شبکه خانگی روتر را اسکن کرد');
+    await expect(row(1)).toContainText('اسکن پورت از اینترنت مسدود شد');
+  });
+
   test('a missing endpoint shows an empty state', async ({ page, context, resetMocks }) => {
     await resetMocks();
     await signIn(context);
