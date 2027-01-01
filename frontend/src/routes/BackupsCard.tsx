@@ -28,6 +28,7 @@ import {
   useToast,
   type DataTableColumn,
 } from '@nasnet/ui';
+import { saveBlob } from '../utils/saveBlob';
 import { useFormat } from '../utils/useFormat';
 import {
   ApiError,
@@ -51,17 +52,6 @@ type PendingRestore = { kind: 'stored'; backup: BackupFileResponse } | { kind: '
 
 // Wraps a file name in a first-strong isolate so it keeps its order inside Persian text.
 const isolate = (text: string) => `\u2068${text}\u2069`;
-
-function saveBlob(filename: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
 
 export function BackupsCard({ creds }: Props) {
   const { t } = useTranslation('tools');
