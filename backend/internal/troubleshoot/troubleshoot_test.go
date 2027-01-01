@@ -544,3 +544,14 @@ func TestOldGatewayExplainsOnlyTheVPNClientsBehindIt(t *testing.T) {
 		t.Errorf("the other client gives %+v", finding)
 	}
 }
+
+func TestWrongClockWaitsForTheSetup(t *testing.T) {
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	router := healthyRouter()
+	router.tables = map[string][]row{"/interface": {{"name": "ether1"}}}
+	router.ntp, router.clock = "stopped", now.Add(-1000*time.Hour)
+	_, report := check(t, router, func(context.Context, string, time.Duration) (time.Time, error) { return now, nil })
+	if want := []string{"router.notConfigured"}; !slices.Equal(codes(report), want) || status(report, CheckClock) != StatusSkipped {
+		t.Errorf("found %v with the clock %s, want %v", codes(report), status(report, CheckClock), want)
+	}
+}
