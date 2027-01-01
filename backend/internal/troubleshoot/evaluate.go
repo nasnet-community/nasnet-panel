@@ -15,18 +15,11 @@ func evaluate(snap *snapshot) *Report {
 		},
 	}
 	if snap.foreign == nil && snap.domestic == nil {
+		// Everything else waits for the setup, as the clock does for an internet connection.
 		e.add(&Finding{Code: CodeNotConfigured, Check: CheckCable, Severity: SeverityCritical})
+	} else {
+		e.checkParts()
 	}
-	for _, link := range []*wanLink{snap.foreign, snap.domestic} {
-		if link != nil {
-			e.checkLink(link)
-		}
-	}
-	e.checkVPNs()
-	e.checkDNS()
-	e.checkClock()
-	e.checkDomesticList()
-	e.checkLeakGuards()
 
 	for _, name := range []string{
 		CheckCable, CheckAddress, CheckInternet, CheckVPN, CheckDNS, CheckClock, CheckDomesticList, CheckLeakGuards,
@@ -38,6 +31,19 @@ func evaluate(snap *snapshot) *Report {
 		e.report.Checks = append(e.report.Checks, CheckResult{Name: name, Status: status})
 	}
 	return e.report
+}
+
+func (e *evaluation) checkParts() {
+	for _, link := range []*wanLink{e.snap.foreign, e.snap.domestic} {
+		if link != nil {
+			e.checkLink(link)
+		}
+	}
+	e.checkVPNs()
+	e.checkDNS()
+	e.checkClock()
+	e.checkDomesticList()
+	e.checkLeakGuards()
 }
 
 func (e *evaluation) add(finding *Finding) {
