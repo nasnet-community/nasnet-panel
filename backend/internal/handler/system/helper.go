@@ -491,15 +491,6 @@ func (r *referenceClock) now(
 	return r.ntpTime.Add(time.Since(r.readAt)), true
 }
 
-// routerClockOffset is how far the router's clock is ahead of trueTime.
-func routerClockOffset(clock *routeros.ClockInfo, trueTime time.Time) (time.Duration, error) {
-	routerTime, err := time.Parse("2006-01-02 15:04:05 -07:00", clock.Date+" "+clock.Time+" "+clock.GmtOffset)
-	if err != nil {
-		return 0, fmt.Errorf("failed to read the router clock: %w", err)
-	}
-	return routerTime.Sub(trueTime), nil
-}
-
 // ToTimeResponse joins the router's clock and NTP client into one response. The argument trueTime is
 // the time read from an NTP server, or zero when none answered, which leaves the NTP client's own offset to judge by.
 func ToTimeResponse(clock *routeros.ClockInfo, ntp *routeros.NTPConfig, trueTime time.Time) TimeResponse {
@@ -518,7 +509,7 @@ func ToTimeResponse(clock *routeros.ClockInfo, ntp *routeros.NTPConfig, trueTime
 		offset = time.Duration(milliseconds * float64(time.Millisecond))
 	}
 	if !trueTime.IsZero() {
-		measured, err := routerClockOffset(clock, trueTime)
+		measured, err := clock.OffsetFrom(trueTime)
 		if err != nil {
 			log.Print(err)
 		} else {
