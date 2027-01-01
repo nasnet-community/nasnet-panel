@@ -107,7 +107,8 @@ func Status(client *routeros.Client) (enabled, partial bool, err error) {
 	return intact == len(wanted), active > 0 && intact < len(wanted), nil
 }
 
-// unchanged compares the fields that decide what a rule does. The scan threshold only has to be there,
+// unchanged compares the fields that decide what a rule does, including those that would limit it to
+// some ports, addresses or interfaces. The scan threshold only has to be there,
 // as another one still detects scans, while without one the rule would block every new connection.
 func unchanged(rule *routeros.FirewallFilterRule, wanted *routeros.FirewallRuleConfig) bool {
 	return rule.Chain == wanted.Chain &&
@@ -117,6 +118,14 @@ func unchanged(rule *routeros.FirewallFilterRule, wanted *routeros.FirewallRuleC
 		rule.InInterfaceList == wanted.InInterfaceList &&
 		rule.SrcAddressList == wanted.SrcAddressList &&
 		rule.AddressList == wanted.AddressList &&
+		rule.SrcAddr == wanted.SrcAddr &&
+		rule.DstAddr == wanted.DstAddr &&
+		rule.DstAddressList == wanted.DstAddressList &&
+		rule.SrcPort == wanted.SrcPort &&
+		rule.DstPort == wanted.DstPort &&
+		rule.InIface == wanted.InIface &&
+		rule.OutIface == wanted.OutIface &&
+		rule.OutInterfaceList == wanted.OutInterfaceList &&
 		(rule.PSD == "") == (wanted.PSD == "")
 }
 

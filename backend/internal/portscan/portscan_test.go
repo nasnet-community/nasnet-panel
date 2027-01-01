@@ -250,6 +250,14 @@ func TestStatusReportsAChangedRule(t *testing.T) {
 		{"detect internet", "action", "passthrough"},
 		{"detect home", "psd", ""},
 		{"detect home", "address-list", "other"},
+		{"detect internet", "dst-port", "22"},
+		{"detect internet", "src-port", "1024"},
+		{"detect home", "src-address", "192.168.10.5"},
+		{"detect home", "dst-address", "192.168.10.1"},
+		{"detect home", "in-interface", "ether2"},
+		{"block internet forward", "dst-address-list", "other"},
+		{"block internet forward", "out-interface", "ether2"},
+		{"block internet forward", "out-interface-list", "LAN"},
 	} {
 		t.Run(test.rule+" "+test.key, func(t *testing.T) {
 			router, client := newFakeRouter(t)

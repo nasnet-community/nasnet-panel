@@ -27,11 +27,13 @@ type FirewallFilterRule struct {
 	Packets  string
 
 	// Only ListFirewallFilterRules fills these in.
-	ConnectionState string
-	PSD             string
-	InInterfaceList string
-	SrcAddressList  string
-	AddressList     string
+	DstAddressList   string
+	OutInterfaceList string
+	ConnectionState  string
+	PSD              string
+	InInterfaceList  string
+	SrcAddressList   string
+	AddressList      string
 }
 
 type NATRule struct {
@@ -183,11 +185,13 @@ func (c *Client) ListFirewallFilterRules() ([]FirewallFilterRule, error) {
 			Bytes:    result["bytes"],
 			Packets:  result["packets"],
 
-			ConnectionState: result["connection-state"],
-			PSD:             result["psd"],
-			InInterfaceList: result["in-interface-list"],
-			SrcAddressList:  result["src-address-list"],
-			AddressList:     result["address-list"],
+			ConnectionState:  result["connection-state"],
+			PSD:              result["psd"],
+			DstAddressList:   result["dst-address-list"],
+			OutInterfaceList: result["out-interface-list"],
+			InInterfaceList:  result["in-interface-list"],
+			SrcAddressList:   result["src-address-list"],
+			AddressList:      result["address-list"],
 		})
 	}
 
