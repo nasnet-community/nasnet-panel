@@ -5,6 +5,18 @@
     "subtitle": "Pick a router to open its dashboard.",
     "loading": "Loading routers…"
   },
+  "transfer": {
+    "import": "Import",
+    "export": "Export",
+    "exported": "Router list exported",
+    "exportedHint": "The file does not contain any passwords.",
+    "imported": "Import complete",
+    "importedCount_one": "{{count}} router was added. Log in to it again to open it.",
+    "importedCount_other": "{{count}} routers were added. Log in to each one again to open it.",
+    "importedNone": "All routers in the file are already in the list.",
+    "invalid": "This file cannot be imported",
+    "invalidHint": "Pick a file that was exported from the Routers page. Nothing was changed."
+  },
   "newTile": {
     "ariaLabel": "New router",
     "label": "New Router",

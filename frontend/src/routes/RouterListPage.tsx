@@ -17,6 +17,7 @@ import { useRouterStore } from '../state/RouterStoreContext';
 import { AppShell } from '../layout/AppShell';
 import { BrandSplash } from './splash/BrandSplash';
 import { RouterCard } from './RouterCard';
+import { RouterListTransfer } from './RouterListTransfer';
 import { useRouterStatusPolling } from './useRouterStatusPolling';
 
 const SPLASH_FLAG = 'nasnet:splashSeen';
@@ -130,6 +131,7 @@ export function RouterListPage() {
                     <PageTitle>{t('page.title')}</PageTitle>
                     <PageSubtitle>{subtitle}</PageSubtitle>
                   </div>
+                  <RouterListTransfer />
                 </PageHeader>
 
                 {initialLoad && routers.length === 0 ? (
