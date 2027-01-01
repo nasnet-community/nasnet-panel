@@ -3,7 +3,6 @@ package system
 
 import (
 	"regexp"
-	"sync"
 	"time"
 )
 
@@ -23,8 +22,6 @@ const (
 
 var systemUpdates = &systemUpdateState{entries: make(map[string]*systemUpdateEntry)}
 
-const backupFileTimeLayout = "2006-01-02_15-04-05"
-
 const restoreCooldown = 3 * time.Minute
 
 // maxUploadedBackupSize caps the .backup file accepted by the restore-from-file route.
@@ -41,13 +38,6 @@ const uploadedBackupPrefix = "uploaded_"
 const (
 	uploadedBackupWaitTimeout  = 5 * time.Second
 	uploadedBackupPollInterval = 250 * time.Millisecond
-)
-
-var (
-	backupsInProgress  sync.Map
-	restoresInProgress sync.Map
-	deletesInProgress  sync.Map
-	backupOpGuard      sync.Mutex
 )
 
 var nonEditableIPServices = map[string]bool{

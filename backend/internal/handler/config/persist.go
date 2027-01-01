@@ -2,12 +2,14 @@ package config
 
 import (
 	"context"
+	"errors"
 	"log"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"nasnet-panel/internal/backup"
 	"nasnet-panel/internal/db"
 	"nasnet-panel/internal/dbsync"
 	"nasnet-panel/internal/failover"
@@ -44,6 +46,7 @@ func saveWizardConfigWhenDone(client *routeros.Client, release func(), data *Wiz
 			release()
 			// The save first, so it doesn't share what's left of ctx with the scripts.
 			saveWizardConfig(ctx, client, data)
+			backup.Prune(client, data.Host, data.BackupName, common.AutomaticBackupsToKeep(ctx, client))
 			if err := client.SyncVPNEndpointRoutes(); err != nil {
 				log.Printf("[vpn-endpoints] %v", err)
 			}
@@ -65,6 +68,23 @@ func saveWizardConfigWhenDone(client *routeros.Client, release func(), data *Wiz
 			return
 		}
 	}
+}
+
+// settingsToKeep returns the settings that the wizard's database reset must not lose.
+func settingsToKeep(ctx context.Context, client *routeros.Client) map[string]string {
+	conn, err := common.DatabaseForClient(ctx, client)
+	if err != nil {
+		log.Printf("Failed to read the settings to keep: %v", err)
+		return nil
+	}
+	setting, err := db.GetSetting(ctx, conn, backup.SettingKeyKeep)
+	if err != nil {
+		if !errors.Is(err, db.ErrSettingNotFound) {
+			log.Printf("Failed to read the settings to keep: %v", err)
+		}
+		return nil
+	}
+	return map[string]string{setting.Key: setting.Value}
 }
 
 func wizardUsesFallbackAccount(clients []VPNClient) bool {
@@ -105,6 +125,8 @@ func saveWizardConfig(ctx context.Context, client *routeros.Client, data *Wizard
 	cfg.WiFis = wizardWiFis(data)
 	cfg.BridgePorts = wizardBridgePorts(data)
 	cfg.DNSServers = wizardDNSServers(data.DomesticEnabled)
+
+	cfg.Settings = settingsToKeep(ctx, client)
 
 	if err := common.ResetDatabaseForClient(ctx, client, &cfg); err != nil {
 		log.Printf("Failed to save the wizard configuration: %v", err)

@@ -150,7 +150,8 @@ func HandleAppUpdateChannel(c echo.Context) error {
 // @Description router runs an older RouterOS, answers 412 asking to update RouterOS first. A version equal
 // @Description to the running one answers 200 with updateAvailable false; a lower one is installed as a
 // @Description downgrade like any other version. Otherwise pulls the release into a fresh nasnet-panel-update container and promotes it in the
-// @Description background; poll /api/app/update/status for progress. When the release's autoReconfigable is true,
+// @Description background; poll /api/app/update/status for progress. An automatic backup of the router is saved
+// @Description first, and the update does not start when that fails. When the release's autoReconfigable is true,
 // @Description the router is reconfigured from its stored configuration after the new version is running, and
 // @Description the progress is reported by the same status endpoint.
 // @Tags App
@@ -232,6 +233,14 @@ func HandleAppUpdate(c echo.Context) error {
 
 	if err := updateStorageError(resources.HDDFree); err != nil {
 		return common.ErrorResponse(c, http.StatusInsufficientStorage, "Not enough storage to update", err)
+	}
+
+	creds, err := common.GetRouterOSCredentials(c)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusUnauthorized, "Authentication required", err)
+	}
+	if err := common.SaveAutomaticBackup(c.Request().Context(), client, creds.RouterOSHost); err != nil {
+		return common.AutomaticBackupErrorResponse(c, err)
 	}
 
 	appUpdate.set(updatePhasePreparing, release.TagName, "starting update")

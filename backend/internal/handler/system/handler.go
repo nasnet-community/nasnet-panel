@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nasnet-panel/internal/auth"
+	"nasnet-panel/internal/backup"
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/sftp"
@@ -384,8 +385,9 @@ func HandleCheckForUpdates(c echo.Context) error {
 // HandleInstallUpdate godoc
 // @Summary Install package update
 // @Description Starts installing the latest available RouterOS package update in the background and
-// @Description returns immediately. The router reboots when the download finishes; poll
-// @Description /api/system/update-status for progress.
+// @Description returns once it has started. An automatic backup is saved before it, and the update does not start
+// @Description when that fails. The router reboots when the download finishes; poll /api/system/update-status for
+// @Description progress.
 // @Tags System
 // @Security BearerAuth
 // @Produce json
@@ -423,6 +425,11 @@ func HandleInstallUpdate(c echo.Context) error {
 	if started, phase := systemUpdates.tryBegin(creds.RouterOSHost, checkResult.InstalledVersion, checkResult.LatestVersion); !started {
 		return common.ErrorResponse(c, http.StatusConflict, "An update is already in progress",
 			fmt.Errorf("current phase: %s", phase))
+	}
+
+	if err := common.SaveAutomaticBackup(c.Request().Context(), client, creds.RouterOSHost); err != nil {
+		systemUpdates.set(creds.RouterOSHost, systemUpdatePhaseError, "the backup before the update failed: "+err.Error())
+		return common.AutomaticBackupErrorResponse(c, err)
 	}
 
 	go watchSystemUpdate(routeros.ConnectionConfig{
@@ -541,40 +548,33 @@ func HandleCreateBackup(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusUnauthorized, "Authentication required", err)
 	}
 
-	switch beginBackup(creds.RouterOSHost) {
-	case "restore":
+	switch backup.Begin(creds.RouterOSHost, backup.OperationBackup) {
+	case backup.OperationRestore:
 		return common.ErrorResponse(c, http.StatusConflict, "A restore is in progress",
 			errors.New("the router is restoring a backup and cannot create a new one now"))
-	case "delete":
+	case backup.OperationDelete:
 		return common.ErrorResponse(c, http.StatusConflict, "A backup deletion is in progress",
 			errors.New("wait for the running deletion to finish before creating a backup"))
-	case "backup":
+	case backup.OperationBackup:
 		return common.ErrorResponse(c, http.StatusConflict, "A backup is already in progress",
 			errors.New("another backup is still being saved on this router"))
 	}
-	defer backupsInProgress.Delete(creds.RouterOSHost)
+	defer backup.End(creds.RouterOSHost)
 
 	client, err := common.GetRouterOSClient(c)
 	if err != nil {
 		return err
 	}
 
-	if err := client.EnsureNasnetPanelDir(); err != nil {
-		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to prepare the backups directory", err)
-	}
-	if err := client.EnsureDir(routeros.NasnetBackupsDir); err != nil {
-		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to prepare the backups directory", err)
-	}
-
-	name := routeros.NasnetBackupsDir + "/" + time.Now().Format(backupFileTimeLayout)
-	if err := client.BackupSystem(name); err != nil {
+	path, err := backup.Save(client, time.Now().Format(backup.FileTimeLayout))
+	if err != nil {
 		if common.IsCredentialError(err) {
 			return common.ErrorResponse(c, http.StatusUnauthorized, "Invalid RouterOS credentials", err)
 		}
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to create backup", err)
 	}
 
-	file, err := client.GetFile(name + ".backup")
+	file, err := client.GetFile(path)
 	if err != nil {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Backup was saved but could not be read back", err)
 	}
@@ -677,18 +677,18 @@ func HandleDeleteBackup(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusUnauthorized, "Authentication required", err)
 	}
 
-	switch beginDelete(creds.RouterOSHost) {
-	case "restore":
+	switch backup.Begin(creds.RouterOSHost, backup.OperationDelete) {
+	case backup.OperationRestore:
 		return common.ErrorResponse(c, http.StatusConflict, "A restore is in progress",
 			errors.New("wait for the restore to finish before deleting backups"))
-	case "backup":
+	case backup.OperationBackup:
 		return common.ErrorResponse(c, http.StatusConflict, "A backup is in progress",
 			errors.New("wait for the running backup to finish before deleting backups"))
-	case "delete":
+	case backup.OperationDelete:
 		return common.ErrorResponse(c, http.StatusConflict, "A backup deletion is already in progress",
 			errors.New("another deletion is still running on this router"))
 	}
-	defer deletesInProgress.Delete(creds.RouterOSHost)
+	defer backup.End(creds.RouterOSHost)
 
 	client, err := common.GetRouterOSClient(c)
 	if err != nil {
@@ -755,21 +755,21 @@ func HandleRestoreBackup(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusUnauthorized, "Authentication required", err)
 	}
 
-	switch beginRestore(creds.RouterOSHost) {
-	case "backup":
+	switch backup.Begin(creds.RouterOSHost, backup.OperationRestore) {
+	case backup.OperationBackup:
 		return common.ErrorResponse(c, http.StatusConflict, "A backup is in progress",
 			errors.New("wait for the running backup to finish before restoring"))
-	case "delete":
+	case backup.OperationDelete:
 		return common.ErrorResponse(c, http.StatusConflict, "A backup deletion is in progress",
 			errors.New("wait for the running deletion to finish before restoring"))
-	case "restore":
+	case backup.OperationRestore:
 		return common.ErrorResponse(c, http.StatusConflict, "A restore is already in progress",
 			errors.New("another restore is still running on this router"))
 	}
 	started := false
 	defer func() {
 		if !started {
-			restoresInProgress.Delete(creds.RouterOSHost)
+			backup.End(creds.RouterOSHost)
 		}
 	}()
 
@@ -800,7 +800,7 @@ func HandleRestoreBackup(c echo.Context) error {
 
 	started = true
 	host := creds.RouterOSHost
-	time.AfterFunc(restoreCooldown, func() { restoresInProgress.Delete(host) })
+	time.AfterFunc(restoreCooldown, func() { backup.End(host) })
 
 	return common.SimpleSuccessResponse(c, http.StatusAccepted, "Restore initiated; the router will reboot to apply the backup")
 }
@@ -858,21 +858,21 @@ func HandleRestoreUploadedBackup(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusUnauthorized, "Authentication required", err)
 	}
 
-	switch beginRestore(creds.RouterOSHost) {
-	case "backup":
+	switch backup.Begin(creds.RouterOSHost, backup.OperationRestore) {
+	case backup.OperationBackup:
 		return common.ErrorResponse(c, http.StatusConflict, "A backup is in progress",
 			errors.New("wait for the running backup to finish before restoring"))
-	case "delete":
+	case backup.OperationDelete:
 		return common.ErrorResponse(c, http.StatusConflict, "A backup deletion is in progress",
 			errors.New("wait for the running deletion to finish before restoring"))
-	case "restore":
+	case backup.OperationRestore:
 		return common.ErrorResponse(c, http.StatusConflict, "A restore is already in progress",
 			errors.New("another restore is still running on this router"))
 	}
 	started := false
 	defer func() {
 		if !started {
-			restoresInProgress.Delete(creds.RouterOSHost)
+			backup.End(creds.RouterOSHost)
 		}
 	}()
 
@@ -930,7 +930,7 @@ func HandleRestoreUploadedBackup(c echo.Context) error {
 
 	started = true
 	host := creds.RouterOSHost
-	time.AfterFunc(restoreCooldown, func() { restoresInProgress.Delete(host) })
+	time.AfterFunc(restoreCooldown, func() { backup.End(host) })
 
 	return common.SimpleSuccessResponse(c, http.StatusAccepted, "Restore initiated; the router will reboot to apply the backup")
 }

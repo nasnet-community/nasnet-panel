@@ -92,6 +92,9 @@ linters:
       - path: pkg/routeros
         linters:
           - misspell
+      - path: internal/backup
+        linters:
+          - misspell
       - path: internal/handler
         linters:
           - misspell
