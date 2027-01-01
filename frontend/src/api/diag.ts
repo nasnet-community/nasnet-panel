@@ -31,6 +31,7 @@ export type FindingCode =
   | 'vpn.noTraffic'
   | 'dns.notAnswering'
   | 'domesticList.empty'
+  | 'leak.vpnTable'
   | 'leak.vpnRouting'
   | 'leak.dns'
   | 'leak.vpnServer';
