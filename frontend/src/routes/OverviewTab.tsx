@@ -59,6 +59,7 @@ import { useThemeColors } from '../utils/theme-colors';
 import { useFormat } from '../utils/useFormat';
 import { matchesWanCategory } from './wan/types';
 import { ConnectionHistoryCard } from './overview-panel/ConnectionHistoryCard';
+import { ProblemsBanner } from './overview-panel/ProblemsBanner';
 import { ConnectivityCard } from './overview-panel/ConnectivityCard';
 import { RouterClock } from './overview-panel/RouterClock';
 import { RouterPortDiagramCard } from './overview-panel/RouterPortDiagramCard';
@@ -424,6 +425,7 @@ export function OverviewTab() {
 
   return (
     <Stack>
+      <ProblemsBanner routerId={id} />
       <Card className={BANNER_CARD}>
         <div className={BANNER_HEADER}>
           <div className={BANNER_LEFT}>

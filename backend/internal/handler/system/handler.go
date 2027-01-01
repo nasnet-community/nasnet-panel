@@ -11,6 +11,7 @@ import (
 
 	"nasnet-panel/internal/auth"
 	"nasnet-panel/internal/handler/common"
+	"nasnet-panel/internal/handler/diag"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/sftp"
 	"nasnet-panel/pkg/sntp"
@@ -353,6 +354,9 @@ func HandleChangeUserPassword(c echo.Context) error {
 
 	if creds.SessionID != "" && req.Username == creds.Username {
 		auth.UpdateSessionPassword(creds.SessionID, req.NewPassword)
+		diag.WatchRouter(&auth.Credentials{
+			RouterOSHost: creds.RouterOSHost, Username: creds.Username, Password: req.NewPassword,
+		})
 	}
 
 	return common.SimpleSuccessResponse(c, http.StatusOK, "User password changed")

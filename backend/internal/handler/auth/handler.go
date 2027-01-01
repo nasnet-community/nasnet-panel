@@ -6,6 +6,7 @@ import (
 
 	"nasnet-panel/internal/auth"
 	"nasnet-panel/internal/handler/common"
+	"nasnet-panel/internal/handler/diag"
 
 	"github.com/labstack/echo/v4"
 )
@@ -48,6 +49,7 @@ func HandleLogin(c echo.Context) error {
 	}
 
 	go resumePendingReconfig(creds)
+	diag.WatchRouter(creds)
 
 	return common.SuccessResponse(c, http.StatusOK, "Login successful", LoginResponse{
 		Token:     token,

@@ -203,5 +203,10 @@
       "dns-vpn-backup1": "VPN پشتیبان ۱",
       "dns-vpn-backup2": "VPN پشتیبان ۲"
     }
+  },
+  "problemsBanner": {
+    "more_one": "و {{count}} مشکل دیگر",
+    "more_other": "و {{count}} مشکل دیگر",
+    "details": "مشاهده جزئیات"
   }
 }
