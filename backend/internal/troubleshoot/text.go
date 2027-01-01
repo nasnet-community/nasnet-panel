@@ -21,6 +21,7 @@ var texts = map[string]text{
 	CodeVPNNoTraffic:        {"The VPN is connected but passes no traffic", "These VPN clients are connected, but no data comes through."},
 	CodeDNSNotAnswering:     {"DNS servers do not answer on the {link} link", "The link works, but websites cannot be opened by name."},
 	CodeDomesticListEmpty:   {"The domestic address list is empty", "Without this list, domestic websites do not use the Domestic link."},
+	CodeLeakVPNTable:        {"The VPN routing table is missing", "Without it, the router cannot keep VPN traffic inside the VPN."},
 	CodeLeakVPNRouting:      {"VPN traffic can leave outside the VPN", "The rule that keeps VPN traffic inside the VPN is missing."},
 	CodeLeakDNS:             {"DNS requests can leave outside the VPN", "These DNS servers can be reached without the VPN."},
 	CodeLeakVPNServer:       {"VPN connections can use the wrong link", "The rules that keep these VPN connections on the Foreign link are missing or turned off."},
@@ -45,9 +46,17 @@ func (r *Report) Gone(code, link, check string) bool {
 		return false
 	}
 	for _, result := range r.Checks {
-		if result.Name == check {
-			return result.Status != StatusUnknown && (result.Status != StatusSkipped || len(r.Findings) == 0)
+		if result.Name != check {
+			continue
 		}
+		status := result.Status
+		if r.results != nil {
+			// The other link can pass a part that this link never reached.
+			if status = r.results[resultKey(check, link)]; status == "" {
+				status = StatusSkipped
+			}
+		}
+		return status != StatusUnknown && (status != StatusSkipped || len(r.Findings) == 0)
 	}
 	return true
 }
