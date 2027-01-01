@@ -53,10 +53,46 @@ const (
 	CodeVPNNoTraffic        = "vpn.noTraffic"
 	CodeDNSNotAnswering     = "dns.notAnswering"
 	CodeDomesticListEmpty   = "domesticList.empty"
+	CodeLeakVPNTable        = "leak.vpnTable"
 	CodeLeakVPNRouting      = "leak.vpnRouting"
 	CodeLeakDNS             = "leak.dns"
 	CodeLeakVPNServer       = "leak.vpnServer"
 )
+
+// findingKind tells which part of the check a finding comes from and which links it can be about.
+type findingKind struct {
+	check string
+	links []string
+}
+
+var (
+	wanLinks = []string{LinkForeign, LinkDomestic}
+	anyLinks = []string{LinkForeign, LinkDomestic, LinkVPN}
+	vpnOnly  = []string{LinkVPN}
+	noLink   = []string{""}
+)
+
+var findingKinds = map[string]findingKind{
+	CodeNotConfigured:       {CheckCable, noLink},
+	CodeClockWrong:          {CheckClock, noLink},
+	CodeWANDisabled:         {CheckCable, wanLinks},
+	CodeWANNoLink:           {CheckCable, wanLinks},
+	CodeWANWiFiDisconnected: {CheckCable, wanLinks},
+	CodeWANNoAddress:        {CheckAddress, wanLinks},
+	CodeWANOldGateway:       {CheckInternet, wanLinks},
+	CodeWANNoInternet:       {CheckInternet, wanLinks},
+	CodeWANStarlinkOffline:  {CheckInternet, []string{LinkForeign}},
+	CodeVPNNotRouted:        {CheckVPN, vpnOnly},
+	CodeVPNStuck:            {CheckVPN, vpnOnly},
+	CodeVPNDisconnected:     {CheckVPN, vpnOnly},
+	CodeVPNNoTraffic:        {CheckVPN, vpnOnly},
+	CodeDNSNotAnswering:     {CheckDNS, anyLinks},
+	CodeDomesticListEmpty:   {CheckDomesticList, []string{LinkDomestic}},
+	CodeLeakVPNTable:        {CheckLeakGuards, vpnOnly},
+	CodeLeakVPNRouting:      {CheckLeakGuards, vpnOnly},
+	CodeLeakDNS:             {CheckLeakGuards, vpnOnly},
+	CodeLeakVPNServer:       {CheckLeakGuards, vpnOnly},
+}
 
 const (
 	foreignWANComment  = "WAN - Foreign Link"
@@ -93,6 +129,8 @@ const (
 	leakDropIPsec     = "VPN leak drop IPsec"
 	leakDropWireGuard = "VPN leak drop WireGuard" //nolint:gosec // the comment of a firewall rule
 
+	domesticWANList = "Domestic-WAN"
+
 	typeWiFi      = "wifi"
 	typeWireGuard = "wireguard"
 	dhcpBound     = "bound"
@@ -103,6 +141,7 @@ const (
 	ntpQueryTimeout  = 2 * time.Second
 	maxHandshakeAge  = 3 * time.Minute
 	maxEndpointPings = 2
+	maxDNSAliases    = 4
 
 	pingCount    = "3"
 	pingInterval = "500ms"

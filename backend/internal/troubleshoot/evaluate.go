@@ -3,18 +3,16 @@ package troubleshoot
 // evaluation builds a report. It walks the parts in the order the traffic depends on them, so a problem
 // that is explained by an earlier one is never reached.
 type evaluation struct {
-	snap    *snapshot
-	report  *Report
-	results map[string]string
+	snap   *snapshot
+	report *Report
 }
 
 func evaluate(snap *snapshot) *Report {
 	e := &evaluation{
 		snap: snap,
 		report: &Report{
-			Checks: []CheckResult{}, Findings: []Finding{},
+			Checks: []CheckResult{}, Findings: []Finding{}, results: map[string]string{},
 		},
-		results: map[string]string{},
 	}
 	if snap.foreign == nil && snap.domestic == nil {
 		e.add(&Finding{Code: CodeNotConfigured, Check: CheckCable, Severity: SeverityCritical})
@@ -33,7 +31,7 @@ func evaluate(snap *snapshot) *Report {
 	for _, name := range []string{
 		CheckCable, CheckAddress, CheckInternet, CheckVPN, CheckDNS, CheckClock, CheckDomesticList, CheckLeakGuards,
 	} {
-		status, checked := e.results[name]
+		status, checked := e.report.results[name]
 		if !checked {
 			status = StatusSkipped
 		}
@@ -44,19 +42,25 @@ func evaluate(snap *snapshot) *Report {
 
 func (e *evaluation) add(finding *Finding) {
 	e.report.Findings = append(e.report.Findings, *finding)
-	e.results[finding.Check] = StatusProblem
-}
-
-// passed records that a part is fine for one link. A problem or doubt about the other link stays.
-func (e *evaluation) passed(check string) {
-	if e.results[check] == "" {
-		e.results[check] = StatusOK
+	for _, key := range []string{finding.Check, resultKey(finding.Check, finding.Link)} {
+		e.report.results[key] = StatusProblem
 	}
 }
 
-func (e *evaluation) unsettled(check string) {
-	if e.results[check] != StatusProblem {
-		e.results[check] = StatusUnknown
+// passed records that a part is fine for one link. A problem or doubt about the other link stays.
+func (e *evaluation) passed(check, link string) {
+	for _, key := range []string{check, resultKey(check, link)} {
+		if e.report.results[key] == "" {
+			e.report.results[key] = StatusOK
+		}
+	}
+}
+
+func (e *evaluation) unsettled(check, link string) {
+	for _, key := range []string{check, resultKey(check, link)} {
+		if e.report.results[key] != StatusProblem {
+			e.report.results[key] = StatusUnknown
+		}
 	}
 }
 
@@ -76,7 +80,7 @@ func (e *evaluation) checkLink(link *wanLink) {
 		problem(CodeWANNoLink, CheckCable, nil)
 		return
 	}
-	e.passed(CheckCable)
+	e.passed(CheckCable, link.name)
 
 	if link.address == "" || (link.dhcpID != "" && !link.dhcpBound) {
 		var fix *Fix
@@ -86,7 +90,7 @@ func (e *evaluation) checkLink(link *wanLink) {
 		problem(CodeWANNoAddress, CheckAddress, fix)
 		return
 	}
-	e.passed(CheckAddress)
+	e.passed(CheckAddress, link.name)
 
 	if len(link.oldRoutes) > 0 {
 		finding := Finding{
@@ -101,9 +105,9 @@ func (e *evaluation) checkLink(link *wanLink) {
 	}
 	switch {
 	case link.internet == works:
-		e.passed(CheckInternet)
+		e.passed(CheckInternet, link.name)
 	case link.internet == unknown:
-		e.unsettled(CheckInternet)
+		e.unsettled(CheckInternet, link.name)
 	case link.dishAnswer:
 		problem(CodeWANStarlinkOffline, CheckInternet, nil)
 	default:
@@ -136,16 +140,21 @@ func (e *evaluation) checkVPNs() {
 	}
 
 	names := map[string][]string{}
+	fixes := map[string]*Fix{CodeVPNNotRouted: {}, CodeVPNStuck: {}}
 	for i := range e.snap.vpns {
 		vpn := &e.snap.vpns[i]
 		switch {
 		case vpn.traffic == works:
-			e.passed(CheckVPN)
+			e.passed(CheckVPN, LinkVPN)
 			continue
 		case vpn.pending:
 			names[CodeVPNNotRouted] = append(names[CodeVPNNotRouted], vpn.name)
+			if !e.snap.hasRefreshScript {
+				// Only the script turns a waiting client on.
+				fixes[CodeVPNNotRouted] = nil
+			}
 		case vpn.traffic == unknown:
-			e.unsettled(CheckVPN)
+			e.unsettled(CheckVPN, LinkVPN)
 		case vpn.connected:
 			names[CodeVPNNoTraffic] = append(names[CodeVPNNoTraffic], vpn.name)
 		case len(vpn.stale) > 0:
@@ -156,7 +165,6 @@ func (e *evaluation) checkVPNs() {
 			names[CodeVPNDisconnected] = append(names[CodeVPNDisconnected], vpn.name)
 		}
 	}
-	fixes := map[string]*Fix{CodeVPNNotRouted: {}, CodeVPNStuck: {}}
 	for _, code := range []string{CodeVPNNotRouted, CodeVPNStuck, CodeVPNDisconnected, CodeVPNNoTraffic} {
 		if len(names[code]) > 0 {
 			e.add(&Finding{
@@ -177,11 +185,17 @@ func (e *evaluation) checkDNS() {
 		if !usable[link] {
 			continue
 		}
-		switch e.snap.dns[link] {
+		answer, probed := e.snap.dns[link]
+		if !probed {
+			continue
+		}
+		switch answer {
 		case works:
-			e.passed(CheckDNS)
+			e.passed(CheckDNS, link)
 		case fails:
 			e.add(&Finding{Code: CodeDNSNotAnswering, Check: CheckDNS, Severity: SeverityCritical, Link: link})
+		default:
+			e.unsettled(CheckDNS, link)
 		}
 	}
 }
@@ -189,11 +203,11 @@ func (e *evaluation) checkDNS() {
 func (e *evaluation) checkClock() {
 	switch e.snap.clock {
 	case works:
-		e.passed(CheckClock)
+		e.passed(CheckClock, "")
 	case fails:
 		e.add(&Finding{Code: CodeClockWrong, Check: CheckClock, Severity: SeverityWarning, Fix: &Fix{}})
 	default:
-		e.unsettled(CheckClock)
+		e.unsettled(CheckClock, "")
 	}
 }
 
@@ -201,23 +215,26 @@ func (e *evaluation) checkDomesticList() {
 	switch {
 	case e.snap.domestic == nil:
 	case e.snap.domesticListLoading:
-		e.unsettled(CheckDomesticList)
+		e.unsettled(CheckDomesticList, LinkDomestic)
 	case e.snap.domesticListSize < domesticListMinSize:
 		e.add(&Finding{
 			Code: CodeDomesticListEmpty, Check: CheckDomesticList, Severity: SeverityWarning, Link: LinkDomestic, Fix: &Fix{},
 		})
 	default:
-		e.passed(CheckDomesticList)
+		e.passed(CheckDomesticList, LinkDomestic)
 	}
 }
 
 // checkLeakGuards reports the missing guards that keep VPN traffic and its DNS off the other links. They
 // matter while everything works, so no other problem hides them.
 func (e *evaluation) checkLeakGuards() {
-	if !e.snap.vpnTable {
+	switch {
+	case !e.snap.vpnTable && (len(e.snap.vpns) == 0 || e.snap.foreign == nil):
 		return
-	}
-	if !e.snap.vpnRule {
+	case !e.snap.vpnTable:
+		// The rules that mark the traffic break along with the table, so only the setup wizard brings it back.
+		e.add(&Finding{Code: CodeLeakVPNTable, Check: CheckLeakGuards, Severity: SeverityCritical, Link: LinkVPN})
+	case !e.snap.vpnRule:
 		e.add(&Finding{Code: CodeLeakVPNRouting, Check: CheckLeakGuards, Severity: SeverityCritical, Link: LinkVPN, Fix: &Fix{}})
 	}
 	if len(e.snap.unguardedDNS) > 0 {
@@ -236,5 +253,5 @@ func (e *evaluation) checkLeakGuards() {
 			Items: e.snap.missingLeakDrops, Fix: fix,
 		})
 	}
-	e.passed(CheckLeakGuards)
+	e.passed(CheckLeakGuards, LinkVPN)
 }
