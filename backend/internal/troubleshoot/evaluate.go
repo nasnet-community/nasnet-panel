@@ -153,7 +153,8 @@ func (e *evaluation) checkVPNs() {
 				// Only the script turns a waiting client on.
 				fixes[CodeVPNNotRouted] = nil
 			}
-		case vpn.traffic == unknown:
+		case vpn.oldRoute, vpn.traffic == unknown:
+			// The old gateway is a finding of its own, and its fix can bring the client back.
 			e.unsettled(CheckVPN, LinkVPN)
 		case vpn.connected:
 			names[CodeVPNNoTraffic] = append(names[CodeVPNNoTraffic], vpn.name)
