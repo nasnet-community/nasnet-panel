@@ -45,6 +45,151 @@
     }
   },
   "diagnostics": {
+    "checks": {
+      "title": "Find the problem",
+      "description": "Check this router for connection problems and see how to solve them. Nothing changes until you choose a fix.",
+      "run": "Run checks",
+      "runAgain": "Run again",
+      "checking": "Checking…",
+      "checkingHint": "This can take up to a minute and a half.",
+      "fix": "Fix",
+      "fixing": "Fixing…",
+      "fixAria": "Fix: {{problem}}",
+      "fixingHint": "Fixing the problem and checking the router again. This can take a few minutes.",
+      "fixed": "Problem solved",
+      "started": "The fix is running on the router. Run the checks again in a few minutes.",
+      "notFixed": "The fix did not solve this problem.",
+      "failed": "Failed to check the router.",
+      "fixFailed": "Failed to fix the problem.",
+      "alreadyRunning": "A check is already running on this router. Try again in a few minutes.",
+      "allGood": "No problems found",
+      "inconclusive": "No problems found, but some checks gave no clear result",
+      "found_one": "1 problem found",
+      "found_other": "{{count}} problems found. Start with the first one.",
+      "checksLabel": "Check results",
+      "severity": {
+        "warning": "Warning",
+        "critical": "Critical"
+      },
+      "links": {
+        "foreign": "Foreign",
+        "domestic": "Domestic",
+        "vpn": "VPN"
+      },
+      "statuses": {
+        "ok": "OK",
+        "problem": "Problem",
+        "skipped": "Not checked",
+        "unknown": "Unclear"
+      },
+      "names": {
+        "cable": "Connection",
+        "address": "IP address",
+        "internet": "Internet",
+        "vpn": "VPN",
+        "dns": "DNS",
+        "clock": "Clock",
+        "domesticList": "Domestic address list",
+        "leakGuards": "Leak protection"
+      },
+      "pages": {
+        "config": "Open setup wizard",
+        "wan": "Go to WAN page",
+        "dns": "Go to DNS page"
+      },
+      "confirm": {
+        "title": "Fix this problem?",
+        "description": "The connection drops for a moment while the fix is applied."
+      },
+      "findings": {
+        "router": {
+          "notConfigured": {
+            "title": "This router is not set up",
+            "description": "The router has no Foreign or Domestic link. Complete the setup wizard first."
+          }
+        },
+        "clock": {
+          "wrong": {
+            "title": "The router's clock is wrong",
+            "description": "A wrong clock can stop VPN connections and secure websites from working. The fix synchronizes the time again."
+          }
+        },
+        "wan": {
+          "disabled": {
+            "title": "The {{link}} link is turned off",
+            "description": "The interface of this link is disabled on the router. Enable it to use the link."
+          },
+          "noLink": {
+            "title": "The {{link}} link is not connected",
+            "description": "The port detects no device. Check that the cable is plugged in at both ends and that the modem or dish has power."
+          },
+          "wifiDisconnected": {
+            "title": "The {{link}} link is not connected to its WiFi network",
+            "description": "Check that the WiFi network is on and in range, and that its password has not changed."
+          },
+          "noAddress": {
+            "title": "The {{link}} link has no IP address",
+            "description": "The router received no address from the modem or dish. If this continues, restart the modem or dish."
+          },
+          "oldGateway": {
+            "title": "The {{link}} link uses an old gateway",
+            "description": "The provider changed the gateway, but some routes still use the previous one. The fix updates them."
+          },
+          "noInternet": {
+            "title": "The {{link}} link has no internet",
+            "description": "The router is connected, but nothing on the internet answers. Restart the modem or dish, then contact your provider if this continues."
+          },
+          "starlinkOffline": {
+            "title": "Starlink has no internet",
+            "description": "The dish answers, but it has no connection to the internet. Check for obstructions, an outage or an inactive subscription in the Starlink app."
+          }
+        },
+        "vpn": {
+          "notRouted": {
+            "title": "The router has no route to the VPN server",
+            "description": "These VPN clients cannot reach their server. The fix finds the server address again and adds the route."
+          },
+          "stuck": {
+            "title": "The VPN connection is stuck",
+            "description": "These VPN clients still use an old connection that no longer works. The fix closes it so that they can connect again."
+          },
+          "disconnected": {
+            "title": "The VPN is not connected",
+            "description": "The VPN server does not answer these clients. Check that the server works and that the account has not expired, or use another VPN client."
+          },
+          "noTraffic": {
+            "title": "The VPN is connected but passes no traffic",
+            "description": "These VPN clients are connected, but no data comes through. Check the traffic limit of the account, or use another VPN client."
+          }
+        },
+        "dns": {
+          "notAnswering": {
+            "title": "DNS servers do not answer on the {{link}} link",
+            "description": "The link works, but websites cannot be opened by name. Choose another DNS server."
+          }
+        },
+        "domesticList": {
+          "empty": {
+            "title": "The domestic address list is empty",
+            "description": "Without this list, domestic websites do not use the Domestic link. The fix downloads it again."
+          }
+        },
+        "leak": {
+          "vpnRouting": {
+            "title": "VPN traffic can leave outside the VPN",
+            "description": "The rule that keeps VPN traffic inside the VPN is missing. The fix restores it."
+          },
+          "dns": {
+            "title": "DNS requests can leave outside the VPN",
+            "description": "These DNS servers can be reached without the VPN. The fix blocks that."
+          },
+          "vpnServer": {
+            "title": "VPN connections can use the wrong link",
+            "description": "The rules that keep these VPN connections on the Foreign link are missing or turned off. The fix restores them."
+          }
+        }
+      }
+    },
     "steps": {
       "systemInfo": {
         "label": "System info",
