@@ -22,7 +22,7 @@ func wizardData(domestic bool) map[string]any {
 		"BridgePorts":       []BridgePort{{DefaultName: "ether3", Type: "ethernet"}},
 		"CurrentDate":       "Jan/02/2026",
 		"CurrentTimestamp":  int64(0),
-		"BackupTime":        "2026-01-02_00-00-00",
+		"BackupName":        "auto_2026-01-02_00-00-00",
 		"Identity":          "Test",
 		"RouterUsername":    "admin",
 		"RouterPassword":    "secret",

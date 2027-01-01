@@ -46,6 +46,7 @@ type reconfigPlan struct {
 	warnings       []string
 	livePorts      map[string]int
 	vpnClients     []VPNClient
+	backupName     string
 }
 
 type reconfigExtra struct {
@@ -67,6 +68,8 @@ type WireGuardPeerTemplateData struct {
 // WizardSaveData is what HandleFinalizeWizard hands to the code that stores the
 // wizard configuration in the router's database.
 type WizardSaveData struct {
+	Host            string
+	BackupName      string
 	DomesticEnabled bool
 	Foreign         *InterfaceConfig
 	Domestic        *InterfaceConfig

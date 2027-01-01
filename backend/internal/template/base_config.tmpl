@@ -32,8 +32,8 @@
     :if ([:len [/file find name=$backupDir]] = 0) do={
         /file add name=$backupDir type=directory
     }
-    /system/backup/save name=($backupDir . "/{{ .BackupTime }}")
-    /export file=($backupDir . "/{{ .BackupTime }}")
+    /system/backup/save name=($backupDir . "/{{ .BackupName }}")
+    /export file=($backupDir . "/{{ .BackupName }}")
 } do={
     :set BaseConfigFailed true
     :set BaseConfigMessage $backupErr

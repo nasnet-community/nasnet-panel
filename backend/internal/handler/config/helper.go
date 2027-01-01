@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"nasnet-panel/internal/auth"
+	"nasnet-panel/internal/backup"
 	"nasnet-panel/internal/buildinfo"
 	"nasnet-panel/internal/db"
 	"nasnet-panel/internal/dbsync"
@@ -194,6 +195,7 @@ func buildReconfigPlan(ctx context.Context, client *routeros.Client, creds *auth
 		stored:         stored,
 		livePorts:      reconfigLiveListenPorts(client),
 		managementWifi: managementWifi,
+		backupName:     backup.AutomaticName(now),
 	}
 
 	templateData := map[string]any{
@@ -205,7 +207,7 @@ func buildReconfigPlan(ctx context.Context, client *routeros.Client, creds *auth
 		"BridgePorts":      reconfigBridgePorts(stored.BridgePorts, wifiAPs),
 		"CurrentDate":      now.Format("Jan/02/2006"),
 		"CurrentTimestamp": now.Unix(),
-		"BackupTime":       now.Format("2006-01-02_15-04-05"),
+		"BackupName":       plan.backupName,
 		"Identity":         identity,
 		"RouterUsername":   creds.Username,
 		"RouterPassword":   creds.Password,
@@ -320,19 +322,32 @@ func runReconfig(ctx context.Context, job *reconfigJob, client *routeros.Client,
 	}
 	job.update("Applying the base configuration", reconfigBaseStart)
 
-	// Until the script is done, since it rewrites the exit classes.
-	release := plugin.HoldExitClasses()
+	// Until the script is done, since it saves a backup and rewrites the exit classes.
+	waitCtx, cancel := context.WithTimeout(ctx, reconfigBackupWait)
+	releaseBackup, err := backup.WaitHold(waitCtx, creds.RouterOSHost)
+	cancel()
+	if err != nil {
+		job.fail(err.Error())
+		return
+	}
+	releaseExitClasses := plugin.HoldExitClasses()
+	release := func() {
+		releaseExitClasses()
+		releaseBackup()
+	}
 	if message, err := startBaseConfigScript(client, creds, rendered); err != nil {
 		release()
 		job.fail(message + ": " + err.Error())
 		return
 	}
-	err := waitForBaseConfig(ctx, job, client)
+	err = waitForBaseConfig(ctx, job, client)
 	release()
 	if err != nil {
 		job.fail(err.Error())
 		return
 	}
+
+	backup.Prune(client, creds.RouterOSHost, plan.backupName, backup.Keep(ctx, conn))
 
 	extras := reconfigExtras(ctx, client, conn, plan)
 	for i := range extras {

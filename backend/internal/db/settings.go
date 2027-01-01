@@ -16,6 +16,10 @@ type Setting struct {
 	UpdatedAt string `db:"updated_at"`
 }
 
+// SettingKeyAutoBackupKeep is the setting for how many automatic backups stay on the router. The
+// user chose it, so it outlives a reset of the database.
+const SettingKeyAutoBackupKeep = "auto_backup_keep"
+
 // ErrSettingNotFound is returned when no setting has the requested key.
 var ErrSettingNotFound = errors.New("setting not found")
 

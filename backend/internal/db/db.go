@@ -183,7 +183,7 @@ func (r *Registry) deleteExpired() {
 }
 
 // Reset replaces the database of the router with the given system ID with a new one, which holds
-// what fill puts in it and the notifications and plugin tokens of the old. The new one is complete
+// what fill puts in it and what carryOver keeps of the old. The new one is complete
 // before it takes the old one's place, so a reset that fails leaves the old database as it was.
 // Only a damaged database is replaced without keeping anything. A nil fill puts nothing in. As
 // fill can take long, it runs while the databases stay in use.
@@ -243,7 +243,7 @@ func (r *Registry) replace(ctx context.Context, name string, conn *sqlx.DB) erro
 		var err error
 		held, err = r.holdLocked(ctx, name, kept)
 		if isDamaged(err) {
-			log.Printf("Database %s is damaged, its notifications and plugin tokens are lost: %v", name, err)
+			log.Printf("Database %s is damaged, its notifications, plugin tokens and kept settings are lost: %v", name, err)
 			kept = &carryOver{}
 		} else if err != nil {
 			return fmt.Errorf("failed to read what it has to keep: %w", err)

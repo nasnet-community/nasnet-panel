@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"nasnet-panel/internal/backup"
 	"nasnet-panel/pkg/routeros"
 	"nasnet-panel/pkg/utils"
 )
@@ -67,51 +68,6 @@ func (s *systemUpdateState) snapshot(host string) SystemUpdateStatusResponse {
 		ToVersion:   entry.toVersion,
 		StartedAt:   entry.startedAt.Format(time.RFC3339),
 	}
-}
-
-func beginBackup(host string) (conflict string) {
-	backupOpGuard.Lock()
-	defer backupOpGuard.Unlock()
-	if _, restoring := restoresInProgress.Load(host); restoring {
-		return "restore"
-	}
-	if _, deleting := deletesInProgress.Load(host); deleting {
-		return "delete"
-	}
-	if _, busy := backupsInProgress.LoadOrStore(host, struct{}{}); busy {
-		return "backup"
-	}
-	return ""
-}
-
-func beginRestore(host string) (conflict string) {
-	backupOpGuard.Lock()
-	defer backupOpGuard.Unlock()
-	if _, busy := backupsInProgress.Load(host); busy {
-		return "backup"
-	}
-	if _, deleting := deletesInProgress.Load(host); deleting {
-		return "delete"
-	}
-	if _, busy := restoresInProgress.LoadOrStore(host, struct{}{}); busy {
-		return "restore"
-	}
-	return ""
-}
-
-func beginDelete(host string) (conflict string) {
-	backupOpGuard.Lock()
-	defer backupOpGuard.Unlock()
-	if _, busy := backupsInProgress.Load(host); busy {
-		return "backup"
-	}
-	if _, busy := restoresInProgress.Load(host); busy {
-		return "restore"
-	}
-	if _, busy := deletesInProgress.LoadOrStore(host, struct{}{}); busy {
-		return "delete"
-	}
-	return ""
 }
 
 // watchSystemUpdate starts the package installation and follows it until the router reports the
@@ -228,7 +184,7 @@ func hasBackupExtension(name string) bool {
 
 // uploadedBackupFilename names an uploaded backup inside nasnet-panel/backups after the time it was received.
 func uploadedBackupFilename(t time.Time) string {
-	return uploadedBackupPrefix + t.Format(backupFileTimeLayout) + ".backup"
+	return uploadedBackupPrefix + t.Format(backup.FileTimeLayout) + ".backup"
 }
 
 // waitForRouterFile polls /file until path shows up, since RouterOS can list a file written over SFTP

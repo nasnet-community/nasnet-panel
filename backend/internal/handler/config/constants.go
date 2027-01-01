@@ -39,6 +39,7 @@ const (
 	reconfigBaseEnd           = 80
 	reconfigExtrasEnd         = 98
 	reconfigPollInterval      = 2 * time.Second
+	reconfigBackupWait        = time.Minute
 	reconfigSaveTimeout       = time.Minute
 	reconfigSSTPDefault       = 443
 	reconfigSSTPServerPort    = 4433

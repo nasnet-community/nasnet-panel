@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"nasnet-panel/internal/backup"
 	"nasnet-panel/internal/buildinfo"
 	"nasnet-panel/internal/failover"
 	"nasnet-panel/internal/handler/common"
@@ -276,7 +277,7 @@ func HandleFinalizeWizard(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to generate user ID", err)
 	}
 
-	backupTime := time.Now().Format("2006-01-02_15-04-05")
+	backupName := backup.AutomaticName(time.Now())
 
 	wifiSplit := false
 	if req.WiFiAP != nil {
@@ -295,7 +296,7 @@ func HandleFinalizeWizard(c echo.Context) error {
 		"BridgePorts":       bridgePorts,
 		"CurrentDate":       time.Now().Format("Jan/02/2006"),
 		"CurrentTimestamp":  currentTimestamp,
-		"BackupTime":        backupTime,
+		"BackupName":        backupName,
 		"Identity":          identity,
 		"RouterUsername":    creds.Username,
 		"RouterPassword":    creds.Password,
@@ -314,13 +315,24 @@ func HandleFinalizeWizard(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to render template", err)
 	}
 
-	release := plugin.HoldExitClasses()
+	// Until the script is done, since it saves a backup.
+	releaseBackup, err := backup.Hold(creds.RouterOSHost)
+	if err != nil {
+		return common.ErrorResponse(c, http.StatusConflict, "Another backup operation is in progress", err)
+	}
+	releaseExitClasses := plugin.HoldExitClasses()
+	release := func() {
+		releaseExitClasses()
+		releaseBackup()
+	}
 	if message, err := startBaseConfigScript(client, creds, rendered); err != nil {
 		release()
 		return common.ErrorResponse(c, http.StatusInternalServerError, message, err)
 	}
 
 	go saveWizardConfigWhenDone(client, release, &WizardSaveData{
+		Host:            creds.RouterOSHost,
+		BackupName:      backupName,
 		DomesticEnabled: domesticEnabled,
 		Foreign:         &foreignInterface,
 		Domestic:        &domesticInterface,

@@ -1,6 +1,8 @@
 package common
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -8,6 +10,7 @@ import (
 	"strings"
 
 	"nasnet-panel/internal/auth"
+	"nasnet-panel/internal/backup"
 	"nasnet-panel/internal/buildinfo"
 	ctxpkg "nasnet-panel/internal/context"
 	"nasnet-panel/pkg/routeros"
@@ -307,4 +310,32 @@ func RouterUserID(client *routeros.Client) (string, error) {
 		return "", fmt.Errorf("failed to generate user ID: %w", err)
 	}
 	return id, nil
+}
+
+// SaveAutomaticBackup saves an automatic backup of the router before something changes it, and
+// removes the oldest ones beyond the number the user keeps.
+func SaveAutomaticBackup(ctx context.Context, client *routeros.Client, host string) error {
+	return backup.SaveAutomatic(client, host, AutomaticBackupsToKeep(ctx, client))
+}
+
+// AutomaticBackupsToKeep returns how many automatic backups stay on the router.
+func AutomaticBackupsToKeep(ctx context.Context, client *routeros.Client) int {
+	conn, err := DatabaseForClient(ctx, client)
+	if err != nil {
+		log.Printf("[backup] failed to read how many automatic backups to keep: %v", err)
+		return backup.MaxKeep
+	}
+	return backup.Keep(ctx, conn)
+}
+
+// AutomaticBackupErrorResponse reports that an action did not start because SaveAutomaticBackup failed.
+func AutomaticBackupErrorResponse(c echo.Context, err error) error {
+	var conflict *backup.ConflictError
+	switch {
+	case errors.As(err, &conflict):
+		return ErrorResponse(c, http.StatusConflict, "Another backup operation is in progress", err)
+	case IsCredentialError(err):
+		return ErrorResponse(c, http.StatusUnauthorized, "Invalid RouterOS credentials", err)
+	}
+	return ErrorResponse(c, http.StatusInternalServerError, "The update was not started because the backup before it failed", err)
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"nasnet-panel/internal/backup"
 	"nasnet-panel/internal/db"
 	"nasnet-panel/internal/dbsync"
 	"nasnet-panel/internal/failover"
@@ -43,7 +44,9 @@ func saveWizardConfigWhenDone(client *routeros.Client, release func(), data *Wiz
 		if exists, err := client.FileExists(wizardSuccessFile); err == nil && exists {
 			release()
 			// The save first, so it doesn't share what's left of ctx with the scripts.
+			keep := common.AutomaticBackupsToKeep(ctx, client)
 			saveWizardConfig(ctx, client, data)
+			backup.Prune(client, data.Host, data.BackupName, keep)
 			if err := client.SyncVPNEndpointRoutes(); err != nil {
 				log.Printf("[vpn-endpoints] %v", err)
 			}

@@ -305,3 +305,23 @@ func TestResetReplacesADamagedDatabase(t *testing.T) {
 		t.Errorf("left behind: %v", files)
 	}
 }
+
+func TestResetKeepsTheNumberOfAutomaticBackups(t *testing.T) {
+	registry, conn := openTestRegistry(t)
+	for _, key := range []string{SettingKeyAutoBackupKeep, "other"} {
+		if err := UpsertSetting(t.Context(), conn, key, "20"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh := reset(t, registry)
+	setting, err := GetSetting(t.Context(), fresh, SettingKeyAutoBackupKeep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if setting.Value != "20" {
+		t.Errorf("kept %q, want 20", setting.Value)
+	}
+	if _, err := GetSetting(t.Context(), fresh, "other"); !errors.Is(err, ErrSettingNotFound) {
+		t.Errorf("another setting outlived the reset: %v", err)
+	}
+}
