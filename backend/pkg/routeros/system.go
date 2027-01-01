@@ -290,22 +290,22 @@ func (c *Client) GetNTPConfig() (*NTPConfig, error) {
 }
 
 // RestartNTPClient disables and enables the NTP client, which makes it synchronize again. When the client
-// has no server of its own, it is given defaultServers.
+// has no server of its own, it is given defaultServers. The router does it on its own, so losing the
+// connection halfway can't leave the client off.
 func (c *Client) RestartNTPClient(defaultServers []string) error {
 	result, err := c.GetFirst("/system/ntp/client")
 	if err != nil {
 		return fmt.Errorf("failed to get NTP config: %w", err)
 	}
-	enable := []string{"=enabled=yes"}
 	if result["servers"] == "" {
-		enable = append(enable, "=servers="+strings.Join(defaultServers, ","))
+		if _, err := c.Set("/system/ntp/client", "=servers="+strings.Join(defaultServers, ",")); err != nil {
+			return fmt.Errorf("failed to set the NTP servers: %w", err)
+		}
 	}
 
-	if _, err := c.Set("/system/ntp/client", "=enabled=no"); err != nil {
-		return fmt.Errorf("failed to disable the NTP client: %w", err)
-	}
-	if _, err := c.Set("/system/ntp/client", enable...); err != nil {
-		return fmt.Errorf("failed to enable the NTP client: %w", err)
+	script := "/system ntp client set enabled=no\n/system ntp client set enabled=yes"
+	if err := c.ExecuteScriptString(script); err != nil {
+		return fmt.Errorf("failed to restart the NTP client: %w", err)
 	}
 	return nil
 }

@@ -64,6 +64,7 @@ type vpnClient struct {
 	pending   bool
 	connected bool
 	routed    bool
+	oldRoute  bool // the route to its server has the old gateway of the Foreign link
 	traffic   answer
 	stale     []string // the .id of each connection that holds the tunnel back
 }
@@ -360,23 +361,34 @@ func (c *collector) readVPNs(snap *snapshot) error {
 	snap.vpns = vpns
 
 	// Servers that share an address also share a route, which only has the name of one of them.
-	routed := map[string]bool{}
+	routed, outdated := map[string]bool{}, map[string]bool{}
 	for _, route := range c.routes {
-		if isEndpointRoute(route) {
-			routed[strings.TrimPrefix(route["comment"], vpnEndpointComment)] = true
-			routed[strings.TrimSuffix(route["dst-address"], "/32")] = true
+		if !isEndpointRoute(route) {
+			continue
+		}
+		old := false
+		if snap.foreign != nil {
+			_, old = snap.foreign.oldRoutes[route[".id"]]
+		}
+		for _, server := range []string{
+			strings.TrimPrefix(route["comment"], vpnEndpointComment), strings.TrimSuffix(route["dst-address"], "/32"),
+		} {
+			routed[server] = true
+			outdated[server] = outdated[server] || old
 		}
 	}
 	foreignDown := snap.foreign == nil || !snap.foreign.running || snap.foreign.address == "" || snap.foreign.internet == fails
 	for i := range snap.vpns {
 		vpn := &snap.vpns[i]
 		vpn.server = strings.TrimSpace(strings.TrimSuffix(vpn.server, "@VRF-TunnelEnds"))
-		if vpn.routed = routed[vpn.server]; !vpn.routed && net.ParseIP(vpn.server) == nil {
+		vpn.routed, vpn.oldRoute = routed[vpn.server], outdated[vpn.server]
+		if !vpn.routed && net.ParseIP(vpn.server) == nil {
 			addresses, err := c.cachedAddresses(vpn.server)
 			if err != nil {
 				return err
 			}
 			vpn.routed = slices.ContainsFunc(addresses, func(ip string) bool { return routed[ip] })
+			vpn.oldRoute = slices.ContainsFunc(addresses, func(ip string) bool { return outdated[ip] })
 		}
 		if vpn.pending || foreignDown {
 			continue

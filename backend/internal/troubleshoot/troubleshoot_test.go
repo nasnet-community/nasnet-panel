@@ -527,3 +527,20 @@ func TestEveryFindingIsKnown(t *testing.T) {
 		}
 	}
 }
+
+func TestOldGatewayExplainsOnlyTheVPNClientsBehindIt(t *testing.T) {
+	router := healthyRouter()
+	router.set("/ip/route", ".id", "*7", "gateway", "100.64.0.99%ether1")
+	router.set("/interface/l2tp-client", "name", "l2tp1", "running", "false")
+	router.dead("1.1.1.1%l2tp1")
+	_, report := check(t, router, noTime)
+	if want := []string{"wan.oldGateway/foreign"}; !slices.Equal(codes(report), want) || status(report, CheckVPN) != StatusUnknown {
+		t.Errorf("found %v with the VPN %s, want %v", codes(report), status(report, CheckVPN), want)
+	}
+
+	router.dead("1.1.1.1%wg1")
+	_, report = check(t, router, noTime)
+	if finding := report.find(CodeVPNNoTraffic, LinkVPN); finding == nil || !slices.Equal(finding.Items, []string{"wg1"}) {
+		t.Errorf("the other client gives %+v", finding)
+	}
+}

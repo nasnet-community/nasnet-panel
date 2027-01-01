@@ -150,7 +150,7 @@ func TestFixesChangeOnlyWhatTheFindingIsAbout(t *testing.T) {
 			"/ip/firewall/connection/remove =.id=*C",
 		}, false},
 		{"synchronize the clock", snap(), Finding{Code: CodeClockWrong}, []string{
-			"/system/ntp/client/set =enabled=no", "/system/ntp/client/set =enabled=yes",
+			"/execute =script={/system ntp client set enabled=no\n/system ntp client set enabled=yes}",
 		}, false},
 		{"load the domestic list", snap(), Finding{Code: CodeDomesticListEmpty, Link: LinkDomestic}, []string{
 			"/execute =script={/system script run DomesticIPUpdate}",
